@@ -268,6 +268,65 @@ Every arrangement has a keyboard path:
 
 The module's `keys` config rebinds any of them, or turns them off.
 
+## The tab menu
+
+A right click on a tab, or the Menu key or Shift+F10 on it, opens the tab
+menu with the dock's own items for where the panel is. To add items of your
+own, write them in an ordinary `<menu>` and name it with `tab-menu` on the
+`<dock>`. A `<dock-panel>` with a `tab-menu` of its own uses that menu
+instead, so document panels and tool panels can offer different items:
+
+```html
+<dock id="editor" tab-menu="panel-menu">
+  ...
+</dock>
+
+<menu id="panel-menu">
+  <menuitem id="panel-left" label="Move to left edge"/>
+  <menuitem id="panel-right" label="Move to right edge"/>
+</menu>
+```
+
+The dock shows your items after a separator, as the menu stands when the tab
+menu opens: rows a `<for>` builds and items a script added or removed show,
+and an item styled `display: none` is left out.
+
+A pick raises `panelmenuselect` on the panel, with the item's id as `item`
+in its detail, for the dock's items and yours alike. It bubbles, so one
+handler on the dock hears every panel:
+
+```rust
+fn on_panel_menu(ev: int) {
+    let detail = lumen::event_detail(ev) as {string: any};
+    let panel = lumen::node_id(lumen::event_target(ev));
+    let item = detail["item"] as string;
+    if item == "panel-left" {
+        dock::move(panel, "editor", "left");
+    }
+    if item == "panel-right" {
+        dock::move(panel, "editor", "right");
+    }
+}
+
+fn on_ready() {
+    lumen::event_on(lumen::node_get_by_id("editor"), "panelmenuselect", "on_panel_menu");
+}
+```
+
+`on_menu(id)` hears the same picks, without the panel.
+
+Before the menu opens, the panel raises `panelmenu`. A handler can fit the
+items to the panel first, hiding one that does not apply, or call
+`prevent_default` to keep the dock's menu shut and open a menu of its own with
+`open_menu_at`; the `dock` functions do everything the built-in items do.
+
+A double click on a tab reaches a `dblclick` handler with the tab's button as
+its target, and the button's `panel` attribute names the panel. The dock
+itself does nothing on a double click on a docked tab, so what it does is up
+to the app. The `on_double_click(id)` callback hears the dock's id for a tab,
+since the tab button has no id of its own; listen for `dblclick` to tell the
+tabs apart.
+
 ## Keeping the arrangement
 
 `dock::save()` returns the whole arrangement as a string: every dock, each
@@ -357,7 +416,8 @@ A web build shows each dock's default layout, splits laid out and tabs that
 switch. Moving, floating, pinning, popping out, saving and restoring panels
 are desktop features for now: in a page those calls leave the layout as it
 is and say so on the console, and the panels of a `<dock-sidebar>` stay out
-of the page's layout.
+of the page's layout. A page's tabs have no tab menu, so `tab-menu` shows
+nothing there.
 
 ## Where to look things up
 

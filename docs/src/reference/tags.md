@@ -1218,6 +1218,7 @@ wherever the layout puts them with everything inside them.
 | --- | --- | --- |
 | `<dock>` | `id` | Required. Names the dock to the `dock` functions and in a saved layout. |
 | | `label` | The accessible name of the workspace. |
+| | `tab-menu` | The id of a `<menu>` whose items every tab menu of the dock adds after its own. |
 | `<dock-split>` | `axis` | `row` (the default) or `column`. |
 | | `basis` | Size in its parent split, in pixels. |
 | | `grow` | Share of the split's spare room. Defaults to 1 with no `basis`, 0 with one. |
@@ -1243,6 +1244,7 @@ wherever the layout puts them with everything inside them.
 | | `resizable` | Boolean, default true, for its own window. |
 | | `window-title` | Its own window's title. Defaults to `title`. |
 | | `bind-window-title` | A signal its own window's title follows, ahead of `window-title`: a document window titled with the file it shows. |
+| | `tab-menu` | The id of a `<menu>` whose items its tab menu adds, in place of the dock's `tab-menu`. |
 | `<dock-sidebar>` | `edge` | `left` (the default), `right`, `top` or `bottom`. The `<dock-panel>`s in it start pinned to that edge of the dock (`hidden` ones pin there when first shown). |
 | `<dock-layout>` | `name` | A named layout the app can apply. Its tree uses `<dock-ref panel>` in place of panels, and `<dock-sidebar>` with `<dock-ref>`s pins them; a panel it does not name keeps its place. |
 | `<dock-window>` | `rect` | In a `<dock-layout>`: a window of its own at `"x y width height"`, holding a stack or a split. |
@@ -1262,10 +1264,17 @@ these fields in its detail:
 | `panelfocus` | panel | Keyboard focus enters it. | |
 | `panelclose` | panel | Before the user closes it. Cancelable: `prevent_default` keeps it open. | `reason` |
 | `panelmove` | panel | It moved between a dock, a float, an edge and a window, or into or out of view. | `from`, `to` (`dock`, `float`, `sidebar`, `window`, `hidden`), `reason` |
+| `panelmenu` | panel | Its tab menu is about to open. Cancelable: `prevent_default` keeps it shut. | `x`, `y` (where it opens, in window coordinates), `reason` |
+| `panelmenuselect` | panel | An item of its tab menu was picked, the dock's or the app's, once the menu closed. | `item` (the item's id), `reason` |
 | `windowfocus`, `windowblur` | panel | Its window gains or loses focus. Does not bubble. | |
 | `layoutchange` | dock | The arrangement changed. | `reason` |
 | `layouterror` | dock | A saved layout was not used. | `reason` (`parse`, `format`, `version`, `invalid`), `detail` |
 | `panelrestore` | dock | A layout names a panel the app has not created. | `panel`, `kind`, `state` |
+
+A tab's button carries a `panel` attribute naming its panel. An event on a
+tab's caption or icon goes to the button, so a `click`, `dblclick` or
+`contextmenu` handler reads which tab it was from the event's target. The dock
+gives a double click on a docked tab no action of its own.
 
 A right click on a tab, or the Menu key or Shift+F10 on a focused tab, opens
 the tab menu: Move to new window, Move group to new window (when the stack
@@ -1277,7 +1286,9 @@ float or an edge), and Close (when the panel is closable). Its items are
 `<menu>` items with the ids `lumen-dock-detach`, `lumen-dock-detach-group`,
 `lumen-dock-float`, `lumen-dock-pin`, `lumen-dock-maximize`,
 `lumen-dock-restore`, `lumen-dock-collapse`, `lumen-dock-expand`,
-`lumen-dock-attach` and `lumen-dock-close-panel`, so a script's `on_menu` hears them too. A completed
+`lumen-dock-attach` and `lumen-dock-close-panel`, so a script's `on_menu` hears them too. The items
+of the `<menu>` that `tab-menu` names follow after a separator, as that menu
+stands when the tab menu opens, leaving out any styled `display: none`. A completed
 move is announced to screen readers: "Inspector moved to a new window",
 "Inspector docked back", "Inspector moved beside Scene", "Inspector
 floating", "Inspector pinned to the sidebar". The menu labels and the

@@ -26,7 +26,9 @@ use lumen_module::lumen_core::window::{PrimaryWindow, Window, WindowClosing, Win
 use lumen_module::lumen_ir::layout_ir::{Attributes, Element};
 use lumen_module::lumen_primitives::{ActivePopupNav, SplitResized, TabStripButton, Tabs, TabsSet};
 use lumen_module::lumen_scene::spawn::{Placeholders, spawn_subtree};
-use lumen_module::lumen_script::{CustomEvent, CustomEventDelivered, ScriptFnAppExt, ScriptSet};
+use lumen_module::lumen_script::{
+    CustomEvent, CustomEventDelivered, ScriptFnAppExt, ScriptSet, ScriptValue,
+};
 
 use crate::adopt::{
     Arrivals, DockChrome, DockPanel, TAGS, TitleSignals, adopt_elements, arrivals_pending,
@@ -601,6 +603,7 @@ struct UserInput<'w, 's> {
     closing: MessageReader<'w, 's, WindowClosing>,
     delivered: MessageReader<'w, 's, CustomEventDelivered>,
     windows: Query<'w, 's, &'static DockWindow>,
+    animations: Option<Res<'w, AnimationsActive>>,
 }
 
 /// Read what the user did to the dock this tick: a tab picked, a close
@@ -631,6 +634,7 @@ fn user_input(
         closing,
         delivered,
         windows,
+        animations,
     } = &mut input;
     let mut core = shared.lock();
     let menu_closed = nav.is_none_or(|n| n.0.is_none());
@@ -650,11 +654,26 @@ fn user_input(
     }
     // A tab menu item does what it says once the menu has closed and handed
     // focus back to the tab it opened on: the move may rebuild that tab.
+    // The panel tells the app which item was picked, the dock's or its own.
     if menu_closed
-        && let Some(action) = tab_menu.pending.take()
+        && let Some(item) = tab_menu.pending.take()
         && let Some(panel) = tab_menu.panel.clone()
     {
-        menu_action(&mut core, &mut events, action, &panel);
+        if let Some(e) = core.panels.get(&panel).and_then(|r| r.entity) {
+            events.write(
+                CustomEvent::new(e, "panelmenuselect")
+                    .with("item", item.item.clone())
+                    .with("reason", "user"),
+            );
+            // Delivered on the next tick, which nothing else may wake the
+            // loop for.
+            if let Some(a) = animations {
+                a.request();
+            }
+        }
+        if let Some(action) = item.action {
+            menu_action(&mut core, &mut events, action, &panel);
+        }
     }
     // A tab picked from a stack's overflow list shows, once the list closed.
     if menu_closed && let Some(panel) = tab_menu.show.take() {
@@ -664,8 +683,8 @@ fn user_input(
     // A close button, or a middle click on a tab, asks to close the panel;
     // a tab menu item waits for its menu to close.
     for click in clicks.read() {
-        if let Some(action) = crate::menu::item_action(&menu_items, &parents, click.entity) {
-            tab_menu.pending = Some(action);
+        if let Some(item) = crate::menu::picked_item(&menu_items, &parents, click.entity) {
+            tab_menu.pending = Some(item);
             continue;
         }
         if let Some(panel) =
@@ -706,13 +725,30 @@ fn user_input(
             events.write(ask);
         }
     }
-    // A close no handler refused goes ahead.
+    // A close no handler refused goes ahead, and a tab menu no handler
+    // refused opens.
     for answer in delivered.read() {
-        if answer.event.name != "panelclose" || answer.default_prevented {
+        if answer.default_prevented {
             continue;
         }
-        if let Some(panel) = core.panel_of(answer.event.target).cloned() {
-            let _ = core.op_close(&panel, Reason::User);
+        let Some(panel) = core.panel_of(answer.event.target).cloned() else {
+            continue;
+        };
+        match answer.event.name.as_str() {
+            "panelclose" => {
+                let _ = core.op_close(&panel, Reason::User);
+            }
+            "panelmenu" => {
+                let coord = |k: &str| match answer.event.detail.get(k) {
+                    Some(ScriptValue::F64(v)) => *v as f32,
+                    _ => 0.0,
+                };
+                let at = glam::Vec2::new(coord("x"), coord("y"));
+                frame
+                    .commands
+                    .queue(move |world: &mut World| crate::menu::open(world, panel, at));
+            }
+            _ => {}
         }
     }
     // A double click on a window's strip docks the window back, on a
@@ -1258,6 +1294,16 @@ fn decorate_tab(world: &mut World, button: Entity, decorated: bool, parts: TabPa
     world
         .entity_mut(button)
         .insert((DockTabButton, A11yLabel(title.clone())));
+    // The button names its panel, as a page's tab button does with
+    // `data-panel`, so a handler hearing the tab's events knows which it is.
+    {
+        let mut e = world.entity_mut(button);
+        let mut attrs = e.get::<LumenAttributes>().cloned().unwrap_or_default();
+        if attrs.get("panel") != Some(panel.as_str()) {
+            attrs.set("panel", panel.clone());
+            e.insert(attrs);
+        }
+    }
     let part = |world: &World, find: fn(&World, Entity) -> bool| {
         world
             .get::<bevy_ecs::hierarchy::Children>(button)
@@ -1419,7 +1465,9 @@ fn button_of(world: &mut World, panel: &str) -> Option<Entity> {
     q.iter(world).find(|(_, b)| b.tab == tab).map(|(e, _)| e)
 }
 
-/// Open the tab menu for each context menu request on a dock's tab.
+/// Ask each panel whose tab had a context menu request whether its tab
+/// menu may open: `panelmenu`, cancelable, on the panel. [`user_input`]
+/// opens the menu when the answer comes back unrefused.
 fn tab_menu_gate(_: In<()>, mut asks: MessageReader<ContextMenuEvent>, mut commands: Commands) {
     let asks: Vec<(Entity, glam::Vec2)> = asks.read().map(|a| (a.entity, a.position)).collect();
     if asks.is_empty() {
@@ -1427,8 +1475,29 @@ fn tab_menu_gate(_: In<()>, mut asks: MessageReader<ContextMenuEvent>, mut comma
     }
     commands.queue(move |world: &mut World| {
         for (e, at) in asks {
-            if let Some(panel) = crate::menu::tab_panel(world, e) {
+            let Some(panel) = crate::menu::tab_panel(world, e) else {
+                continue;
+            };
+            let element = world
+                .resource::<Shared>()
+                .lock()
+                .panels
+                .get(&panel)
+                .and_then(|r| r.entity);
+            let Some(element) = element else {
                 crate::menu::open(world, panel, at);
+                continue;
+            };
+            // The panel asks first; the menu opens once no handler
+            // refused, on the tick the answer comes back.
+            let mut ask = CustomEvent::new(element, "panelmenu")
+                .with("x", f64::from(at.x))
+                .with("y", f64::from(at.y))
+                .with("reason", "user");
+            ask.cancelable = true;
+            world.write_message(ask);
+            if let Some(a) = world.get_resource::<AnimationsActive>() {
+                a.request();
             }
         }
     });
