@@ -502,16 +502,17 @@ fn install_portable_plugin(
     })
 }
 
-/// What the engine offers every portable plugin: events onto the core bus,
-/// logs to stderr, wakes through whatever loop the backend later installs.
+/// What the engine offers every portable plugin: events onto the core bus
+/// under the module's name (which is what bounds each one and names it in
+/// the overflow warning), logs to stderr, wakes through whatever loop the backend later installs.
 struct BusHooks {
     waker: Arc<OnceLock<EventLoopWaker>>,
 }
 
 impl HostHooks for BusHooks {
-    fn event(&self, _module: &str, event: PluginEvent) -> bool {
+    fn event(&self, module: &str, event: PluginEvent) -> bool {
         match codec::encode(&event) {
-            Ok(bytes) => push_plugin_event(bytes),
+            Ok(bytes) => push_plugin_event(module, bytes),
             Err(_) => false,
         }
     }

@@ -8,7 +8,7 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::OnceLock;
 
-use lumen_plugin_abi::raw::{fill, panic_message};
+use lumen_plugin_abi::raw::{fill, fill_encoded, panic_message};
 
 use crate::abi::{Buf, ERR, HostVtable, OK, PANICKED};
 use crate::wire::{Call, CallOut, InitCx};
@@ -64,8 +64,13 @@ fn init(plugin: &dyn RuntimePlugin, ctx: &[u8], host: *const HostVtable) -> (i32
 }
 
 /// The call dispatch: run one registered function and answer with what it
-/// returned and emitted.
-fn call(input: &[u8]) -> (i32, Vec<u8>) {
+/// returned and emitted, encoded straight into the host's region when it
+/// fits (see [`Buf`]). A failure comes back as its message, for the caller
+/// to answer with; a success has already answered and comes back empty.
+///
+/// # Safety
+/// `out` is the `out` the call entry received.
+unsafe fn call(input: &[u8], out: &mut Buf) -> (i32, Vec<u8>) {
     let Some(registered) = REGISTERED.get() else {
         return (ERR, b"called before init".to_vec());
     };
@@ -89,8 +94,8 @@ fn call(input: &[u8]) -> (i32, Vec<u8>) {
         let mut cx = Cx::new(&call.args, &mut commands, Host::new(registered.host));
         f.invoke(&mut cx)
     };
-    match codec::encode(&CallOut { ret, commands }) {
-        Ok(bytes) => (OK, bytes),
+    match unsafe { fill_encoded(out, &CallOut { ret, commands }) } {
+        Ok(()) => (OK, Vec::new()),
         // The one payload a body can carry that has no encoding is a
         // `ScriptCommand::SetProperty` holding a `PropertyValue::Custom`,
         // which cannot be built from data that crossed the boundary.
@@ -129,7 +134,7 @@ pub unsafe fn init_entry(
         Err(payload) => (PANICKED, panic_message(payload.as_ref()).into_bytes()),
     };
     if !bytes.is_empty() {
-        fill(unsafe { &mut *out }, bytes);
+        unsafe { fill(&mut *out, bytes) };
     }
     status
 }
@@ -139,16 +144,17 @@ pub unsafe fn init_entry(
 ///
 /// # Safety
 /// `input` must be valid for reads of `input_len`; `out` must be valid for
-/// writes.
+/// writes and either empty or offering a region, as [`Buf`] describes.
 #[doc(hidden)]
 pub unsafe fn call_entry(input: *const u8, input_len: usize, out: *mut Buf) -> i32 {
     let input = unsafe { std::slice::from_raw_parts(input, input_len) };
-    let (status, bytes) = match catch_unwind(AssertUnwindSafe(|| call(input))) {
+    let out = unsafe { &mut *out };
+    let (status, bytes) = match catch_unwind(AssertUnwindSafe(|| unsafe { call(input, out) })) {
         Ok(r) => r,
         Err(payload) => (PANICKED, panic_message(payload.as_ref()).into_bytes()),
     };
     if !bytes.is_empty() {
-        fill(unsafe { &mut *out }, bytes);
+        unsafe { fill(out, bytes) };
     }
     status
 }

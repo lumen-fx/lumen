@@ -7,11 +7,12 @@
 //! back everything that came up and a [`LoadFailure`] for everything that did
 //! not.
 
+use std::borrow::Cow;
 use std::ffi::c_void;
 use std::mem::ManuallyDrop;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use libloading::Library;
 use lumen_core::app::App;
@@ -59,7 +60,9 @@ pub struct InitEnv {
 pub trait HostHooks: Send + Sync + 'static {
     /// Take an event a module pushed. Returns false when the engine is no
     /// longer accepting events, which is what a plugin's worker thread sees
-    /// while the app shuts down.
+    /// while the app shuts down. `module` names the module that pushed,
+    /// so a host that bounds its queue bounds each module on its own and
+    /// says which one overran.
     fn event(&self, module: &str, event: PluginEvent) -> bool;
 
     /// Take a diagnostic line from a module.
@@ -128,6 +131,15 @@ struct HostCtx {
     hooks: Arc<dyn HostHooks>,
 }
 
+/// The region a module's calls answer into before any call has said how
+/// much it needs. Most answers (a scalar and a few commands) fit.
+const CALL_REGION_START: usize = 1024;
+
+/// The most a module's call region grows to. A call answering with more
+/// than this pays the allocating path each time rather than pinning that
+/// much memory for the rest of the process.
+const CALL_REGION_MAX: usize = 64 * 1024;
+
 /// One loaded module: the open library, the descriptor inside it, and what
 /// its init registered.
 struct Loaded {
@@ -135,6 +147,10 @@ struct Loaded {
     path: PathBuf,
     fns: Vec<FnDecl>,
     preludes: Vec<ScriptPrelude>,
+    /// Where calls answer, so a call whose answer fits costs no allocation
+    /// on this side and no free on the plugin's. Grown to the size an
+    /// answer reported needing, up to [`CALL_REGION_MAX`].
+    region: Mutex<Vec<u8>>,
     /// The library, mapped for the rest of the process and never unloaded:
     /// `desc` points into it, the host table handed to the module is leaked
     /// on the same terms, and a thread the module started in its init can
@@ -175,7 +191,16 @@ impl Loaded {
             args: cx.args().to_vec(),
         };
         let bytes = codec::encode(&call).map_err(|e| format!("{label}: {e}"))?;
-        match unsafe { dlopen::call_hook(hook, free, &bytes, &[]) } {
+        // Calls run one at a time on the tick thread, so the region is free;
+        // a call that somehow finds it taken answers the allocating way.
+        let mut held = self.region.try_lock().ok();
+        let region = held.as_deref_mut().map_or(&mut [][..], Vec::as_mut_slice);
+        let answer = unsafe { dlopen::call_hook(hook, free, &bytes, &[], region) };
+        let needed = match &answer {
+            Ok(HookOut::Bytes(Cow::Owned(bytes))) => Some(bytes.len()),
+            _ => None,
+        };
+        let result = match answer {
             Ok(HookOut::Bytes(out)) => {
                 let out: CallOut = codec::decode(&out)
                     .map_err(|e| format!("{label}: returned undecodable data: {e}"))?;
@@ -195,7 +220,14 @@ impl Loaded {
             Err(CallError::UnknownStatus(status)) => {
                 Err(format!("{label}: returned unknown status {status}"))
             }
+        };
+        if let (Some(region), Some(needed)) = (held.as_deref_mut(), needed)
+            && needed > region.len()
+            && needed <= CALL_REGION_MAX
+        {
+            region.resize(needed.next_power_of_two().min(CALL_REGION_MAX), 0);
         }
+        result
     }
 }
 
@@ -326,6 +358,7 @@ fn load_one(
         path: module.path.clone(),
         fns: manifest.fns,
         preludes: manifest.preludes,
+        region: Mutex::new(vec![0; CALL_REGION_START]),
         _lib: lib,
         desc,
     })
@@ -430,9 +463,9 @@ fn init(
     }
 }
 
-/// One init call. The same buffer-and-status dance as
-/// [`dlopen::call_hook`], which init cannot use: it takes the host table
-/// where a hook takes a second byte slice.
+/// One init call. Init cannot go through [`dlopen::call_hook`], which
+/// takes a second byte slice where init takes the host table, but it answers
+/// the same way. No region is offered: init runs once.
 ///
 /// # Safety
 /// `init` and `free` come from the same verified descriptor, so the buffer
@@ -442,27 +475,10 @@ unsafe fn call_init(
     free: abi::FreeFn,
     ctx: &[u8],
     host: *const HostVtable,
-) -> Result<HookOut, CallError> {
+) -> Result<HookOut<'static>, CallError> {
     let mut out = Buf::empty();
     let status = unsafe { init(ctx.as_ptr(), ctx.len(), host, &mut out) };
-    let bytes = if out.ptr.is_null() {
-        Vec::new()
-    } else {
-        let copied = unsafe { std::slice::from_raw_parts(out.ptr, out.len) }.to_vec();
-        unsafe { free(out.ptr, out.len, out.cap) };
-        copied
-    };
-    match status {
-        abi::OK => Ok(HookOut::Bytes(bytes)),
-        abi::UNCHANGED => Ok(HookOut::Unchanged),
-        abi::ERR => Err(CallError::Failed(
-            String::from_utf8_lossy(&bytes).into_owned(),
-        )),
-        abi::PANICKED => Err(CallError::Panicked(
-            String::from_utf8_lossy(&bytes).into_owned(),
-        )),
-        other => Err(CallError::UnknownStatus(other)),
-    }
+    unsafe { dlopen::read_answer(status, &out, free, &[]) }
 }
 
 /// What a manifest may not say. Everything here is a plugin bug rather than
@@ -563,7 +579,7 @@ unsafe extern "C" fn wake(ctx: *mut c_void) {
 
 #[cfg(test)]
 mod tests {
-    use lumen_plugin_abi::raw::{fill, free_buf};
+    use lumen_plugin_abi::raw::{fill, fill_encoded, free_buf};
     use lumen_script::{ScriptCommand, ScriptSig};
 
     use super::*;
@@ -749,6 +765,7 @@ mod tests {
             path: PathBuf::from("/harness"),
             fns: vec![decl("f")],
             preludes: Vec::new(),
+            region: Mutex::new(vec![0; CALL_REGION_START]),
             _lib: ManuallyDrop::new(Library::from(libloading::os::unix::Library::this())),
             desc,
         }
@@ -898,7 +915,7 @@ mod tests {
             commands: vec![ScriptCommand::Print("before".into())],
         })
         .unwrap();
-        fill(unsafe { &mut *out }, bytes);
+        unsafe { fill(&mut *out, bytes) };
         abi::OK
     }
 
@@ -916,5 +933,56 @@ mod tests {
         let mut cx = ScriptFnCx::new(&[], &mut out);
         assert_eq!(loaded.call(0, &mut cx), Err("no".to_string()));
         assert_eq!(out.len(), 1);
+    }
+
+    static BIG_FREES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+    unsafe extern "C" fn counting_free(ptr: *mut u8, len: usize, cap: usize) {
+        BIG_FREES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        unsafe { free_buf(ptr, len, cap) };
+    }
+
+    /// Answers with more than the starting region holds, the way the SDK's
+    /// call entry does.
+    unsafe extern "C" fn big_answer_hook(
+        _input: *const u8,
+        _input_len: usize,
+        _ctx: *const u8,
+        _ctx_len: usize,
+        out: *mut Buf,
+    ) -> i32 {
+        let answer = CallOut {
+            ret: Ok(ScriptValue::Str("x".repeat(CALL_REGION_START * 3))),
+            commands: Vec::new(),
+        };
+        unsafe { fill_encoded(&mut *out, &answer) }.unwrap();
+        abi::OK
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_call_too_big_for_the_region_grows_it_and_the_next_answers_in_place() {
+        static DESC: std::sync::OnceLock<Desc> = std::sync::OnceLock::new();
+        let desc = DESC.get_or_init(|| Desc {
+            call: Some(big_answer_hook),
+            free: Some(counting_free),
+            ..good_desc()
+        });
+        let loaded = loaded_with(desc);
+        let run = || {
+            let mut out = Vec::new();
+            let mut cx = ScriptFnCx::new(&[], &mut out);
+            loaded.call(0, &mut cx)
+        };
+        let want = Ok(ScriptValue::Str("x".repeat(CALL_REGION_START * 3)));
+        let frees = || BIG_FREES.load(std::sync::atomic::Ordering::SeqCst);
+
+        assert_eq!(run(), want);
+        assert_eq!(frees(), 1, "the first answer did not fit and was allocated");
+        let grown = loaded.region.lock().unwrap().len();
+        assert!(grown > CALL_REGION_START * 3, "grown to {grown}");
+
+        assert_eq!(run(), want, "the same answer, read in place");
+        assert_eq!(frees(), 1, "nothing crossed back to be freed");
     }
 }

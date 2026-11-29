@@ -464,6 +464,10 @@ impl Host {
     ///
     /// Returns false when the engine is no longer taking events, which is
     /// what a plugin's worker thread sees while the app shuts down.
+    ///
+    /// The engine keeps a bounded number of this plugin's undelivered
+    /// events. A plugin that outruns the app loses its own oldest ones, and
+    /// the engine warns, naming the plugin; the call still returns true.
     pub fn call_handler(
         &self,
         event: &str,

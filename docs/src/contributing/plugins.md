@@ -1591,6 +1591,14 @@ the next tick, on every active script host. Both calls return `false` once
 the engine stops taking events, which is what a worker thread sees while the
 app shuts down; the plugin's `shutdown` runs then, best effort.
 
+The engine holds at most 4096 of one plugin's undelivered events. A plugin
+that pushes faster than the app ticks loses its own oldest events, never
+another plugin's, and the engine prints a warning naming it at most once
+every five seconds, with the count dropped since the last one. The push still
+returns `true`. A worker reporting progress or a stream of readings stays
+well under the bound; one that floods should coalesce on its side and send
+the latest value.
+
 One limit worth knowing: `lumenc package` currently applies the runtime
 module gates to the whole `[dependencies]` table, so packaging an app whose
 only entries are portable plugins still requires the shared engine and skips

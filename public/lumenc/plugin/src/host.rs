@@ -229,11 +229,12 @@ impl PluginSet {
             match call(plugin, hook, hook_name, current.as_bytes(), &ctx)? {
                 HookOut::Unchanged => {}
                 HookOut::Bytes(bytes) => {
-                    current = String::from_utf8(bytes).map_err(|e| PluginError::Codec {
-                        plugin: plugin.name.clone(),
-                        hook: hook_name,
-                        message: e.to_string(),
-                    })?;
+                    current =
+                        String::from_utf8(bytes.into_owned()).map_err(|e| PluginError::Codec {
+                            plugin: plugin.name.clone(),
+                            hook: hook_name,
+                            message: e.to_string(),
+                        })?;
                 }
             }
         }
@@ -264,7 +265,7 @@ impl PluginSet {
             match call(plugin, hook, "transform_ir", input, &ctx)? {
                 HookOut::Unchanged => {}
                 HookOut::Bytes(out) => {
-                    bytes = Some(out);
+                    bytes = Some(out.into_owned());
                     changed = true;
                 }
             }
@@ -521,9 +522,11 @@ fn call(
     hook_name: &'static str,
     input: &[u8],
     ctx: &[u8],
-) -> Result<HookOut, PluginError> {
+) -> Result<HookOut<'static>, PluginError> {
     let free = plugin.desc().free.expect("verified at load");
-    unsafe { dlopen::call_hook(hook, free, input, ctx) }.map_err(|e| match e {
+    // No region offered: a compile calls each hook a handful of times, and
+    // the chain keeps every answer it is handed.
+    unsafe { dlopen::call_hook(hook, free, input, ctx, &mut []) }.map_err(|e| match e {
         CallError::Failed(message) => PluginError::Hook {
             plugin: plugin.name.clone(),
             hook: hook_name,

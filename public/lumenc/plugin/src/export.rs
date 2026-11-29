@@ -129,7 +129,7 @@ pub unsafe fn hook_entry(
             Err(payload) => (PANICKED, panic_message(payload.as_ref()).into_bytes()),
         };
     if !bytes.is_empty() {
-        fill(unsafe { &mut *out }, bytes);
+        unsafe { fill(&mut *out, bytes) };
     }
     status
 }

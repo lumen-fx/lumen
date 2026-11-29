@@ -340,7 +340,6 @@ impl<H: ScriptHost + Resource<Mutability = Mutable>> Plugin for ScriptPlugin<H> 
             // decoder stays out of the module a site downloads.
             app.world.insert_resource(PendingPluginEvents::default());
             register_plugin_event_message(&mut app.world);
-            lumen_core::plugin_events::init_plugin_events();
             register_script_commands(&mut app.world);
             // Toggle / slider dispatchers below read these messages. In
             // production `lumen-primitives::ControlsPlugin` registers them
@@ -2408,7 +2407,10 @@ mod http_tests {
     #[test]
     fn an_event_the_script_layer_cannot_read_is_dropped() {
         assert!(lumen_core::plugin_events::push_plugin_value(Box::new(7_u8)));
-        assert!(lumen_core::plugin_events::push_plugin_event(vec![0xff; 3]));
+        assert!(lumen_core::plugin_events::push_plugin_event(
+            "test",
+            vec![0xff; 3]
+        ));
 
         let mut world = World::new();
         world.insert_resource(PendingPluginEvents::default());

@@ -6,6 +6,7 @@
 //! scalars in [`crate::raw`], so both loaders share the same unsafe code and
 //! the same wording in the errors a user sees.
 
+use std::borrow::Cow;
 use std::ffi::CStr;
 use std::os::raw::c_char;
 use std::path::Path;
@@ -102,11 +103,13 @@ pub unsafe fn c_string(ptr: *const c_char, what: &str) -> Result<String, String>
         .map_err(|_| format!("{what} is not UTF-8"))
 }
 
-/// One hook's outcome at the byte level.
+/// One hook's outcome at the byte level. The payload borrows the caller's
+/// region when the hook answered into it, and is an owned copy when the hook
+/// allocated.
 #[derive(Debug)]
-pub enum HookOut {
+pub enum HookOut<'a> {
     Unchanged,
-    Bytes(Vec<u8>),
+    Bytes(Cow<'a, [u8]>),
 }
 
 /// Why a hook call did not produce a payload.
@@ -120,19 +123,24 @@ pub enum CallError {
     UnknownStatus(i32),
 }
 
-/// One FFI hook call: borrowed input in, plugin-owned buffer out, freed here
-/// through the plugin's own `free` after copying.
+/// One FFI hook call: borrowed input in, the answer out.
+///
+/// `region` is offered to the hook for its answer (see [`Buf`]). An answer
+/// that fits is read where it landed, with no copy and no call back into the
+/// plugin; one that does not is copied out of the plugin's buffer and freed
+/// through `free`. Pass an empty region to have every answer allocated.
 ///
 /// # Safety
 /// `hook` and `free` come from the same verified descriptor, so the buffer
 /// the hook allocates is the one `free` knows how to release.
-pub unsafe fn call_hook(
+pub unsafe fn call_hook<'a>(
     hook: HookFn,
     free: FreeFn,
     input: &[u8],
     ctx: &[u8],
-) -> Result<HookOut, CallError> {
-    let mut out = Buf::empty();
+    region: &'a mut [u8],
+) -> Result<HookOut<'a>, CallError> {
+    let mut out = Buf::offering(region);
     let status = unsafe {
         hook(
             input.as_ptr(),
@@ -142,22 +150,39 @@ pub unsafe fn call_hook(
             &mut out,
         )
     };
-    let bytes = if out.ptr.is_null() {
-        Vec::new()
+    unsafe { read_answer(status, &out, free, region) }
+}
+
+/// Turn a status and the `out` a hook left into its outcome, freeing a
+/// plugin-allocated buffer through `free`. Shared by every entry that
+/// answers through a [`Buf`], hooks and an init alike.
+///
+/// # Safety
+/// `out` is what the entry left in a `Buf` built by [`Buf::offering`] over
+/// `region`, and `free` comes from the same descriptor as the entry.
+pub unsafe fn read_answer<'a>(
+    status: i32,
+    out: &Buf,
+    free: FreeFn,
+    region: &'a [u8],
+) -> Result<HookOut<'a>, CallError> {
+    let bytes: Cow<'a, [u8]> = if !region.is_empty() && std::ptr::eq(out.ptr, region.as_ptr()) {
+        // Answered in place. A length past the region is a plugin bug; read
+        // nothing rather than past the end.
+        Cow::Borrowed(region.get(..out.len).unwrap_or_default())
+    } else if out.ptr.is_null() {
+        Cow::Borrowed(&[])
     } else {
         let copied = unsafe { std::slice::from_raw_parts(out.ptr, out.len) }.to_vec();
         unsafe { free(out.ptr, out.len, out.cap) };
-        copied
+        Cow::Owned(copied)
     };
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
     match status {
         OK => Ok(HookOut::Bytes(bytes)),
         UNCHANGED => Ok(HookOut::Unchanged),
-        ERR => Err(CallError::Failed(
-            String::from_utf8_lossy(&bytes).into_owned(),
-        )),
-        PANICKED => Err(CallError::Panicked(
-            String::from_utf8_lossy(&bytes).into_owned(),
-        )),
+        ERR => Err(CallError::Failed(text(&bytes))),
+        PANICKED => Err(CallError::Panicked(text(&bytes))),
         other => Err(CallError::UnknownStatus(other)),
     }
 }
@@ -269,7 +294,7 @@ mod tests {
         out: *mut Buf,
     ) -> i32 {
         let bytes = unsafe { std::slice::from_raw_parts(input, input_len) }.to_vec();
-        fill(unsafe { &mut *out }, bytes);
+        unsafe { fill(&mut *out, bytes) };
         OK
     }
 
@@ -282,20 +307,52 @@ mod tests {
     ) -> i32 {
         let status = unsafe { *input };
         if input_len > 1 {
-            fill(unsafe { &mut *out }, b"the reason".to_vec());
+            unsafe { fill(&mut *out, b"the reason".to_vec()) };
         }
         status as i32
     }
 
     #[test]
     fn an_ok_hook_hands_back_its_payload() {
-        let out = unsafe { call_hook(echo_hook, free_buf, b"payload", b"") }.unwrap();
-        assert!(matches!(out, HookOut::Bytes(b) if b == b"payload"));
+        let out = unsafe { call_hook(echo_hook, free_buf, b"payload", b"", &mut []) }.unwrap();
+        assert!(matches!(out, HookOut::Bytes(Cow::Owned(b)) if b == b"payload"));
+    }
+
+    static FREED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+    unsafe extern "C" fn counting_free(ptr: *mut u8, len: usize, cap: usize) {
+        FREED.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        unsafe { free_buf(ptr, len, cap) };
+    }
+
+    #[test]
+    fn an_answer_into_the_callers_region_matches_the_allocated_one_and_frees_nothing() {
+        let allocated = match unsafe { call_hook(echo_hook, free_buf, b"payload", b"", &mut []) } {
+            Ok(HookOut::Bytes(b)) => b.into_owned(),
+            other => panic!("{other:?}"),
+        };
+        let before = FREED.load(std::sync::atomic::Ordering::SeqCst);
+        let mut region = [0_u8; 64];
+        match unsafe { call_hook(echo_hook, counting_free, b"payload", b"", &mut region) } {
+            Ok(HookOut::Bytes(Cow::Borrowed(b))) => assert_eq!(b, &allocated[..]),
+            other => panic!("expected the answer in place, got {other:?}"),
+        }
+        assert_eq!(FREED.load(std::sync::atomic::Ordering::SeqCst), before);
+
+        // Too small: the answer is allocated and its length is the size the
+        // region needed.
+        let mut small = [0_u8; 3];
+        match unsafe { call_hook(echo_hook, counting_free, b"payload", b"", &mut small) } {
+            Ok(HookOut::Bytes(Cow::Owned(b))) => assert_eq!(b, allocated),
+            other => panic!("expected an allocated answer, got {other:?}"),
+        }
+        assert_eq!(FREED.load(std::sync::atomic::Ordering::SeqCst), before + 1);
     }
 
     #[test]
     fn the_status_codes_map_to_their_outcomes() {
-        let call = |bytes: &[u8]| unsafe { call_hook(status_only_hook, free_buf, bytes, b"") };
+        let call =
+            |bytes: &[u8]| unsafe { call_hook(status_only_hook, free_buf, bytes, b"", &mut []) };
         assert!(matches!(
             call(&[UNCHANGED as u8]).unwrap(),
             HookOut::Unchanged
