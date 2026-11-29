@@ -88,6 +88,11 @@ pub struct Desc {
     /// [`Call`](crate::Call), `ctx` is empty (the plugin already has its
     /// context from init), and `out` is a bincode
     /// [`CallOut`](crate::CallOut).
+    ///
+    /// `out` arrives offering a region the host owns. An answer that fits is
+    /// written there and nothing is freed; a larger one is allocated as
+    /// usual, and its length tells the host how large to make the region
+    /// for the next call. [`Buf`] has the whole contract.
     pub call: Option<HookFn>,
     /// Optional. Runs once, when the app is going down.
     pub shutdown: Option<unsafe extern "C" fn()>,
@@ -124,6 +129,11 @@ pub struct HostVtable {
     /// Deliver a bincode [`PluginEvent`](crate::PluginEvent) to the engine.
     /// Returns [`OK`] when the event was queued, [`ERR`] when the queue is
     /// gone (the app is shutting down) or the payload did not decode.
+    ///
+    /// The engine holds a bounded number of one plugin's undrained events.
+    /// Past that bound the plugin's oldest event is dropped to make room for
+    /// this one, which is still [`OK`], and the engine warns, naming the
+    /// plugin, at most once every few seconds.
     pub emit_event: Option<unsafe extern "C" fn(*mut c_void, *const u8, usize) -> i32>,
     /// Write a UTF-8 line to the engine's diagnostic output at `level`, one
     /// of the [`LogLevel`] codes.
