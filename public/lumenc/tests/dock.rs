@@ -1291,7 +1291,7 @@ fn menu_items(app: &mut App) -> Vec<(Entity, lumen_dock::MenuAction)> {
         .query::<(Entity, &lumen_dock::DockMenuItem, &ChildOf)>();
     let mut items: Vec<(Entity, lumen_dock::MenuAction, Entity)> = q
         .iter(&app.world)
-        .map(|(e, a, p)| (e, a.0, p.parent()))
+        .filter_map(|(e, a, p)| Some((e, a.action?, p.parent())))
         .collect();
     // Only the latest menu: the one whose popup is open.
     let open = signal(app, &format!("__menu_open:{}", lumen_dock::MENU_ID));
@@ -1454,6 +1454,248 @@ fn the_tab_menu_moves_panels_out_and_back() {
         "{:?}",
         announced(app)
     );
+}
+
+const TAB_MENU_MARKUP: &str = r#"<root>
+  <dock id="editor" label="Editor" tab-menu="panel-menu">
+    <dock-split axis="row">
+      <dock-stack center="true">
+        <dock-panel id="scene" title="Scene"><button id="scene-btn" text="scene"/></dock-panel>
+        <dock-panel id="game" title="Game" tab-menu="game-menu"><button id="game-btn" text="game"/></dock-panel>
+      </dock-stack>
+    </dock-split>
+  </dock>
+  <menu id="panel-menu">
+    <menuitem id="panel-left" label="Move to left dock"/>
+    <separator/>
+    <menuitem id="panel-right" label="Move to right dock"/>
+    <menuitem id="panel-gone" label="Gone"/>
+  </menu>
+  <menu id="game-menu">
+    <menuitem id="game-only" label="Game only"/>
+  </menu>
+  <script src="main.cdl"/>
+</root>"#;
+
+const TAB_MENU_CANDELA: &str = r#"import "lumen.cdl";
+fn add(name: string, value: string) {
+    lumen::signal_set(name, lumen::signal_get(name) + "|" + value);
+}
+fn on_dbl(ev: int) {
+    let t = lumen::event_target(ev);
+    add("dbl", lumen::node_get_attr(t, "panel") + " " + lumen::node_get_attr(t, "class"));
+}
+fn on_panel_menu(ev: int) {
+    let detail = lumen::event_detail(ev) as {string: any};
+    add("asked", lumen::node_id(lumen::event_target(ev)) + " " + (detail["reason"] as string));
+    if lumen::signal_get("refuse") == "yes" {
+        lumen::event_prevent_default(ev);
+    }
+}
+fn on_select(ev: int) {
+    let detail = lumen::event_detail(ev) as {string: any};
+    add("picked", lumen::node_id(lumen::event_target(ev)) + ":" + (detail["item"] as string));
+}
+fn on_menu(id: string) {
+    add("menu", id);
+}
+fn on_ready() {
+    lumen::signal_set("dbl", "");
+    lumen::signal_set("asked", "");
+    lumen::signal_set("picked", "");
+    lumen::signal_set("menu", "");
+    lumen::signal_set("refuse", "no");
+    let dock = lumen::node_get_by_id("editor");
+    lumen::event_on(dock, "dblclick", "on_dbl");
+    lumen::event_on(dock, "panelmenu", "on_panel_menu");
+    lumen::event_on(dock, "panelmenuselect", "on_select");
+}
+fn main() {}
+"#;
+
+/// The rows of the open tab menu, in order: each item's id, `---` for a
+/// separator.
+fn menu_rows(app: &mut App) -> Vec<(String, Entity)> {
+    let open = signal(app, &format!("__menu_open:{}", lumen_dock::MENU_ID));
+    if open.as_deref() != Some("true") {
+        return Vec::new();
+    }
+    let mut q = app.world.query::<(Entity, &LumenId)>();
+    let menus: Vec<Entity> = q
+        .iter(&app.world)
+        .filter(|(e, id)| {
+            id.0 == lumen_dock::MENU_ID && app.world.get::<lumen_dock::DockChrome>(*e).is_none()
+        })
+        .map(|(e, _)| e)
+        .collect();
+    let Some(&menu) = menus.last() else {
+        return Vec::new();
+    };
+    let kids: Vec<Entity> = app
+        .world
+        .get::<bevy_ecs::hierarchy::Children>(menu)
+        .map(|k| k.iter().copied().collect())
+        .unwrap_or_default();
+    kids.into_iter()
+        .filter_map(|k| {
+            if let Some(item) = app.world.get::<lumen_dock::DockMenuItem>(k) {
+                return Some((item.item.clone(), k));
+            }
+            let tag = app.world.get::<lumen_core::components::LumenTag>(k)?;
+            (&*tag.0 == "separator").then(|| ("---".to_string(), k))
+        })
+        .collect()
+}
+
+fn ids(rows: &[(String, Entity)]) -> Vec<&str> {
+    rows.iter().map(|(id, _)| id.as_str()).collect()
+}
+
+/// A double click on a docked tab, which lands on the tab's caption,
+/// reaches a `dblclick` listener with the tab's strip button as its target,
+/// and the button names its panel (#642).
+#[test]
+fn a_double_click_on_a_docked_tab_reaches_the_app() {
+    let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let mut t = build("tab-dblclick", TAB_MENU_MARKUP, TAB_MENU_CANDELA, "");
+    let app = &mut t.app;
+    let tab = tab_button(app, "game");
+    let at = middle(app, tab);
+    for _ in 0..2 {
+        pointer(app, None, at, Ptr::Down);
+        pointer(app, None, at, Ptr::Up);
+    }
+    ticks(app, 1);
+    let heard = signal(app, "dbl").unwrap_or_default();
+    assert!(
+        heard.starts_with("|game ") && heard.contains("dock-tab"),
+        "the dock heard the tab's double click: {heard:?}"
+    );
+    assert_eq!(heard.matches('|').count(), 1, "once: {heard:?}");
+    call(app, |d| {
+        assert_eq!(
+            d.window_of("game"),
+            0,
+            "a double click does nothing to a docked tab"
+        )
+    });
+}
+
+/// `tab-menu` adds the app's items after a separator, the panel's own
+/// naming a different menu than its dock's; `panelmenu` asks first, and
+/// `panelmenuselect` reports every pick, the dock's items and the app's
+/// (#642).
+#[test]
+fn the_tab_menu_adds_the_apps_items_and_tells_the_panel() {
+    use lumen_dock::MenuAction as A;
+    let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let dir =
+        std::env::temp_dir().join(format!("lumenc_dock_tab-menu-items_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(dir.join("src/main.css"), "#panel-gone { display: none; }\n").unwrap();
+    let mut t = build_in(
+        &dir,
+        "tab-menu-items",
+        TAB_MENU_MARKUP,
+        TAB_MENU_CANDELA,
+        "",
+    );
+    let app = &mut t.app;
+
+    let scene_tab = tab_button(app, "scene");
+    context_menu(app, scene_tab);
+    // The handler's signal write lands on the tick after it ran.
+    ticks(app, 1);
+    assert_eq!(signal(app, "asked").as_deref(), Some("|scene user"));
+    let rows = menu_rows(app);
+    assert_eq!(
+        ids(&rows),
+        [
+            A::Detach.item_id(),
+            A::DetachGroup.item_id(),
+            A::Float.item_id(),
+            A::Pin.item_id(),
+            A::Maximize.item_id(),
+            A::Collapse.item_id(),
+            A::Close.item_id(),
+            "---",
+            "panel-left",
+            "---",
+            "panel-right",
+        ],
+        "the dock's items, then the app's, one with `display: none` left out"
+    );
+    let label = |app: &App, e: Entity| {
+        app.world
+            .get::<lumen_core::components::TextContent>(e)
+            .map(|t| t.0.clone())
+    };
+    assert_eq!(
+        label(app, rows[10].1).as_deref(),
+        Some("Move to right dock")
+    );
+
+    // An app item: the panel hears which, and so does on_menu.
+    click(app, rows[10].1, lumen_core::input::PointerButton::Primary);
+    ticks(app, 1);
+    assert_eq!(signal(app, "picked").as_deref(), Some("|scene:panel-right"));
+    assert_eq!(signal(app, "menu").as_deref(), Some("|panel-right"));
+    assert!(menu_rows(app).is_empty(), "the pick closed the menu");
+
+    // A built-in item does what it says and tells the panel too.
+    context_menu(app, scene_tab);
+    let maximize = menu_rows(app)
+        .into_iter()
+        .find(|(id, _)| id == A::Maximize.item_id())
+        .unwrap()
+        .1;
+    click(app, maximize, lumen_core::input::PointerButton::Primary);
+    ticks(app, 1);
+    assert_eq!(
+        signal(app, "picked").as_deref(),
+        Some("|scene:panel-right|scene:lumen-dock-maximize")
+    );
+    call(app, |d| {
+        assert_eq!(d.save().docks["editor"].maximized.as_deref(), Some("scene"))
+    });
+    call(app, |d| {
+        d.restore_maximized("editor");
+    });
+    ticks(app, 2);
+
+    // The panel's own tab-menu wins over its dock's.
+    let game_tab = tab_button(app, "game");
+    context_menu(app, game_tab);
+    let rows = menu_rows(app);
+    assert_eq!(&ids(&rows)[rows.len() - 2..], ["---", "game-only"]);
+    assert!(!ids(&rows).contains(&"panel-left"), "{:?}", ids(&rows));
+    click(
+        app,
+        rows.last().unwrap().1,
+        lumen_core::input::PointerButton::Primary,
+    );
+    ticks(app, 1);
+    assert!(
+        signal(app, "picked")
+            .unwrap_or_default()
+            .ends_with("|game:game-only")
+    );
+
+    // A handler that refuses `panelmenu` keeps the menu shut.
+    app.world
+        .resource_mut::<PropertyStore>()
+        .set_global_str("refuse", "yes".to_string());
+    context_menu(app, scene_tab);
+    ticks(app, 1);
+    assert!(
+        signal(app, "asked")
+            .unwrap_or_default()
+            .ends_with("|scene user|game user|scene user"),
+        "{:?}",
+        signal(app, "asked")
+    );
+    assert!(menu_rows(app).is_empty(), "the refused menu stays shut");
 }
 
 /// The tab menu folds a docked panel's stack to its tab strip and unfolds

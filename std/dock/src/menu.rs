@@ -7,15 +7,24 @@
 //! its arrow keys, Enter, Escape and outside-click dismissal are the popup's
 //! own. Its labels are the module's default messages, which an app's
 //! catalogue rewords or translates.
+//!
+//! An app adds items of its own by naming one of its `<menu>`s with
+//! `tab-menu` on the `<dock>` or the `<dock-panel>` (the panel's wins): the
+//! menu shows that menu's items, as they stand when it opens, after a
+//! separator below its own. Before it opens, the panel raises `panelmenu`,
+//! which a handler cancels to keep it shut; a pick of any item raises
+//! `panelmenuselect` on the panel with the item's id.
 
 use bevy_ecs::hierarchy::{ChildOf, Children};
 use bevy_ecs::prelude::*;
 use glam::Vec2;
 use lumen_dock_model::Where;
-use lumen_module::lumen_core::components::DomHidden;
+use lumen_module::lumen_core::components::{
+    Disabled, Display, DomHidden, LumenAttributes, LumenId, LumenTag, Style, TextContent,
+};
 use lumen_module::lumen_core::property_store::PropertyStore;
 use lumen_module::lumen_ir::menu::{MenuRow, menu_open_signal, popup_menu};
-use lumen_module::lumen_primitives::{MenuItemButton, TabStripButton};
+use lumen_module::lumen_primitives::{MenuItem, MenuItemButton, TabStripButton};
 use lumen_module::lumen_scene::spawn::{Placeholders, spawn_subtree};
 
 use crate::adopt::DockChrome;
@@ -110,9 +119,15 @@ impl MenuAction {
     }
 }
 
-/// On each item of an open tab menu: what it does.
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct DockMenuItem(pub MenuAction);
+/// On each item of an open tab menu: its id, and what it does when it is
+/// one of the dock's own.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub struct DockMenuItem {
+    /// The item's id, as `on_menu` and `panelmenuselect` report it.
+    pub item: String,
+    /// The dock's action, or `None` for an item of the app's `tab-menu`.
+    pub action: Option<MenuAction>,
+}
 
 /// The tab menu last opened: the panel it is for and its popup.
 #[derive(Resource, Default, Debug)]
@@ -122,7 +137,7 @@ pub struct TabMenu {
     /// The popup's root, under the dock or the window it opened in.
     pub root: Option<Entity>,
     /// An item picked, waiting for the menu to close.
-    pub pending: Option<MenuAction>,
+    pub pending: Option<DockMenuItem>,
     /// A tab picked from a stack's overflow list, waiting for the list to
     /// close.
     pub show: Option<String>,
@@ -298,18 +313,120 @@ pub(crate) fn open_popup(
     (root, items)
 }
 
+/// The id of the app's `<menu>` whose items `panel`'s tab menu adds: the
+/// panel's own `tab-menu`, else its dock's.
+fn app_menu_id(world: &World, shared: &Shared, panel: &str) -> Option<String> {
+    let core = shared.lock();
+    let rec = core.panels.get(panel)?;
+    let named = |e: Option<Entity>| {
+        e.and_then(|e| world.get::<LumenAttributes>(e))
+            .and_then(|a| a.get("tab-menu"))
+            .map(str::trim)
+            .filter(|id| !id.is_empty())
+            .map(str::to_string)
+    };
+    named(rec.entity).or_else(|| {
+        let dock = rec.info.dock.as_ref()?;
+        named(core.docks.get(dock).map(|d| d.entity))
+    })
+}
+
+/// The rows of the app's `<menu>` `id` as they stand: its items and
+/// separators in document order, an item built by a `<for>` included, and
+/// one styled `display: none` left out.
+fn app_menu_rows(world: &mut World, id: &str) -> Vec<MenuRow> {
+    let mut q = world.query_filtered::<(Entity, &LumenId, &LumenTag), Without<DomHidden>>();
+    let Some(menu) = q
+        .iter(world)
+        .find(|(_, lid, tag)| lid.0 == id && &*tag.0 == "menu")
+        .map(|(e, ..)| e)
+    else {
+        lumen_module::lumen_core::warn_line!("lumen-dock: tab-menu names no <menu> `{id}`");
+        return Vec::new();
+    };
+    let shown = |e: Entity| {
+        world.get::<DomHidden>(e).is_none()
+            && world
+                .get::<Style>(e)
+                .is_none_or(|s| s.display != Display::None)
+    };
+    let mut rows = Vec::new();
+    let mut stack: Vec<Entity> = world
+        .get::<Children>(menu)
+        .map(|k| k.iter().rev().collect())
+        .unwrap_or_default();
+    while let Some(e) = stack.pop() {
+        if !shown(e) {
+            continue;
+        }
+        if world.get::<MenuItem>(e).is_some() {
+            let Some(item) = world.get::<LumenId>(e).map(|i| i.0.clone()) else {
+                continue;
+            };
+            let attrs = world.get::<LumenAttributes>(e);
+            let label = world
+                .get::<TextContent>(e)
+                .map(|t| t.0.clone())
+                .or_else(|| attrs.and_then(|a| a.get("label")).map(str::to_string))
+                .unwrap_or_else(|| item.clone());
+            let text = |name: &str| {
+                attrs
+                    .and_then(|a| a.get(name))
+                    .map(str::trim)
+                    .filter(|v| !v.is_empty())
+                    .map(str::to_string)
+            };
+            rows.push(MenuRow::Item {
+                label,
+                disabled: world.get::<Disabled>(e).is_some(),
+                accel: text("accel"),
+                command: text("command"),
+                id: item,
+            });
+            continue;
+        }
+        if world
+            .get::<LumenTag>(e)
+            .is_some_and(|t| &*t.0 == "separator")
+        {
+            rows.push(MenuRow::Separator);
+            continue;
+        }
+        if let Some(kids) = world.get::<Children>(e) {
+            stack.extend(kids.iter().rev());
+        }
+    }
+    // A separator leads, trails or doubles nowhere.
+    let mut out: Vec<MenuRow> = Vec::with_capacity(rows.len());
+    for row in rows {
+        let rule = matches!(row, MenuRow::Separator);
+        if rule && out.last().is_none_or(|r| matches!(r, MenuRow::Separator)) {
+            continue;
+        }
+        out.push(row);
+    }
+    if matches!(out.last(), Some(MenuRow::Separator)) {
+        out.pop();
+    }
+    out
+}
+
 /// Open the tab menu for `panel` at `at`, in the window coordinates of the
-/// window its tab shows in.
+/// window its tab shows in: the dock's items for where the panel is, then
+/// the items of the app's `tab-menu`, if it names one, after a separator.
 pub fn open(world: &mut World, panel: String, at: Vec2) {
     let shared = world.resource::<Shared>().clone();
     let actions = actions_for(&shared, &panel);
-    if actions.is_empty() {
+    let extra = app_menu_id(world, &shared, &panel)
+        .map(|id| app_menu_rows(world, &id))
+        .unwrap_or_default();
+    if actions.is_empty() && extra.is_empty() {
         return;
     }
     let Some(container) = popup_container(world, &shared, &panel) else {
         return;
     };
-    let rows: Vec<MenuRow> = actions
+    let mut rows: Vec<MenuRow> = actions
         .iter()
         .map(|a| MenuRow::Item {
             id: a.item_id().to_string(),
@@ -319,26 +436,31 @@ pub fn open(world: &mut World, panel: String, at: Vec2) {
             command: None,
         })
         .collect();
+    if !rows.is_empty() && !extra.is_empty() {
+        rows.push(MenuRow::Separator);
+    }
+    rows.extend(extra);
     let (_, items) = open_popup(world, container, MENU_ID, &rows, at);
     for (e, id) in items {
-        if let Some(a) = MenuAction::from_item(&id) {
-            world.entity_mut(e).insert(DockMenuItem(a));
-        }
+        let action = MenuAction::from_item(&id).filter(|a| actions.contains(a));
+        world
+            .entity_mut(e)
+            .insert(DockMenuItem { item: id, action });
     }
     world.resource_mut::<TabMenu>().panel = Some(panel);
 }
 
-/// The action of the menu item `e` is, or is inside.
-pub fn item_action(
+/// The tab menu item `e` is, or is inside.
+pub fn picked_item(
     world_items: &Query<&DockMenuItem>,
     parents: &Query<&ChildOf>,
     e: Entity,
-) -> Option<MenuAction> {
+) -> Option<DockMenuItem> {
     let mut cur = Some(e);
     for _ in 0..3 {
         let c = cur?;
         if let Ok(item) = world_items.get(c) {
-            return Some(item.0);
+            return Some(item.clone());
         }
         cur = parents.get(c).ok().map(ChildOf::parent);
     }
