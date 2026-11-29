@@ -32,6 +32,12 @@
 //!   so crossing from a button onto its icon fires `pointerenter` on the
 //!   icon only. Entered elements hear it outermost first, left ones
 //!   innermost first.
+//! - An event aimed at an element hidden from the DOM (`DomHidden`: the
+//!   structure a module draws for itself, a dock tab's caption) goes to its
+//!   nearest ancestor in the document, the way a browser sends a click on a
+//!   text node to the element around it; its `local` is measured from that
+//!   ancestor's box. A hidden element's `pointerenter` / `pointerleave` are
+//!   dropped, since the ancestor hears its own from the hover chain.
 //! - `keydown` targets the focused entity (from the input router's
 //!   `FocusedKey`); `keyup` targets the focused entity. With nothing focused
 //!   both go to the document root, the way a browser sends them to the body,
@@ -498,15 +504,7 @@ fn deliver_pointer(world: &mut World, hosts: &EventHosts, queued: QueuedInput, s
         let mut data = data.clone();
         if Some(to) != target {
             // Local coordinates follow the node the event is delivered to.
-            let origin = world.get::<Transform>(to).map_or(Vec2::ZERO, |t| {
-                // A page's boxes are the browser's, and its pointer events
-                // say where they landed; the scroll walk is the desktop's.
-                #[cfg(not(target_arch = "wasm32"))]
-                let scrolled = lumen_core::input::ancestor_scroll_in(world, to);
-                #[cfg(target_arch = "wasm32")]
-                let scrolled = Vec2::ZERO;
-                t.absolute - scrolled
-            });
+            let origin = painted_origin(world, to);
             data.local = (
                 data.client.0 - origin.x as f64,
                 data.client.1 - origin.y as f64,
@@ -580,13 +578,28 @@ fn deliver(world: &mut World, hosts: &EventHosts, data: EventData, target_entity
 fn dispatch(
     world: &mut World,
     hosts: &EventHosts,
-    data: EventData,
+    mut data: EventData,
     target_entity: Entity,
     bubbles: bool,
 ) -> Option<EventData> {
     if !event::has_bindings_for(&data.event_type) {
         return None;
     }
+    let target_entity = match in_document_target(world, target_entity, &data.event_type) {
+        Target::Same => target_entity,
+        Target::Ancestor(to) => {
+            if carries_position(&data.event_type) {
+                let origin = painted_origin(world, to);
+                data.local = (
+                    data.client.0 - origin.x as f64,
+                    data.client.1 - origin.y as f64,
+                );
+            }
+            data.target = lumen_core::node::NodeHandle::new(to).pack();
+            to
+        }
+        Target::Skip => return None,
+    };
     let ancestors = ancestors_root_first(target_entity);
     // A handler's `window.*` calls apply to the window the event happened in.
     let window = world
@@ -605,6 +618,85 @@ fn dispatch(
         (host.drain)(world);
     }
     Some(result)
+}
+
+/// Where an event aimed at an entity goes.
+enum Target {
+    /// The entity itself: it is part of the document.
+    Same,
+    /// The entity is hidden from the DOM, and this is its nearest ancestor
+    /// in the document.
+    Ancestor(Entity),
+    /// Nowhere: the entity is hidden from the DOM and the event is a
+    /// `pointerenter` / `pointerleave`, which its in-document ancestor hears
+    /// from the hover chain for itself.
+    Skip,
+}
+
+/// Where an event aimed at `entity` is delivered.
+///
+/// An element hidden from the DOM ([`DomHidden`]: the structure a module
+/// draws for itself, such as a dock tab's caption) is no node a script can
+/// hold, so its event goes to the nearest ancestor that is in the document,
+/// the way a browser sends a click on a text node to the element around it
+/// and retargets an event from a shadow tree to its host. A hidden tree
+/// with nothing of the document above it (a tooling overlay that is its own
+/// root) keeps its target, which no handler can be bound on.
+fn in_document_target(world: &World, entity: Entity, event_type: &str) -> Target {
+    use lumen_core::components::DomHidden;
+    if world.get::<DomHidden>(entity).is_none() {
+        return Target::Same;
+    }
+    let idx = lumen_core::node::dom_index_snapshot();
+    let mut cur = world.get::<ChildOf>(entity).map(ChildOf::parent);
+    while let Some(e) = cur {
+        if world.get::<DomHidden>(e).is_none() && idx.record(e).is_some() {
+            return if matches!(event_type, "pointerenter" | "pointerleave") {
+                Target::Skip
+            } else {
+                Target::Ancestor(e)
+            };
+        }
+        cur = world.get::<ChildOf>(e).map(ChildOf::parent);
+    }
+    Target::Same
+}
+
+/// Whether events of `event_type` say where the pointer was, so a
+/// retargeted one measures its `local` position from its new target.
+fn carries_position(event_type: &str) -> bool {
+    matches!(
+        event_type,
+        "click"
+            | "dblclick"
+            | "contextmenu"
+            | "pointerdown"
+            | "pointerup"
+            | "pointermove"
+            | "pointercancel"
+            | "gotpointercapture"
+            | "lostpointercapture"
+            | "wheel"
+            | "dragstart"
+            | "dragenter"
+            | "dragover"
+            | "dragleave"
+            | "drop"
+            | "dragend"
+    )
+}
+
+/// The top-left of `entity`'s painted box in window coordinates.
+fn painted_origin(world: &World, entity: Entity) -> Vec2 {
+    world.get::<Transform>(entity).map_or(Vec2::ZERO, |t| {
+        // A page's boxes are the browser's, and its pointer events say
+        // where they landed; the scroll walk is the desktop's.
+        #[cfg(not(target_arch = "wasm32"))]
+        let scrolled = lumen_core::input::ancestor_scroll_in(world, entity);
+        #[cfg(target_arch = "wasm32")]
+        let scrolled = Vec2::ZERO;
+        t.absolute - scrolled
+    })
 }
 
 /// What a field holds, read by [`field_text`].
@@ -1641,6 +1733,146 @@ pub(crate) mod text_event_tests {
             ],
             "a focused key bubbles up from the element"
         );
+        event::clear_all_bindings();
+        publish_dom_index(DomIndex::default());
+    }
+
+    /// An event aimed at an element hidden from the DOM, a module's own
+    /// part such as a tab's caption, goes to the nearest ancestor in the
+    /// document and bubbles from there; its `local` is measured from that
+    /// ancestor. A hidden part's own `pointerenter` is dropped, and a hidden
+    /// tree with no document above it reaches nobody.
+    #[test]
+    fn events_on_an_element_hidden_from_the_dom_go_to_its_document_ancestor() {
+        use bevy_ecs::system::RunSystemOnce;
+        use lumen_core::components::DomHidden;
+        use lumen_core::node::{DomIndex, DomRecord, publish_dom_index};
+
+        let _guard = serial();
+        event::clear_all_bindings();
+        let mut world = World::new();
+        world.init_resource::<Messages<ScriptCommandEvent>>();
+        register_dom_event_messages(&mut world);
+        world.init_resource::<FocusTracker>();
+        world.init_resource::<PendingDomEvents>();
+        let root = world.spawn_empty().id();
+        let button = world
+            .spawn((
+                ChildOf(root),
+                Transform {
+                    absolute: Vec2::new(100.0, 40.0),
+                    size: Vec2::new(80.0, 24.0),
+                    ..Default::default()
+                },
+            ))
+            .id();
+        let caption = world.spawn((ChildOf(button), DomHidden)).id();
+        let overlay = world.spawn(DomHidden).id();
+        let overlay_part = world.spawn((ChildOf(overlay), DomHidden)).id();
+        let record = |entity: Entity, parent: Option<Entity>, children: Vec<Entity>| DomRecord {
+            entity,
+            generation: entity.generation().to_bits(),
+            tag: String::new(),
+            id: None,
+            classes: Vec::new(),
+            parent,
+            children,
+            child_index: 0,
+            sibling_count: 0,
+            doc_order: 0,
+        };
+        publish_dom_index(DomIndex::build(vec![
+            record(root, None, vec![button]),
+            record(button, Some(root), Vec::new()),
+        ]));
+        let doc = lumen_core::node::NodeHandle::new(root).pack();
+        let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+        for t in ["click", "dblclick", "contextmenu", "pointerenter"] {
+            let sink = Arc::clone(&seen);
+            // `pointerenter` does not bubble: the button's own listener is
+            // the one a retargeted caption enter would reach.
+            let node = if t == "pointerenter" {
+                lumen_core::node::NodeHandle::new(button).pack()
+            } else {
+                doc
+            };
+            event::register_native_binding(
+                node,
+                t.to_string(),
+                false,
+                Arc::new(move || {
+                    let target = lumen_core::node::NodeHandle::unpack(event::event_target())
+                        .map(|h| h.entity);
+                    let (x, y) = event::current_event().local;
+                    sink.lock().unwrap().push(format!(
+                        "{} {:?} {x} {y}",
+                        event::event_type(),
+                        target
+                    ));
+                }),
+            );
+        }
+        let at = Vec2::new(110.0, 50.0);
+        let fire = |world: &mut World, on: Entity| {
+            world.write_message(ClickEvent {
+                entity: on,
+                position: at,
+                button: PointerButton::Primary,
+                local: None,
+            });
+            world.write_message(DoubleClickEvent {
+                entity: on,
+                position: at,
+            });
+            world.write_message(ContextMenuEvent {
+                entity: on,
+                position: at,
+                button: PointerButton::Secondary,
+                local: None,
+            });
+            world
+                .run_system_once(queue_pointer_and_key_events)
+                .expect("system ran");
+            deliver_input_events(world);
+            world.resource_mut::<Messages<ClickEvent>>().clear();
+            world.resource_mut::<Messages<DoubleClickEvent>>().clear();
+            world.resource_mut::<Messages<ContextMenuEvent>>().clear();
+        };
+
+        fire(&mut world, caption);
+        let mut got = std::mem::take(&mut *seen.lock().unwrap());
+        got.sort();
+        assert_eq!(
+            got,
+            vec![
+                format!("click {:?} 10 10", Some(button)),
+                format!("contextmenu {:?} 10 10", Some(button)),
+                format!("dblclick {:?} 10 10", Some(button)),
+            ],
+            "the caption's events reach the document as the button's"
+        );
+
+        // A hidden tree that is its own root keeps its target, which no
+        // handler in the document hears.
+        fire(&mut world, overlay_part);
+        assert!(
+            seen.lock().unwrap().is_empty(),
+            "{:?}",
+            seen.lock().unwrap()
+        );
+
+        // The button hears its own pointerenter from the hover chain; the
+        // caption's is not delivered a second time as the button's.
+        let mut data = base(caption, "pointerenter");
+        data.client = (at.x as f64, at.y as f64);
+        let hosts = EventHosts::default();
+        deliver(&mut world, &hosts, data, caption);
+        assert!(
+            seen.lock().unwrap().is_empty(),
+            "{:?}",
+            seen.lock().unwrap()
+        );
+
         event::clear_all_bindings();
         publish_dom_index(DomIndex::default());
     }
