@@ -167,7 +167,10 @@ These follow the web propagation model: the event runs down the ancestor chain
 in the capture phase, fires on the target, and bubbles back up. The target of
 a pointer event is the innermost element under the pointer, so a handler on a
 button hears clicks on its label through the bubble, and reads the button
-from `current_target` rather than `target`. A `click` goes to the nearest
+from `current_target` rather than `target`. A part a module draws for itself,
+outside the document a script walks (a dock tab's caption), is never a
+target: its events go to the nearest element above it in the document, as a
+browser sends a click on a text node to the element around it. A `click` goes to the nearest
 element holding both the press and the release: a press on a button's label
 released over the button's padding clicks the button. A handler
 receives an event it can inspect and control, with `target`, `current_target`,
