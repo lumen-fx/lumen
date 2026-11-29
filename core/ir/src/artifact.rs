@@ -186,11 +186,14 @@ pub const MAGIC: [u8; 4] = *b"LMNA";
 /// `drag-payload` is published under. [`crate::layout_ir::MenuEntrySpec::Item`]
 /// gains `command`, the command a menu bar item runs.
 ///
+/// `26`: [`crate::layout_ir::Attributes`] gains `zoom`, an element's CSS
+/// `zoom`, and [`crate::layout_ir::TransitionPropertyIr`] gains `Zoom`.
+///
 /// A second consumer rides this constant: compiler plugins (`lumenc-plugin`)
 /// bake it into their descriptor and exchange bincode [`LayoutIR`] payloads
 /// with the loader, so a bump obsoletes every built plugin until it is
 /// rebuilt against the new tag.
-pub const FORMAT_VERSION: u16 = 25;
+pub const FORMAT_VERSION: u16 = 26;
 
 /// The navigable page set of a compiled multi-page app.
 ///

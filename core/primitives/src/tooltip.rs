@@ -243,7 +243,7 @@ fn spawn_tooltip_popups(
         // The popup opens in the trigger's window and clamps to it.
         let viewport_size = viewports
             .of(trigger)
-            .map(|v| v.size)
+            .map(|v| v.layout_size())
             .unwrap_or(Vec2::new(f32::INFINITY, f32::INFINITY));
         let origin = cursor_tooltip_origin(anchor, est, viewport_size, src.offset);
         // It hangs off the top of the trigger's tree. A trigger shown in a

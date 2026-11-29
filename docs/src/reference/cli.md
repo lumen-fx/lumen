@@ -803,7 +803,9 @@ lumenc click <x> <y> [--button primary|secondary|middle] [--wait-for R]
              [--json] [--port P] [--app <dir>]
 ```
 
-Injects a click at the logical-pixel point. `--wait-for` names a message ring
+Injects a click at the point, in the CSS pixels `lumenc tree` reports
+element boxes in. Under a root [`zoom`](css.md#zoom) that is a screenshot
+pixel divided by the dpr times the zoom. `--wait-for` names a message ring
 to wait on before returning, for example `ClickEvent`. Requires
 `[mcp] simulate = true`; without it the command exits 1 and prints the hint.
 

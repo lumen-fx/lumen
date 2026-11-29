@@ -62,6 +62,41 @@ fn ends_press(event: &SurfaceDragEvent) -> bool {
     )
 }
 
+/// `event` with its position from the compositor's logical pixels into CSS
+/// pixels of a document zoomed by `zoom`.
+#[cfg(target_os = "linux")]
+fn unzoom(event: SurfaceDragEvent, zoom: f32) -> SurfaceDragEvent {
+    match event {
+        SurfaceDragEvent::Over { window, position } => SurfaceDragEvent::Over {
+            window,
+            position: position / zoom,
+        },
+        SurfaceDragEvent::Dropped { window, position } => SurfaceDragEvent::Dropped {
+            window,
+            position: position / zoom,
+        },
+        SurfaceDragEvent::Cancelled => SurfaceDragEvent::Cancelled,
+    }
+}
+
+/// `request` with its grab offset from CSS pixels of a document zoomed by
+/// `zoom` into the compositor's logical pixels.
+#[cfg(target_os = "linux")]
+fn zoomed(request: SurfaceDragRequest, zoom: f32) -> SurfaceDragRequest {
+    match request {
+        SurfaceDragRequest::Begin {
+            source,
+            follow,
+            grab_offset,
+        } => SurfaceDragRequest::Begin {
+            source,
+            follow,
+            grab_offset: grab_offset * zoom,
+        },
+        other => other,
+    }
+}
+
 /// Register the drag with the winit backend. What the capability crate
 /// beside this one registers.
 pub fn install(app: &mut App, _env: &CapabilityEnv) {
@@ -169,16 +204,30 @@ impl DragSeam {
 }
 
 /// `window` on the desktop: its client area, scale and whether it shows.
-pub fn desktop_surface(entity: Entity, window: &Window, visible: bool) -> Option<DesktopSurface> {
+/// The scale is the window's device pixels per CSS pixel of the document:
+/// the monitor's ratio times the document's `zoom`.
+pub fn desktop_surface(
+    entity: Entity,
+    window: &Window,
+    zoom: f32,
+    visible: bool,
+) -> Option<DesktopSurface> {
     let origin = window.inner_position().ok()?;
     let size = window.inner_size();
     Some(DesktopSurface {
         window: entity,
         origin: IVec2::new(origin.x, origin.y),
         size: UVec2::new(size.width, size.height),
-        scale: window.scale_factor() as f32,
+        scale: window.scale_factor() as f32 * zoom,
         visible,
     })
+}
+
+/// The document's zoom, which every window folds into its scale.
+fn document_zoom(cx: &LoopCx<'_>) -> f32 {
+    cx.primary()
+        .and_then(|p| cx.app.world.get::<lumen_core::window::WindowViewport>(p))
+        .map_or(1.0, |v| v.zoom_factor())
 }
 
 /// Move `window` so its client area's top-left corner is at `client`
@@ -211,13 +260,14 @@ pub struct WinitDrag {
     pub seam: DragSeam,
     /// The app's requests read so far.
     requests: MessageCursor<SurfaceDragRequest>,
-    /// Where the pointer last was in each window, logical pixels.
+    /// Where the pointer last was in each window, CSS pixels.
     last: HashMap<Entity, Vec2>,
 }
 
 impl WinitDrag {
     /// Every open window on the desktop, the top-most first.
     fn desktop_surfaces(&self, cx: &LoopCx<'_>) -> Vec<DesktopSurface> {
+        let zoom = document_zoom(cx);
         let list = cx
             .open_windows()
             .iter()
@@ -228,7 +278,7 @@ impl WinitDrag {
                     .world
                     .get::<lumen_core::window::Window>(e)
                     .is_none_or(|w| w.visible);
-                desktop_surface(e, &window, visible)
+                desktop_surface(e, &window, zoom, visible)
             })
             .collect();
         stack(list, &self.seam.order)
@@ -273,7 +323,9 @@ impl WinitDrag {
             .iter()
             .find(|s| s.window == window)
             .map_or(Vec2::ZERO, |s| s.size);
-        if wayland::within(p, size) {
+        // The compositor's sizes are in its logical pixels; `p` is in CSS
+        // pixels of the zoomed document.
+        if wayland::within(p * document_zoom(cx), size) {
             cx.app.world.write_message(SurfaceDragEvent::Over {
                 window: Some(window),
                 position: p,
@@ -435,7 +487,8 @@ impl LoopExtension for WinitDrag {
     fn window_event(&mut self, cx: &mut LoopCx<'_>, window: Entity, event: &WindowEvent) {
         match event {
             WindowEvent::CursorMoved { position, .. } => {
-                let scale = cx.window(window).map_or(1.0, |w| w.scale_factor());
+                let zoom = f64::from(document_zoom(cx));
+                let scale = cx.window(window).map_or(1.0, |w| w.scale_factor()) * zoom;
                 let logical = position.to_logical::<f32>(scale);
                 let p = Vec2::new(logical.x, logical.y);
                 self.last.insert(window, p);
@@ -473,7 +526,11 @@ impl LoopExtension for WinitDrag {
             if active {
                 w.set_surfaces(&surfaces);
             }
-            let events = w.dispatch();
+            // The compositor reports in its logical pixels; the app reads
+            // CSS pixels of the zoomed document.
+            let zoom = document_zoom(cx);
+            let events: Vec<SurfaceDragEvent> =
+                w.dispatch().into_iter().map(|e| unzoom(e, zoom)).collect();
             if !events.is_empty() {
                 // The compositor ran the drag and kept the button's release
                 // from the window; the drag's end is that release.
@@ -490,10 +547,11 @@ impl LoopExtension for WinitDrag {
         #[cfg(target_os = "linux")]
         if !requests.is_empty() && self.seam.wayland.is_some() {
             let surfaces = Self::wayland_surfaces(cx);
+            let zoom = document_zoom(cx);
             if let Some(w) = self.seam.wayland.as_mut() {
                 w.set_surfaces(&surfaces);
                 for r in &requests {
-                    w.request(r, &surfaces);
+                    w.request(&zoomed(*r, zoom), &surfaces);
                 }
             }
         }
@@ -516,7 +574,8 @@ impl LoopExtension for WinitDrag {
         let scale = cx
             .primary()
             .and_then(|p| cx.window(p))
-            .map_or(1.0, |w| w.scale_factor() as f32);
+            .map_or(1.0, |w| w.scale_factor() as f32)
+            * document_zoom(cx);
         match self
             .seam
             .inner

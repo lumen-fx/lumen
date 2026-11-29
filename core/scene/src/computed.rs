@@ -445,6 +445,7 @@ impl ComputedStyle {
             max_height: Some(self.style.max_height),
             padding: Some(self.style.padding),
             basis: Some(self.style.basis),
+            zoom: Some(self.style.zoom),
             fill: Some(v.and_then(|v| v.fill.clone())),
             shadows: Some(v.map(|v| v.shadows.clone()).unwrap_or_default()),
             border: Some(v.and_then(|v| v.border)),
@@ -626,8 +627,9 @@ impl ComputedStyle {
 const PAGE: bool = cfg!(target_arch = "wasm32");
 
 /// The property groups a `transition` can move, in the order they start.
-const TRANSITION_FIELDS: [StyleFields; 8] = [
+const TRANSITION_FIELDS: [StyleFields; 9] = [
     StyleFields::OPACITY,
+    StyleFields::ZOOM,
     StyleFields::FILL,
     StyleFields::TEXT_COLOR,
     StyleFields::BORDER,

@@ -233,6 +233,11 @@ pub struct Style {
     /// default - explicit sizes include padding + border, matching what
     /// virtually every real-world stylesheet opts into).
     pub box_sizing: BoxSizing,
+    /// CSS `zoom`, `1.0` unzoomed. Layout itself ignores it: the document
+    /// root's is folded into every window's
+    /// [`crate::window::WindowViewport::zoom`], which scales the whole UI,
+    /// and on any other element it has no effect.
+    pub zoom: f32,
 }
 
 impl Default for Style {
@@ -270,6 +275,7 @@ impl Default for Style {
             align_content: None,
             border: Edges::default(),
             box_sizing: BoxSizing::default(),
+            zoom: 1.0,
         }
     }
 }

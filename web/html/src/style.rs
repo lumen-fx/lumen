@@ -183,6 +183,7 @@ const PLAIN: &[(&str, &str, Value)] = &[
     // placement; the entry here names the property for a transition list.
     ("bg", "background", Value::AsIs),
     ("opacity", "opacity", Value::AsIs),
+    ("zoom", "zoom", Value::AsIs),
     ("transform", "transform", Value::Transform),
     ("translate", "translate", Value::Length),
     ("rotate", "rotate", Value::AsIs),
@@ -859,6 +860,8 @@ mod tests {
             "--lm-bg-size: contain; --lm-bg-position: center",
         ),
         ("opacity", "0.5", "opacity: 0.5"),
+        ("zoom", "125%", "zoom: 125%"),
+        ("zoom", "1.5", "zoom: 1.5"),
         (
             "transform",
             "translate(4, 50%) scale(2) rotate(45deg)",

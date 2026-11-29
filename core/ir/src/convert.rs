@@ -140,6 +140,9 @@ impl From<&Attributes> for Style {
         if let Some(v) = attrs.max_height {
             style.max_height = v.into();
         }
+        if let Some(zoom) = attrs.zoom {
+            style.zoom = zoom;
+        }
         if attrs.aspect_ratio.is_some() {
             style.aspect_ratio = attrs.aspect_ratio;
         }

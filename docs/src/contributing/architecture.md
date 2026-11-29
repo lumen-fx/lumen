@@ -521,10 +521,13 @@ The **render world** carries per-frame drawable data and GPU resource caches.
 Its schedule runs two stages: `Prepare` builds buffers, scenes, and cache
 lookups; `Render` submits draw work.
 
-Each window's `WindowViewport` (its logical size, scale factor, and clear
-colour) is a component on the window's entity in both worlds. The window
-backend writes both copies on resize, which is why layout and rendering agree
-on the coordinate space.
+Each window's `WindowViewport` (its logical size, scale factor, the
+document's zoom, and clear colour) is a component on the window's entity in
+both worlds. The window backend writes the size and scale on resize; the
+runtime folds the root's CSS `zoom` into `zoom` in the `ViewportSync` set,
+ahead of layout. Layout solves against `layout_size()` (size over zoom) and
+paint, snapping and pointer conversion use `paint_scale()` (scale times
+zoom), which is why layout and rendering agree on the coordinate space.
 
 Each schedule runs on `bevy_ecs`'s multi-threaded executor: systems within a
 stage that touch disjoint data run across the worker pool, while systems the

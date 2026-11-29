@@ -67,11 +67,14 @@ pub fn measure_splits_from_dom(
         } else {
             SplitAxis::Row
         };
+        // Client rects come back zoomed and computed lengths do not: divide
+        // the rects by the root's zoom so both are CSS pixels.
+        let zoom = crate::events::root_zoom();
         let rect = element.get_bounding_client_rect();
         let length = match axis {
             SplitAxis::Row => rect.width() as f32,
             SplitAxis::Column => rect.height() as f32,
-        };
+        } / zoom;
         let (min_name, max_name) = match axis {
             SplitAxis::Row => ("min-width", "max-width"),
             SplitAxis::Column => ("min-height", "max-height"),
@@ -93,8 +96,8 @@ pub fn measure_splits_from_dom(
             };
             let r = pane.get_bounding_client_rect();
             let (start, size) = match axis {
-                SplitAxis::Row => (r.left() as f32, r.width() as f32),
-                SplitAxis::Column => (r.top() as f32, r.height() as f32),
+                SplitAxis::Row => (r.left() as f32 / zoom, r.width() as f32 / zoom),
+                SplitAxis::Column => (r.top() as f32 / zoom, r.height() as f32 / zoom),
             };
             measured.panes.push(SplitPaneGeometry {
                 entity: child,

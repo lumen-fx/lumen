@@ -528,7 +528,7 @@ size.
 | `window.reload()` | | Re-navigate to the current page. |
 | `window.title()` | `string` | The title the window has. |
 | `window.set_title(title)` | | Ask for a new window title. |
-| `window.dpr()` | `float` | Device pixel ratio. |
+| `window.dpr()` | `float` | Device pixel ratio of the monitor; a root `zoom` does not change it. |
 | `window.size()` | `array` | `[width, height]` the window has, in logical pixels. |
 | `window.set_size(width, height)` | | Ask for a new window size, in logical pixels. A maximized window is restored first. Both sides must be positive. |
 | `window.close()` | | Close the window. `on_close` runs first and can keep it open; closing the main window ends the app unless `[app] quit = "explicit"`. |

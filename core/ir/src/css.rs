@@ -751,6 +751,32 @@ impl std::fmt::Display for CssWarning {
     }
 }
 
+/// The warning for a `zoom` declared on an element other than the document
+/// root, which only a browser applies.
+fn zoom_off_root(selector: String) -> CssWarning {
+    CssWarning {
+        selector,
+        property: "zoom".to_string(),
+        message: "zoom applies on :root only; on other elements it is ignored natively \
+                  (a browser still zooms them)"
+            .to_string(),
+    }
+}
+
+/// `tag#id.class` for an element a warning names.
+fn describe_element(el: &ElementRef) -> String {
+    let mut out = el.tag.clone();
+    if let Some(id) = &el.id {
+        out.push('#');
+        out.push_str(id);
+    }
+    for class in &el.classes {
+        out.push('.');
+        out.push_str(class);
+    }
+    out
+}
+
 /// Lightweight ancestor reference for parent/sibling matching. Avoids
 /// cloning whole subtrees during cascade resolution.
 #[derive(Debug, Clone)]
@@ -1060,6 +1086,9 @@ fn cascade_one(
         };
         match apply_decl_for_pseudo(&ctx, &decl.name, &resolved, &m.matched_pseudo, attrs) {
             Ok(true) => {
+                if !is_root && canonical_property_name(&decl.name) == "zoom" {
+                    warnings.push(zoom_off_root(ctx.clone()));
+                }
                 if decl.important && !m.matched_pseudo.any() {
                     let canonical = canonical_property_name(&decl.name);
                     if !attrs.important.iter().any(|n| n == canonical) {
@@ -1093,6 +1122,9 @@ fn cascade_one(
     // Origin precedence: inline > CSS. Restore any field the inline
     // pass had populated.
     restore_inline_origin(attrs, &inline_snapshot);
+    if !is_root && inline_snapshot.zoom.is_some() {
+        warnings.push(zoom_off_root(describe_element(me)));
+    }
 
     // An author background wins over a user-agent one, whatever state the
     // skin attached its rule to. `bg` and `:hover { bg }` live in separate
@@ -2208,6 +2240,9 @@ fn overlay_set_fields(target: &mut Attributes, inline: &Attributes) {
     if inline.aspect_ratio.is_some() {
         target.aspect_ratio = inline.aspect_ratio;
     }
+    if inline.zoom.is_some() {
+        target.zoom = inline.zoom;
+    }
     if inline.opacity.is_some() {
         target.opacity = inline.opacity;
     }
@@ -2917,6 +2952,7 @@ pub fn computed_property(attrs: &Attributes, name: &str) -> Option<String> {
             TextAlignSpec::End => "end".to_string(),
         }),
         "opacity" => attrs.opacity.map(|v| v.to_string()),
+        "zoom" => attrs.zoom.map(|v| v.to_string()),
         "radius" => attrs.radius.map(|v| format!("{v}px")),
         "image-rendering" => attrs.image_rendering.map(|r| r.keyword().to_string()),
         "cursor" => attrs.cursor.as_ref().map(CursorSpec::to_css),
@@ -2942,6 +2978,7 @@ pub const COMPUTED_STYLE_PROPERTIES: &[&str] = &[
     "font-family",
     "text-align",
     "opacity",
+    "zoom",
     "radius",
     "image-rendering",
     "cursor",
@@ -3821,6 +3858,7 @@ pub const STYLE_PROPERTIES: &[&str] = &[
     "max-height",
     "aspect-ratio",
     "opacity",
+    "zoom",
     "disabled-opacity",
     "transform",
     "translate",
@@ -4621,6 +4659,7 @@ fn apply_declaration(
         "max-height" => attrs.max_height = Some(parse_length(ctx, name, value)?),
         "aspect-ratio" => attrs.aspect_ratio = Some(parse_f32(ctx, name, value)?),
         "opacity" => attrs.opacity = Some(parse_opacity(ctx, name, value)?),
+        "zoom" => attrs.zoom = Some(crate::values::parse_zoom(ctx, name, value)?),
         // CSS-authored replacement for the runtime's generic
         // `:disabled` dimming fallback - the amount used when the
         // author set neither `disabled-bg` nor an explicit
@@ -4987,7 +5026,7 @@ fn transition_properties_for(term: &str) -> Vec<TransitionPropertyIr> {
                 target: "lumenc::css",
                 "transition: property '{term}' is not animatable (animatable: all, opacity, \
                  background-color, color, border-color, box-shadow, border-radius, \
-                 outline-color, transform, translate, rotate, scale) - entry ignored"
+                 outline-color, transform, translate, rotate, scale, zoom) - entry ignored"
             );
             Vec::new()
         }
@@ -6827,5 +6866,114 @@ mod own_declaration_tests {
         let named: Vec<&str> = warnings.iter().map(|w| w.property.as_str()).collect();
         assert_eq!(named, ["no-such-property", "text-color"]);
         assert!(warnings.iter().all(|w| w.selector == "<tile>"));
+    }
+}
+
+#[cfg(test)]
+mod zoom_tests {
+    use super::*;
+
+    fn sheet(rules: &[(&str, &str)]) -> Stylesheet {
+        Stylesheet {
+            rules: rules
+                .iter()
+                .enumerate()
+                .map(|(i, (selector, value))| Rule {
+                    selectors: parse_selector_list(selector).unwrap(),
+                    declarations: vec![Declaration {
+                        name: "zoom".into(),
+                        value: (*value).into(),
+                        important: false,
+                    }],
+                    origin: Origin::Author,
+                    source_order: i,
+                    media: None,
+                    selector: Default::default(),
+                })
+                .collect(),
+            at_rules: Vec::new(),
+        }
+    }
+
+    fn tree() -> LayoutIR {
+        LayoutIR {
+            root: Element {
+                tag: "root".into(),
+                children: vec![Element {
+                    tag: "tile".into(),
+                    attrs: Box::new(Attributes {
+                        classes: vec!["card".into()],
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn zoom_takes_a_number_a_percentage_or_normal() {
+        for (value, want) in [
+            ("1.5", 1.5),
+            ("150%", 1.5),
+            ("normal", 1.0),
+            ("0", 1.0),
+            ("0%", 1.0),
+            (" 2 ", 2.0),
+        ] {
+            let mut attrs = Attributes::default();
+            apply_declaration("ctx", "zoom", value, &mut attrs).unwrap();
+            assert_eq!(attrs.zoom, Some(want), "zoom: {value}");
+        }
+        for value in ["-1", "-50%", "big", "2px"] {
+            let mut attrs = Attributes::default();
+            assert!(
+                apply_declaration("ctx", "zoom", value, &mut attrs).is_err(),
+                "zoom: {value} is invalid"
+            );
+        }
+        let mut attrs = Attributes::default();
+        apply_inline_declaration("zoom", "125%", &mut attrs).unwrap();
+        assert_eq!(computed_property(&attrs, "zoom").as_deref(), Some("1.25"));
+    }
+
+    #[test]
+    fn zoom_on_the_root_applies_without_a_warning() {
+        let mut ir = tree();
+        let warnings = apply_css(&mut ir, &sheet(&[(":root", "1.25")])).unwrap();
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(ir.root.attrs.zoom, Some(1.25));
+        assert_eq!(
+            ir.root.children[0].attrs.zoom, None,
+            "zoom is not inherited"
+        );
+    }
+
+    #[test]
+    fn zoom_off_the_root_warns() {
+        let mut ir = tree();
+        let warnings = apply_css(&mut ir, &sheet(&[(".card", "2")])).unwrap();
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert_eq!(warnings[0].selector, ".card");
+        assert_eq!(warnings[0].property, "zoom");
+        assert!(warnings[0].message.contains(":root only"));
+
+        // An element's own declaration warns too, naming the element.
+        let mut ir = tree();
+        ir.root.children[0].attrs.zoom = Some(2.0);
+        let warnings = apply_css(&mut ir, &sheet(&[])).unwrap();
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert_eq!(warnings[0].selector, "tile.card");
+    }
+
+    #[test]
+    fn zoom_transitions() {
+        assert_eq!(
+            TransitionPropertyIr::from_css_name("zoom"),
+            Some(TransitionPropertyIr::Zoom)
+        );
+        assert!(TransitionPropertyIr::ALL.contains(&TransitionPropertyIr::Zoom));
     }
 }

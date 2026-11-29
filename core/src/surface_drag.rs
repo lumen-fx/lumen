@@ -110,7 +110,9 @@ pub struct DesktopSurface {
     pub origin: IVec2,
     /// The client area's size, physical pixels.
     pub size: UVec2,
-    /// Logical to physical multiplier.
+    /// Physical pixels per CSS pixel of the document: the monitor's ratio
+    /// times the document's `zoom`. Positions in [`SurfaceDragEvent`] and
+    /// the grab offset are in CSS pixels.
     pub scale: f32,
     /// Whether it shows. A hidden window still places the pointer's moves
     /// reported in its coordinates, but the pointer is never over it.

@@ -71,6 +71,8 @@ bitflags::bitflags! {
         const OUTLINE_COLOR = 1 << 15;
         /// `Style::max_height`.
         const MAX_HEIGHT = 1 << 16;
+        /// `Style::zoom`.
+        const ZOOM = 1 << 17;
         /// Every field that lives on [`Style`].
         const LAYOUT = Self::DISPLAY.bits()
             | Self::POSITION.bits()
@@ -80,7 +82,8 @@ bitflags::bitflags! {
             | Self::MIN_HEIGHT.bits()
             | Self::MAX_HEIGHT.bits()
             | Self::PADDING.bits()
-            | Self::BASIS.bits();
+            | Self::BASIS.bits()
+            | Self::ZOOM.bits();
         /// Every field that lives on [`Visuals`].
         const VISUALS =
             Self::FILL.bits() | Self::SHADOWS.bits() | Self::BORDER.bits() | Self::RADIUS.bits();
@@ -108,6 +111,8 @@ pub struct StyleValues {
     pub padding: Option<Edges>,
     /// `Style::basis`.
     pub basis: Option<Length>,
+    /// `Style::zoom`.
+    pub zoom: Option<f32>,
     /// `Visuals::fill`.
     pub fill: Option<Option<Fill>>,
     /// `Visuals::shadows`.
@@ -157,6 +162,7 @@ impl StyleValues {
         f.set(StyleFields::MAX_HEIGHT, self.max_height.is_some());
         f.set(StyleFields::PADDING, self.padding.is_some());
         f.set(StyleFields::BASIS, self.basis.is_some());
+        f.set(StyleFields::ZOOM, self.zoom.is_some());
         f.set(StyleFields::FILL, self.fill.is_some());
         f.set(StyleFields::SHADOWS, self.shadows.is_some());
         f.set(StyleFields::BORDER, self.border.is_some());
@@ -186,6 +192,7 @@ impl StyleValues {
                 .then_some(s.max_height);
             v.padding = fields.contains(StyleFields::PADDING).then_some(s.padding);
             v.basis = fields.contains(StyleFields::BASIS).then_some(s.basis);
+            v.zoom = fields.contains(StyleFields::ZOOM).then_some(s.zoom);
         }
         if let Some(vis) = live.visuals {
             v.fill = fields.contains(StyleFields::FILL).then(|| vis.fill.clone());
@@ -240,6 +247,9 @@ impl StyleValues {
         }
         if top.basis.is_some() {
             self.basis = top.basis;
+        }
+        if top.zoom.is_some() {
+            self.zoom = top.zoom;
         }
         if top.fill.is_some() {
             self.fill.clone_from(&top.fill);
@@ -296,6 +306,9 @@ impl StyleValues {
         }
         if !keep(StyleFields::BASIS) {
             self.basis = None;
+        }
+        if !keep(StyleFields::ZOOM) {
+            self.zoom = None;
         }
         if !keep(StyleFields::FILL) {
             self.fill = None;
@@ -372,6 +385,11 @@ impl StyleValues {
         {
             style.basis = b;
         }
+        if let Some(z) = self.zoom
+            && style.zoom != z
+        {
+            style.zoom = z;
+        }
     }
 
     /// Write the paint fields this sets onto `visuals`, touching only the
@@ -441,9 +459,9 @@ impl StyleValues {
 
 impl StyleValues {
     /// The values a fraction `t` of the way from `self` to `to`, field by
-    /// field through [`crate::motion`]: colors, opacity, shadows, radii and
-    /// transforms blend, and anything without an in-between (a gradient
-    /// fill, a border whose widths differ, a layout value) flips at the
+    /// field through [`crate::motion`]: colors, opacity, shadows, radii,
+    /// transforms and zoom blend, and anything without an in-between (a
+    /// gradient fill, a border whose widths differ, a layout value) flips at the
     /// midpoint. A field only one side sets comes through as that side has
     /// it. `size` is the element's border box, which resolves the
     /// percentages of a transform that can only blend as a matrix.
@@ -474,6 +492,7 @@ impl StyleValues {
             max_height: pick(&self.max_height, &to.max_height, t),
             padding: pick(&self.padding, &to.padding, t),
             basis: pick(&self.basis, &to.basis, t),
+            zoom: pick(&self.zoom, &to.zoom, t),
             fill: pick(&self.fill, &to.fill, t),
             shadows: pick(&self.shadows, &to.shadows, t),
             border: pick(&self.border, &to.border, t),
@@ -515,6 +534,9 @@ impl StyleValues {
                 .clamp(0.0, 1.0)
         }) {
             out.opacity = Some(Some(o));
+        }
+        if let Some(z) = both(&self.zoom, &to.zoom, |a, b| a.interpolate(b, t).max(0.0)) {
+            out.zoom = Some(z);
         }
         if let Some(c) = both(&self.text_color, &to.text_color, |a, b| a.interpolate(b, t)) {
             out.text_color = Some(c);

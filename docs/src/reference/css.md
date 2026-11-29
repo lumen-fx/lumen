@@ -682,6 +682,35 @@ it, stay where they were. The individual properties apply before the list, in
 the order `translate`, `rotate`, `scale`, then `transform`, all about
 `transform-origin`.
 
+### Zoom
+
+| Property | Values | Default |
+| --- | --- | --- |
+| `zoom` | `normal`, a number, or a percentage; `0` reads as `1`, negative values are invalid | `1` |
+
+```css
+:root { zoom: 1.25; }
+:root.ui-large { zoom: 150%; }
+```
+
+`zoom` on the root scales the whole UI, text, borders, images and built-in
+widgets included, as a browser zooms a page. The window keeps its size and
+the content inside it grows: layout runs against the window's width and
+height divided by the zoom, and every pixel is drawn at the monitor's ratio
+times the zoom, so text and vector art stay sharp at any value. `@media`
+width queries still see the window's own width, as in a browser.
+
+Coordinates a script reads (`node_rect`, `event_x`, `event_client_x` and
+the rest) are CSS pixels of the zoomed document on every target, so
+`left = event_x` places a box under the pointer at any zoom. `window::dpr()`
+stays the monitor's ratio, and `[window] size` and `window::set_size` stay
+in the window's own pixels. The zoom animates and transitions like any other
+animatable property.
+
+`zoom` applies on `:root` only. On any other element the desktop ignores it,
+while a browser applies it, so `lumenc check`, the cascade and `lumenc web`
+warn about one there.
+
 ### Text
 
 | Property | Values | Default | Inherited |
@@ -790,11 +819,11 @@ The same swaps are reachable as plain properties, which is often shorter:
 
 Animatable properties: `opacity`, `background-color` (`background`,
 `bg`), `color` (`text-color`), `border-color`, `box-shadow` (`shadow`),
-`border-radius` (`radius`), `outline-color`, and the transforms:
-`transform`, `translate`, `rotate` and `scale`. `all` stands for every one.
-Any other name in a transition list is ignored with a warning; layout
-properties are deliberately excluded so a transition never re-runs layout
-every frame.
+`border-radius` (`radius`), `outline-color`, the transforms:
+`transform`, `translate`, `rotate` and `scale`, and the root's
+[`zoom`](#zoom). `all` stands for every one. Any other name in a transition
+list is ignored with a warning; the other layout properties are deliberately
+excluded so a transition never re-runs layout every frame.
 
 Colors blend with premultiplied alpha, as CSS does, so a fade from
 `transparent` keeps its hue. Shadow lists blend shadow by shadow, the
@@ -889,8 +918,8 @@ writes it out as authored: a keyframe declares `background`, `color`,
 `animation-timing-function` for the way to the next frame. The desktop
 animates `opacity`, `background` (`background-color`), `color`,
 `border-color`, `box-shadow`, `border-radius` and its corners,
-`outline-color`, and the transforms (`transform`, `translate`, `rotate`,
-`scale`, `transform-origin`). Any other property in a body still reaches the
+`outline-color`, the transforms (`transform`, `translate`, `rotate`,
+`scale`, `transform-origin`), and the root's `zoom`. Any other property in a body still reaches the
 browser; on the desktop `lumenc check` warns about it with its place in the
 file. `var()` in a body reads the `:root` custom properties. A block inside
 `@media` applies while its query matches, on both targets.

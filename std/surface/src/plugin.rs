@@ -390,7 +390,7 @@ fn sync_surfaces(
         // no area (`display: none`) keeps the size asked last: the element
         // is hidden, which the visibility message says, and its frames come
         // back at that size when it shows again.
-        let scale = viewports.of(entity).map_or(1.0, |v| v.scale_factor);
+        let scale = viewports.of(entity).map_or(1.0, |v| v.paint_scale());
         if let Some(t) = transform.filter(|t| t.size.x > 0.0 && t.size.y > 0.0) {
             let wanted = Wanted {
                 width: (t.size.x * scale).round().max(1.0) as u32,

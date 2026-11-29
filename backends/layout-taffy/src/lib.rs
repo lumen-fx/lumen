@@ -61,7 +61,7 @@ use taffy::prelude::*;
 pub mod capability;
 mod memo;
 
-use lumen_core::layout_backend::LayoutSolve;
+use lumen_core::layout_backend::{LayoutSolve, ViewportSync};
 use lumen_core::render_world::{PaintRoot, TopLayer};
 use lumen_core::traits::LayoutEngine;
 use lumen_core::window::WindowPartitions;
@@ -114,7 +114,7 @@ impl Plugin for TaffyLayoutPlugin {
             app.world.insert_non_send(ShaperService::default());
         }
         app.world.insert_resource(TextMeasureMemo::default());
-        app.add_systems(TickStage::LayoutSync, sync_viewport);
+        app.add_systems(TickStage::LayoutSync, sync_viewport.after(ViewportSync));
         app.add_systems(
             TickStage::LayoutSync,
             react_to_style_changes.after(sync_viewport),
@@ -601,7 +601,7 @@ pub fn sync_viewport(
     }
     let want = viewports
         .primary()
-        .map(|v| (v.size.x, v.size.y))
+        .map(|v| (v.layout_size().x, v.layout_size().y))
         .unwrap_or((800.0, 600.0));
     let want_insets = insets
         .map(|i| (i.right.max(0.0), i.bottom.max(0.0)))
@@ -629,7 +629,7 @@ pub fn sync_viewport(
         let window = of.window();
         let size = viewports
             .of_window(window)
-            .map(|v| v.size)
+            .map(|v| v.layout_size())
             .unwrap_or(Vec2::ZERO);
         seen.insert(window, size);
         if layout.windows.get(&window) != Some(&size) {
@@ -1163,7 +1163,10 @@ pub fn sync_layout(
             // A top-layer element lays out against the window it shows in.
             None => partitions.as_ref()?.window_of(root)?,
         };
-        let size = viewport_q.get(window).map(|v| v.size).unwrap_or(Vec2::ZERO);
+        let size = viewport_q
+            .get(window)
+            .map(|v| v.layout_size())
+            .unwrap_or(Vec2::ZERO);
         Some(taffy::Size {
             width: AvailableSpace::Definite(size.x),
             height: AvailableSpace::Definite(size.y),

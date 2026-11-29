@@ -15,7 +15,9 @@
 
 use bevy_ecs::prelude::*;
 use bevy_ecs::world::EntityWorldMut;
-use lumen_core::components::{Opacity, OutlineColor, TextStyle, Transform, Visible, Visuals};
+use lumen_core::components::{
+    Opacity, OutlineColor, Style, TextStyle, Transform, Visible, Visuals,
+};
 use lumen_core::motion::{Easing, Interpolate};
 use lumen_core::prelude::{Tick, TickStage};
 use lumen_core::render_world::AnimationsActive;
@@ -82,8 +84,9 @@ fn progress(start: Instant, duration: Duration, now: Instant) -> f32 {
 
 /// A property a `transition` declaration can name.
 ///
-/// Paint properties only: animating a layout property would run layout every
-/// frame, so the CSS parser warns about one and drops it.
+/// Paint properties, and the root's `zoom`: animating any other layout
+/// property would run layout every frame, so the CSS parser warns about one
+/// and drops it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TransitionProperty {
     /// CSS `opacity`.
@@ -109,6 +112,8 @@ pub enum TransitionProperty {
     Rotate,
     /// CSS `scale`.
     Scale,
+    /// CSS `zoom`, which scales the whole UI on the document root.
+    Zoom,
 }
 
 impl TransitionProperty {
@@ -123,6 +128,7 @@ impl TransitionProperty {
             TransitionProperty::BoxShadow => StyleFields::SHADOWS,
             TransitionProperty::BorderRadius => StyleFields::RADIUS,
             TransitionProperty::OutlineColor => StyleFields::OUTLINE_COLOR,
+            TransitionProperty::Zoom => StyleFields::ZOOM,
             TransitionProperty::Transform
             | TransitionProperty::Translate
             | TransitionProperty::Rotate
@@ -343,6 +349,7 @@ type Written = (
     Option<&'static mut Opacity>,
     Option<&'static mut ElementTransform>,
     Option<&'static mut OutlineColor>,
+    Option<&'static mut Style>,
 );
 
 type WrittenItem<'w, 's> = <Written as bevy_ecs::query::QueryData>::Item<'w, 's>;
@@ -404,12 +411,18 @@ pub fn write_motion_values(
         }
         _ => {}
     }
+    // `zoom` is the one layout field a motion moves.
+    if let (Some(z), Some(style)) = (v.zoom, w.5.as_mut())
+        && style.zoom != z
+    {
+        style.zoom = z;
+    }
 }
 
 /// The live values in `w`, for a holder taking a field nobody held yet.
 pub fn live_of<'a>(w: &'a WrittenItem<'_, '_>) -> Live<'a> {
     Live {
-        style: None,
+        style: w.5.as_deref(),
         visuals: w.0.as_deref(),
         text: w.1.as_deref(),
         opacity: w.2.as_deref(),

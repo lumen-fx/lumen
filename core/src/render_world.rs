@@ -262,7 +262,17 @@ pub fn sync_render_windows(main: &mut World, render: &mut World) {
             Some(re) => {
                 let mut e = render.entity_mut(re);
                 if e.get::<WindowViewport>() != Some(viewport) {
+                    // A new scale redraws every pixel, even of a scene that did
+                    // not move: forget the last tree so the damage diff has
+                    // nothing to call unchanged.
+                    let rescaled = e
+                        .get::<WindowViewport>()
+                        .is_some_and(|v| v.paint_scale() != viewport.paint_scale());
                     e.insert(viewport.clone());
+                    if rescaled && let Some(mut rw) = e.get_mut::<RenderWindow>() {
+                        rw.scene = None;
+                        rw.previous = None;
+                    }
                 }
                 if let Some(mut rw) = e.get_mut::<RenderWindow>()
                     && rw.visible != *visible
@@ -390,7 +400,7 @@ impl WindowScales {
     /// Read every window's scale from `main`.
     pub fn read(main: &mut World) -> Self {
         let sane = |s: f32| if s.is_finite() && s > 0.0 { s } else { 1.0 };
-        let primary = sane(crate::window::primary_viewport(main).map_or(1.0, |v| v.scale_factor));
+        let primary = sane(crate::window::primary_viewport(main).map_or(1.0, |v| v.paint_scale()));
         let windows = main
             .get_resource::<WindowPartitions>()
             .filter(|p| !p.is_single())
@@ -399,7 +409,7 @@ impl WindowScales {
                 let mut q = main.query::<(Entity, &WindowViewport)>();
                 let scales = q
                     .iter(main)
-                    .map(|(e, v)| (e, sane(v.scale_factor)))
+                    .map(|(e, v)| (e, sane(v.paint_scale())))
                     .collect();
                 (partitions, scales)
             });
@@ -1540,9 +1550,9 @@ pub fn cull_offscreen(
     let mut sizes: Vec<(Entity, Vec2)> = Vec::new();
     for (window, viewport, is_primary) in &windows {
         if is_primary {
-            primary = viewport.size;
+            primary = viewport.layout_size();
         } else {
-            sizes.push((window.window, viewport.size));
+            sizes.push((window.window, viewport.layout_size()));
         }
     }
     let size_of = |tag: Option<&ExtractedWindow>| -> Vec2 {

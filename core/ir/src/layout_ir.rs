@@ -1193,6 +1193,9 @@ pub struct Attributes {
     pub shadows: Vec<ShadowSpec>,
     /// `opacity="0.5"` - alpha multiplier in `[0, 1]`. Absent = 1.0.
     pub opacity: Option<f32>,
+    /// CSS `zoom`, as a multiplier (`150%` is `1.5`). The document root's
+    /// scales the whole UI; anywhere else it is ignored natively.
+    pub zoom: Option<f32>,
     /// CSS `transform`: the list of transform functions; `Some(empty)` is
     /// `none`. Moves what the element paints and where the pointer finds
     /// it, never its box.
@@ -1622,10 +1625,10 @@ pub struct TransitionIr {
 }
 
 /// IR-side mirror of `lumen_primitives::TransitionProperty`: the paint
-/// properties a transition or an animation moves. Layout properties
-/// (`width`, `height`, padding, margins, ...) are not in the set, since
-/// animating them would run layout every frame; the parser warns about
-/// one and drops it.
+/// properties a transition or an animation moves, and the root's `zoom`.
+/// Other layout properties (`width`, `height`, padding, margins, ...) are
+/// not in the set, since animating them would run layout every frame; the
+/// parser warns about one and drops it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum TransitionPropertyIr {
     /// CSS `opacity`.
@@ -1651,11 +1654,13 @@ pub enum TransitionPropertyIr {
     Rotate,
     /// CSS `scale`.
     Scale,
+    /// CSS `zoom` on the document root.
+    Zoom,
 }
 
 impl TransitionPropertyIr {
     /// Every animatable property, which `all` stands for.
-    pub const ALL: [TransitionPropertyIr; 11] = [
+    pub const ALL: [TransitionPropertyIr; 12] = [
         TransitionPropertyIr::Opacity,
         TransitionPropertyIr::BackgroundColor,
         TransitionPropertyIr::TextColor,
@@ -1667,6 +1672,7 @@ impl TransitionPropertyIr {
         TransitionPropertyIr::Translate,
         TransitionPropertyIr::Rotate,
         TransitionPropertyIr::Scale,
+        TransitionPropertyIr::Zoom,
     ];
 
     /// Parse a CSS property name into an animatable property.
@@ -1685,6 +1691,7 @@ impl TransitionPropertyIr {
             "translate" => Some(Self::Translate),
             "rotate" => Some(Self::Rotate),
             "scale" => Some(Self::Scale),
+            "zoom" => Some(Self::Zoom),
             _ => None,
         }
     }
@@ -2358,6 +2365,7 @@ impl From<TransitionPropertyIr> for lumen_primitives::TransitionProperty {
             TransitionPropertyIr::Translate => P::Translate,
             TransitionPropertyIr::Rotate => P::Rotate,
             TransitionPropertyIr::Scale => P::Scale,
+            TransitionPropertyIr::Zoom => P::Zoom,
         }
     }
 }
