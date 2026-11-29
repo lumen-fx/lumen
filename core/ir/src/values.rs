@@ -1006,6 +1006,32 @@ fn parse_num(ctx: &str, name: &str, value: &str, s: &str) -> Result<f32, ParseEr
     })
 }
 
+/// Parse CSS `zoom`: `normal`, a number or a percentage. Zero means `1`, as
+/// CSS reads it; a negative value is invalid.
+pub fn parse_zoom(ctx: &str, name: &str, value: &str) -> Result<f32, ParseError> {
+    let s = value.trim();
+    if s.eq_ignore_ascii_case("normal") {
+        return Ok(1.0);
+    }
+    let (num, scale) = match s.strip_suffix('%') {
+        Some(n) => (n.trim_end(), 0.01),
+        None => (s, 1.0),
+    };
+    let v: f32 = num.parse().map_err(|_| {
+        bad(
+            ctx,
+            name,
+            value,
+            "expected 'normal', a number or a percentage".to_string(),
+        )
+    })?;
+    let v = v * scale;
+    if !v.is_finite() || v < 0.0 {
+        return Err(bad(ctx, name, value, "zoom cannot be negative".to_string()));
+    }
+    Ok(if v == 0.0 { 1.0 } else { v })
+}
+
 /// Construct a `BadAttribute` error.
 pub fn bad(ctx: &str, name: &str, value: &str, reason: String) -> ParseError {
     ParseError::BadAttribute {

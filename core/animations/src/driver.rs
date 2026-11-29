@@ -519,7 +519,7 @@ impl OnScreen<'_, '_> {
                 && origin.y + t.size.y > o.y
         };
         if let Ok(vp) = self.viewport.single()
-            && !overlaps((Vec2::ZERO, vp.size))
+            && !overlaps((Vec2::ZERO, vp.layout_size()))
         {
             return false;
         }

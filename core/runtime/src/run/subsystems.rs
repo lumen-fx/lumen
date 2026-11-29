@@ -475,6 +475,12 @@ pub(crate) fn register_styles(
             .after(lumen_scene::widgets::mount_shown_tabs)
             .before(lumen_assets::spawn_pending_decodes),
     );
+    // After every system that moves the root's `zoom` (a restyle, a
+    // transition, an animation) and before layout reads the viewports.
+    app.add_systems(
+        TickStage::LayoutSync,
+        fold_root_zoom.in_set(lumen_core::layout_backend::ViewportSync),
+    );
 }
 
 #[cfg(test)]

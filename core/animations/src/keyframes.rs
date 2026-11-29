@@ -47,6 +47,8 @@ pub struct FramePatch {
     pub scale: Option<(f32, f32)>,
     /// `transform-origin`.
     pub origin: Option<(LengthPct, LengthPct)>,
+    /// `zoom`, which scales the whole UI on the document root.
+    pub zoom: Option<f32>,
 }
 
 impl FramePatch {
@@ -60,6 +62,7 @@ impl FramePatch {
         f.set(StyleFields::SHADOWS, self.shadows.is_some());
         f.set(StyleFields::RADIUS, self.radius.is_some());
         f.set(StyleFields::OUTLINE_COLOR, self.outline_color.is_some());
+        f.set(StyleFields::ZOOM, self.zoom.is_some());
         f.set(
             StyleFields::TRANSFORM,
             self.functions.is_some()
@@ -90,6 +93,7 @@ impl FramePatch {
         put(&mut self.rotate, &top.rotate);
         put(&mut self.scale, &top.scale);
         put(&mut self.origin, &top.origin);
+        put(&mut self.zoom, &top.zoom);
     }
 
     /// The frame's values for the fields in `fields`, each laid over
@@ -120,6 +124,9 @@ impl FramePatch {
         }
         if let Some(c) = self.outline_color {
             v.outline_color = Some(Some(c));
+        }
+        if let Some(z) = self.zoom {
+            v.zoom = Some(z);
         }
         if fields.contains(StyleFields::TRANSFORM)
             && (self.functions.is_some()
@@ -292,6 +299,7 @@ pub fn declaration_patch(name: &str, value: &str) -> Option<FramePatch> {
     match canonical {
         "bg" => p.fill = Some(attrs.bg.as_ref().and_then(|b| Fill::try_from(b).ok())),
         "opacity" => p.opacity = attrs.opacity,
+        "zoom" => p.zoom = attrs.zoom,
         "text-color" => p.text_color = attrs.text_color.map(Into::into),
         "border-color" => p.border_color = attrs.border_color.map(Into::into),
         "box-shadow" | "shadow" => {
@@ -356,6 +364,15 @@ mod tests {
             k.fields
                 .contains(StyleFields::TRANSFORM | StyleFields::OPACITY)
         );
+    }
+
+    #[test]
+    fn a_frame_can_zoom() {
+        let p = declaration_patch("zoom", "150%").expect("zoom is animatable");
+        assert_eq!(p.zoom, Some(1.5));
+        assert!(p.fields().contains(StyleFields::ZOOM));
+        let v = p.values(StyleFields::ZOOM, &StyleValues::default());
+        assert_eq!(v.zoom, Some(1.5));
     }
 
     #[test]

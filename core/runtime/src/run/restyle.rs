@@ -284,7 +284,8 @@ pub(crate) fn media_context_from_world(world: &World) -> lumen_ir::css::MediaCon
 
 /// The [`MediaContext`] `window` evaluates `@media` rules against (`None`:
 /// the primary window): the app-wide color scheme and the window's own
-/// logical width.
+/// logical width. The width is the window's unzoomed one, as a browser
+/// evaluates `@media` under a root `zoom`.
 pub(crate) fn media_context_for(
     world: &World,
     window: Option<Entity>,
@@ -883,4 +884,29 @@ fn topmost_ancestor(world: &World, entity: Entity) -> Entity {
         .last()
         .copied()
         .unwrap_or(entity)
+}
+
+/// Fold the document root's CSS `zoom` into every window's viewport, so
+/// layout solves against the window's size divided by it and paint draws at
+/// the window's ratio times it. The window itself keeps its size. Only the
+/// root's counts; a page's browser zooms the document on its own and does
+/// not run this.
+pub(crate) fn fold_root_zoom(
+    root: Option<Res<lumen_scene::spawn::DocumentRoot>>,
+    styles: Query<&lumen_core::components::Style>,
+    mut viewports: Query<&mut lumen_core::window::WindowViewport>,
+) {
+    let zoom = root
+        .and_then(|r| styles.get(r.0).ok())
+        .map_or(1.0, |s| s.zoom);
+    let zoom = if zoom.is_finite() && zoom > 0.0 {
+        zoom
+    } else {
+        1.0
+    };
+    for mut viewport in &mut viewports {
+        if viewport.zoom != zoom {
+            viewport.zoom = zoom;
+        }
+    }
 }

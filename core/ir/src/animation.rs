@@ -613,6 +613,7 @@ pub const KEYFRAME_PROPERTIES: &[&str] = &[
     "rotate",
     "scale",
     "transform-origin",
+    "zoom",
 ];
 
 /// One declaration in a keyframe, with where it sits in the block's body.

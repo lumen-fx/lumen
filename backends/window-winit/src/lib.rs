@@ -966,10 +966,10 @@ impl ApplicationHandler<UserEvent> for WinitHandler {
                 if self.lock.is_some() {
                     return;
                 }
-                // winit delivers `PhysicalPosition`; convert to logical so
-                // layout, hit-test, and pointer-routed primitives all share
-                // one coordinate space with the window's viewport.
-                let scale_factor = window.scale_factor();
+                // winit delivers `PhysicalPosition`; convert to CSS pixels
+                // of the (zoomed) document so layout, hit-test, and
+                // pointer-routed primitives all share one coordinate space.
+                let scale_factor = paint_scale(&self.app.world, entity, &window);
                 let logical = position.to_logical::<f32>(scale_factor);
                 let p = glam::Vec2::new(logical.x, logical.y);
                 let from = {
@@ -1138,7 +1138,10 @@ impl ApplicationHandler<UserEvent> for WinitHandler {
                 }
             }
             WindowEvent::Touch(touch) => {
-                let logical = touch.location.to_logical::<f32>(window.scale_factor());
+                let logical =
+                    touch
+                        .location
+                        .to_logical::<f32>(paint_scale(&self.app.world, entity, &window));
                 let p = glam::Vec2::new(logical.x, logical.y);
                 let pen = pointer::pen_sample(touch.id);
                 if let Some(output) =
@@ -1177,7 +1180,7 @@ impl ApplicationHandler<UserEvent> for WinitHandler {
         let Some(os) = self.windows.get(&lock.window) else {
             return;
         };
-        let scale = os.window.scale_factor() as f32;
+        let scale = paint_scale(&self.app.world, os.entity, &os.window) as f32;
         let mut pointer = self.pointers.mouse();
         pointer.movement = glam::Vec2::new(delta.0 as f32, delta.1 as f32) / scale.max(0.01);
         if lock.confined {
@@ -1414,6 +1417,16 @@ fn idle_control_flow(wake_at: Option<std::time::Instant>, now: std::time::Instan
         Some(at) if at > now => ControlFlow::WaitUntil(at),
         _ => ControlFlow::Wait,
     }
+}
+
+/// Physical pixels per CSS pixel in `window` (the app's window `entity`):
+/// the monitor's ratio times the document's zoom. Pointer positions convert
+/// through this, so they land in the space layout hit-tests in.
+fn paint_scale(world: &World, entity: Entity, window: &Window) -> f64 {
+    let zoom = world
+        .get::<WindowViewport>(entity)
+        .map_or(1.0, WindowViewport::zoom_factor);
+    window.scale_factor() * f64::from(zoom)
 }
 
 /// A platform window's logical inner size and scale factor.
@@ -1953,9 +1966,17 @@ impl WinitHandler {
         if let Some((origin, size)) = req.cursor_area
             && req.cursor_area != last.cursor_area
         {
+            // The area is in CSS pixels of the document; the platform
+            // takes physical ones.
+            let scale = focus_window.map_or(window.scale_factor(), |e| {
+                paint_scale(&self.app.world, e, &window)
+            });
             window.set_ime_cursor_area(
-                winit::dpi::PhysicalPosition::new(origin.x as f64, origin.y as f64),
-                winit::dpi::PhysicalSize::new(size.x as f64, size.y as f64),
+                winit::dpi::PhysicalPosition::new(
+                    f64::from(origin.x) * scale,
+                    f64::from(origin.y) * scale,
+                ),
+                winit::dpi::PhysicalSize::new(f64::from(size.x) * scale, f64::from(size.y) * scale),
             );
         }
         self.last_ime = (Some(id), req);

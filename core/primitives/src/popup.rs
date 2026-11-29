@@ -617,7 +617,7 @@ pub fn place_popovers(
             }
             continue;
         }
-        let Some(vp) = viewports.of(popover_e).map(|v| v.size) else {
+        let Some(vp) = viewports.of(popover_e).map(|v| v.layout_size()) else {
             continue;
         };
         let size = anchors

@@ -81,8 +81,9 @@ pub fn paint_frame(
     // Carve a local Arc of the tree so the borrow on the world releases
     // before the shaper is taken mutably.
     let root = render_window(render_world, target).and_then(|w| w.scene.clone());
-    let (dpr, size) = render_viewport(render_world, target)
-        .map_or((1.0, glam::Vec2::ZERO), |v| (v.scale_factor, v.size));
+    let (dpr, size) = render_viewport(render_world, target).map_or((1.0, glam::Vec2::ZERO), |v| {
+        (v.paint_scale(), v.layout_size())
+    });
     let dpr = dpr.max(0.01);
     if let Some(layers) = layers.as_deref_mut() {
         let target = size * dpr;

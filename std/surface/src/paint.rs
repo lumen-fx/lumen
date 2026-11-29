@@ -70,7 +70,7 @@ fn scale_of(world: &World, entity: Entity) -> f32 {
         .get_resource::<lumen_module::lumen_core::window::WindowPartitions>()
         .and_then(|p| p.window_of(entity))
         .and_then(|w| world.get::<lumen_module::lumen_core::window::WindowViewport>(w))
-        .map_or(1.0, |v| v.scale_factor)
+        .map_or(1.0, |v| v.paint_scale())
 }
 
 /// Where a window position lands in the frame, in texture pixels: undoes

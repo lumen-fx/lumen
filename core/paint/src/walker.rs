@@ -1208,7 +1208,7 @@ pub fn scene_has_damage(render_world: &World, target: bevy_ecs::entity::Entity) 
         return true;
     };
     let size = lumen_core::render_world::render_viewport(render_world, target)
-        .map(|v| v.size)
+        .map(|v| v.layout_size())
         .unwrap_or_default();
     let viewport_rect = LumenRect {
         origin: glam::Vec2::ZERO,

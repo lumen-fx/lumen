@@ -617,7 +617,7 @@ fn ensure_window(
     {
         let scale = world
             .get::<lumen_module::lumen_core::window::WindowViewport>(p)
-            .map(|v| v.scale_factor)
+            .map(|v| v.paint_scale())
             .unwrap_or(1.0);
         placed.position = Some([
             origin.x + (t.absolute.x * scale) as i32,

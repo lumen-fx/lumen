@@ -149,23 +149,30 @@ impl Window {
 
 /// The size and scale a window lays out and draws at, in both worlds.
 ///
-/// Main world: on every window entity, written by the window backend (or the
-/// headless stand-in) whenever the platform window's size or scale changes.
-/// Layout solves the window's roots against [`Self::size`], media queries in
-/// the window evaluate against it, and the window's frame is
-/// `size * scale_factor` physical pixels. Render world: on the window's
-/// render-side entity ([`crate::render_world::RenderWindow`]), copied across
-/// by the extract step, where the renderer reads it.
+/// Main world: on every window entity. The window backend (or the headless
+/// stand-in) writes [`Self::size`] and [`Self::scale_factor`] whenever the
+/// platform window's size or scale changes; the runtime writes
+/// [`Self::zoom`] from the document root's CSS `zoom`. Layout solves the
+/// window's roots against [`Self::layout_size`], paint converts CSS pixels
+/// to device pixels by [`Self::paint_scale`], media queries evaluate
+/// against the unzoomed [`Self::size`], and the window's frame is
+/// `size * scale_factor` physical pixels whatever the zoom. Render world: on
+/// the window's render-side entity
+/// ([`crate::render_world::RenderWindow`]), copied across by the extract
+/// step, where the renderer reads it.
 #[derive(Component, Clone, Debug, PartialEq)]
 pub struct WindowViewport {
-    /// Inner size in logical pixels: the platform's physical size divided
-    /// by [`Self::scale_factor`], the coordinate space CSS and pointer
-    /// events use.
+    /// Inner size in the platform's logical pixels: the physical size
+    /// divided by [`Self::scale_factor`]. Window geometry (`[window] size`,
+    /// min/max, persisted size) and media queries use this space.
     pub size: Vec2,
     /// Logical to physical multiplier of the monitor the window is on.
     /// `1.0` until a backend reports one, so code can multiply through
     /// unconditionally.
     pub scale_factor: f32,
+    /// The document's zoom: the CSS `zoom` on the root element. `1.0` is
+    /// unzoomed; the window keeps its size and the content in it grows.
+    pub zoom: f32,
     /// Background the window's frame is cleared to, behind every pixel the
     /// window's content leaves uncovered.
     pub clear: Color,
@@ -176,6 +183,7 @@ impl Default for WindowViewport {
         Self {
             size: Vec2::new(800.0, 600.0),
             scale_factor: 1.0,
+            zoom: 1.0,
             clear: Color::rgba(0.0, 0.0, 0.0, 0.0),
         }
     }
@@ -189,6 +197,35 @@ impl WindowViewport {
             (self.size.x * dpr).max(1.0) as u32,
             (self.size.y * dpr).max(1.0) as u32,
         )
+    }
+
+    /// [`Self::zoom`], with anything that is not a positive finite number
+    /// read as `1.0`.
+    pub fn zoom_factor(&self) -> f32 {
+        if self.zoom.is_finite() && self.zoom > 0.0 {
+            self.zoom
+        } else {
+            1.0
+        }
+    }
+
+    /// Device pixels per CSS pixel of the document: the monitor's ratio
+    /// times the zoom. Paint, text shaping, device-pixel snapping and
+    /// pointer conversion use this.
+    pub fn paint_scale(&self) -> f32 {
+        self.scale_factor.max(0.01) * self.zoom_factor()
+    }
+
+    /// The size the window's content lays out against, in CSS pixels of the
+    /// document: [`Self::size`] divided by the zoom.
+    pub fn layout_size(&self) -> Vec2 {
+        self.size / self.zoom_factor()
+    }
+
+    /// A position in the window's physical pixels, in CSS pixels of the
+    /// document: what a pointer at that spot is over.
+    pub fn physical_to_layout(&self, physical: Vec2) -> Vec2 {
+        physical / self.paint_scale()
     }
 }
 

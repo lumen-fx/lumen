@@ -579,7 +579,7 @@ pub fn sync_color_parts(
         // A panel clamps to the window the field shows in.
         let vp = viewports
             .of(entity)
-            .map(|v| v.size)
+            .map(|v| v.layout_size())
             .unwrap_or(Vec2::splat(f32::INFINITY));
         let Some(field_e) = field_of(entity, &parents, |x| fields.contains(x)) else {
             continue;

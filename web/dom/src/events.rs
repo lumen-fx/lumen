@@ -347,7 +347,30 @@ pub(crate) fn hit_of(event: &Event) -> Option<Hit> {
 /// The top-left corner of `element`'s border box, in client coordinates.
 pub(crate) fn origin_of(element: &Element) -> glam::Vec2 {
     let rect = element.get_bounding_client_rect();
-    glam::Vec2::new(rect.left() as f32, rect.top() as f32)
+    glam::Vec2::new(rect.left() as f32, rect.top() as f32) / root_zoom()
+}
+
+/// The page root's effective CSS `zoom` (its `currentCSSZoom`), `1` where
+/// the browser does not report one.
+///
+/// Under a root `zoom` the browser reports client rects and pointer
+/// positions in the unzoomed viewport's pixels, while the app's own lengths
+/// are CSS pixels of the zoomed document. Every client coordinate the
+/// runtime hands the app is divided by this, so a script reads the same
+/// numbers it reads on the desktop.
+pub(crate) fn root_zoom() -> f32 {
+    let Some(document) = web_sys::window().and_then(|w| w.document()) else {
+        return 1.0;
+    };
+    let root = document
+        .query_selector("[data-lm=\"0\"]")
+        .ok()
+        .flatten()
+        .or_else(|| document.document_element());
+    root.and_then(|r| js_sys::Reflect::get(&r, &JsValue::from_str("currentCSSZoom")).ok())
+        .and_then(|z| z.as_f64())
+        .filter(|z| z.is_finite() && *z > 0.0)
+        .map_or(1.0, |z| z as f32)
 }
 
 /// The node a pointer event landed on, and where its box was at the time.
@@ -472,11 +495,21 @@ fn drag_kinds(event: &Event) -> Vec<MimeKind> {
         .collect()
 }
 
-/// Client coordinates of a drag event's pointer.
+/// Client coordinates of a drag event's pointer, in CSS pixels of the
+/// zoomed document.
 fn drag_position(event: &Event) -> glam::Vec2 {
     event.dyn_ref::<MouseEvent>().map_or(glam::Vec2::ZERO, |m| {
-        glam::Vec2::new(m.client_x() as f32, m.client_y() as f32)
+        glam::Vec2::new(m.client_x() as f32, m.client_y() as f32) / root_zoom()
     })
+}
+
+/// A mouse event's client position, in CSS pixels of the zoomed document.
+fn client_position(m: &MouseEvent) -> (f64, f64) {
+    let zoom = f64::from(root_zoom());
+    (
+        f64::from(m.client_x()) / zoom,
+        f64::from(m.client_y()) / zoom,
+    )
 }
 
 /// What a drag from outside the page carries, read at the drop: each type's
@@ -1143,9 +1176,7 @@ pub(crate) fn listen(root: &Element, routes: Option<&Routes>) -> Result<(), JsVa
             }
             queue(PendingEvent::Click {
                 hit,
-                position: mouse.map_or((0.0, 0.0), |m| {
-                    (f64::from(m.client_x()), f64::from(m.client_y()))
-                }),
+                position: mouse.map_or((0.0, 0.0), client_position),
                 button: mouse.map_or(0, MouseEvent::button),
             });
             // A link the browser is about to follow. On the desktop, link
@@ -1171,9 +1202,7 @@ pub(crate) fn listen(root: &Element, routes: Option<&Routes>) -> Result<(), JsVa
             let mouse = event.dyn_ref::<MouseEvent>();
             queue(PendingEvent::ContextMenu {
                 hit,
-                position: mouse.map_or((0.0, 0.0), |m| {
-                    (f64::from(m.client_x()), f64::from(m.client_y()))
-                }),
+                position: mouse.map_or((0.0, 0.0), client_position),
                 button: mouse.map_or(0, MouseEvent::button),
             });
             if script_cancels("contextmenu", &LAST_CONTEXT_MENU) {

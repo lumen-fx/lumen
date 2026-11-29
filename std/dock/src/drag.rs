@@ -643,7 +643,9 @@ fn float_zone(
     size: Vec2,
 ) -> Option<(Zone, (Vec2, Vec2))> {
     // Only inside the window: off it a drag tears off, or lands nowhere.
-    let view = world.get::<WindowViewport>(window).map(|v| v.size)?;
+    let view = world
+        .get::<WindowViewport>(window)
+        .map(|v| v.layout_size())?;
     if !inside(p, (Vec2::ZERO, view)) {
         return None;
     }
@@ -1235,7 +1237,7 @@ fn over(world: &mut World, shared: &Shared, window: Option<Entity>, p: Vec2) {
             // Far enough off the window, a tab tears off.
             let size = world
                 .get::<WindowViewport>(session.source)
-                .map_or(Vec2::ZERO, |v| v.size);
+                .map_or(Vec2::ZERO, |v| v.layout_size());
             let distance = tearoff_distance(world, &core);
             if session.seam
                 && session.moving.is_none()

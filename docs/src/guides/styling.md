@@ -130,6 +130,20 @@ script can override the choice with `set_color_scheme`, which accepts
 `"default"`, `"force-light"`, `"force-dark"`, `"prefer-light"`, and
 `"prefer-dark"`.
 
+A UI scale setting is the same kind of flip. `zoom` on the root scales
+everything, the built-in widgets included, so one rule per step is enough and
+no size token needs a scaled copy:
+
+```css
+:root.ui-large { zoom: 1.25; }
+:root.ui-huge { zoom: 1.5; }
+```
+
+The window keeps its size and the content in it grows. Lumen does not
+remember the choice; keep it with the app's other settings. See
+[`zoom`](../reference/css.md#zoom) for how it treats layout, `@media` and
+script coordinates.
+
 ## Flipping classes from a script
 
 Styling reacts to class changes. A script can set the root's class list, set

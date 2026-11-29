@@ -151,6 +151,9 @@ fn tick(app: &mut App) {
 /// the pane before it to its `min-width`.
 #[wasm_bindgen_test]
 fn the_page_drags_and_steps_the_gutter() {
+    // A panic aborts the module, so a failed zoomed test leaves its zoom on
+    // the page; this one measures an unzoomed page either way.
+    zoom_page(None);
     let (mut app, root) = boot();
     let gutter = find(&root, "gutter");
     let left = find(&root, "left");
@@ -223,4 +226,66 @@ fn the_page_drags_and_steps_the_gutter() {
         .get_property_value("cursor")
         .unwrap();
     assert_eq!(cursor, "col-resize");
+}
+
+/// Set the page's `zoom` on its `<html>`; `None` takes it off.
+fn zoom_page(zoom: Option<&str>) {
+    let html = web_sys::window()
+        .unwrap()
+        .document()
+        .unwrap()
+        .document_element()
+        .unwrap()
+        .unchecked_into::<HtmlElement>();
+    match zoom {
+        Some(z) => html.style().set_property("zoom", z).unwrap(),
+        None => {
+            html.style().remove_property("zoom").unwrap();
+        }
+    }
+}
+
+/// Under a root `zoom: 2` the browser reports the panes' boxes and the
+/// pointer at twice their CSS size while `min-width` stays unzoomed. The app
+/// reads all of them in CSS pixels, so a drag moves the boundary by half the
+/// client distance, the basis it writes is in CSS pixels, and Home stops at
+/// the pane's real `min-width`.
+#[wasm_bindgen_test]
+fn the_page_drags_the_gutter_under_a_root_zoom() {
+    zoom_page(Some("2"));
+    let (mut app, root) = boot();
+    let gutter = find(&root, "gutter");
+    let left = find(&root, "left");
+    let right = find(&root, "right");
+    assert_eq!(width(&left), 400.0, "the browser zooms the page");
+    assert_eq!(gutter.get_attribute("aria-valuenow").as_deref(), Some("50"));
+
+    // Client 406 is CSS 203, the middle of the gutter; 120 client pixels
+    // further is 60 CSS pixels.
+    pointer(&gutter, "pointerdown", 406, 200);
+    tick(&mut app);
+    pointer(&gutter, "pointermove", 526, 240);
+    tick(&mut app);
+    pointer(&gutter, "pointerup", 526, 240);
+    tick(&mut app);
+    let basis = left
+        .unchecked_ref::<HtmlElement>()
+        .style()
+        .get_property_value("flex-basis")
+        .unwrap();
+    assert_eq!(basis, "260px");
+    assert_eq!(width(&left), 520.0);
+    assert_eq!(width(&right), 280.0);
+
+    gutter.unchecked_ref::<HtmlElement>().focus().unwrap();
+    tick(&mut app);
+    let init = KeyboardEventInit::new();
+    init.set_key("Home");
+    init.set_bubbles(true);
+    init.set_cancelable(true);
+    let event = KeyboardEvent::new_with_keyboard_event_init_dict("keydown", &init).unwrap();
+    gutter.dispatch_event(&event).unwrap();
+    tick(&mut app);
+    assert_eq!(width(&left), 200.0, "the pane stops at its 100px min-width");
+    zoom_page(None);
 }

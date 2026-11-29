@@ -49,6 +49,13 @@ pub type LayoutBackends = Backends<LayoutBackend>;
 #[derive(SystemSet, Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub struct LayoutSolve;
 
+/// The systems in [`crate::tick::TickStage::LayoutSync`] that settle each
+/// window's [`crate::window::WindowViewport`] for this tick, such as the
+/// runtime folding the document's `zoom` into it. A layout engine reads the
+/// viewports `.after(ViewportSync)`.
+#[derive(SystemSet, Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub struct ViewportSync;
+
 /// Install the highest-priority layout engine registered into `app`, and
 /// return its name. An error says the build carries none.
 pub fn install_layout(app: &mut App) -> Result<&'static str, String> {

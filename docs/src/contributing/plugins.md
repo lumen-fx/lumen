@@ -193,7 +193,11 @@ surface, write both copies; layout reads the main-world one and the renderer
 reads the render-world one. `primary_viewport(&world)` reads the primary
 window's. A system that needs the viewport an element lays out in takes the
 `Viewports` system parameter, whose `of(entity)` answers with the viewport of
-the window the element shows in.
+the window the element shows in. `size` and `scale_factor` are the window's
+own; read `layout_size()` for the space elements lay out in and
+`paint_scale()` for device pixels per CSS pixel, which both fold in a root
+`zoom`. A layout engine reads the viewports after the
+`lumen_core::layout_backend::ViewportSync` set.
 
 `RunMode` says whether this run has an interactive session, and is in the
 world before the first plugin is installed. Read it with `app.is_headless()`

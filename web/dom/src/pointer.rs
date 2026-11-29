@@ -56,7 +56,7 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use web_sys::{AddEventListenerOptions, Document, Event, MouseEvent, PointerEvent, WheelEvent};
 
-use crate::events::{Hit, event_time, hit_of, origin_of};
+use crate::events::{Hit, event_time, hit_of, origin_of, root_zoom};
 use crate::nodes::NodeTable;
 
 /// One thing the pointer did, waiting for the next tick.
@@ -180,7 +180,8 @@ fn pointer_of(event: &Event) -> PointerData {
         return PointerData::default();
     };
     let buttons = u32::from(mouse.buttons());
-    let movement = glam::Vec2::new(mouse.movement_x() as f32, mouse.movement_y() as f32);
+    let movement =
+        glam::Vec2::new(mouse.movement_x() as f32, mouse.movement_y() as f32) / root_zoom();
     let Some(p) = event.dyn_ref::<PointerEvent>() else {
         return PointerData {
             time_stamp: event_time(event),
@@ -243,9 +244,10 @@ fn wheel_delta(event: &WheelEvent) -> Vec2 {
     Vec2::new((x * sx) as f32, (y * sy) as f32)
 }
 
-/// Client coordinates of a pointer or wheel event.
+/// Client coordinates of a pointer or wheel event, in CSS pixels of the
+/// zoomed document.
 fn position_of(event: &MouseEvent) -> Vec2 {
-    Vec2::new(event.client_x() as f32, event.client_y() as f32)
+    Vec2::new(event.client_x() as f32, event.client_y() as f32) / root_zoom()
 }
 
 /// Attach one pointer listener to the document.

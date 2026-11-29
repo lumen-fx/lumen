@@ -1824,7 +1824,7 @@ pub enum ImeEvent {
 pub struct ImeRequest {
     /// `true` enables IME input acceptance.
     pub allowed: bool,
-    /// Caret area in physical-pixel screen coordinates, `(origin, size)`; used by the IME UI to position the candidate window.
+    /// Caret area in the window's CSS pixels, `(origin, size)`; the window backend converts it to physical pixels for the IME UI to position the candidate window.
     pub cursor_area: Option<(Vec2, Vec2)>,
 }
 
