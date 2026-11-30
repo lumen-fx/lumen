@@ -1025,7 +1025,8 @@ extern "C" {
  Copy the current event's type name into `buf` (string-out convention:
  `*out_len` excludes the NUL; too-small returns
  [`LumenStatus::ErrBufferTooSmall`] with the required capacity). Valid only
- inside a [`LumenEventFn`] callback. Thread-safe.
+ inside a [`LumenEventFn`] callback, on the thread that runs it: each
+ thread reads the event it is dispatching. Thread-safe.
  */
  LumenStatus lumen_event_type(char *buf, size_t buf_len, size_t *out_len) ;
 

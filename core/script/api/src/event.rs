@@ -8,7 +8,7 @@
 //! either a closure held by the active [`crate::ScriptHost`] (keyed by the
 //! same token) or a native Rust callback (the C-ABI / SDK path).
 //!
-//! During dispatch the driver publishes the event into a process-global
+//! During dispatch the driver publishes the event into a per-thread
 //! current-event cell; a handler reads target / position / key / modifiers /
 //! button / delta / value from it and mutates its `prevent_default` /
 //! `stop_propagation` / `stop_immediate_propagation` flags through the free
@@ -21,6 +21,7 @@
 //! current node's handlers finish; `stop_immediate_propagation` also halts
 //! the remaining handlers on the current node.
 
+use std::cell::RefCell;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock, RwLock};
@@ -88,117 +89,104 @@ pub struct EventData {
 // Current-event cell + accessors (read + mutated by handlers).
 // ---------------------------------------------------------------------------
 
-static CURRENT_EVENT: OnceLock<RwLock<EventData>> = OnceLock::new();
+thread_local! {
+    /// The event being dispatched on this thread. Dispatch and the handlers
+    /// it runs share one call stack, so the cell is per thread: two apps
+    /// dispatching on two threads at once each read their own event.
+    static CURRENT_EVENT: RefCell<EventData> = RefCell::new(EventData::default());
+}
 
-fn current_cell() -> &'static RwLock<EventData> {
-    CURRENT_EVENT.get_or_init(|| RwLock::new(EventData::default()))
+fn read_current<R>(f: impl FnOnce(&EventData) -> R) -> R {
+    CURRENT_EVENT.with(|c| f(&c.borrow()))
+}
+
+fn write_current<R>(f: impl FnOnce(&mut EventData) -> R) -> R {
+    CURRENT_EVENT.with(|c| f(&mut c.borrow_mut()))
 }
 
 /// Publish `data` as the current event before invoking handlers.
 pub fn set_current_event(data: EventData) {
-    if let Ok(mut g) = current_cell().write() {
-        *g = data;
-    }
+    write_current(|g| *g = data);
 }
 
 /// Read the current event (cheap clone).
 pub fn current_event() -> EventData {
-    current_cell().read().map(|g| g.clone()).unwrap_or_default()
+    read_current(|g| g.clone())
 }
 
 /// Update the current event's `current_target` as the driver moves along
 /// the propagation path.
 pub fn set_current_target(node: u64) {
-    if let Ok(mut g) = current_cell().write() {
-        g.current_target = node;
-    }
+    write_current(|g| g.current_target = node);
 }
 
 /// `ev.target()`.
 pub fn event_target() -> u64 {
-    current_cell().read().map(|g| g.target).unwrap_or(0)
+    read_current(|g| g.target)
 }
 
 /// `ev.current_target()`.
 pub fn event_current_target() -> u64 {
-    current_cell().read().map(|g| g.current_target).unwrap_or(0)
+    read_current(|g| g.current_target)
 }
 
 /// `ev.type()`.
 pub fn event_type() -> String {
-    current_cell()
-        .read()
-        .map(|g| g.event_type.clone())
-        .unwrap_or_default()
+    read_current(|g| g.event_type.clone())
 }
 
 /// Local position `(x, y)` (relative to the target).
 pub fn event_position_local() -> (f64, f64) {
-    current_cell().read().map(|g| g.local).unwrap_or((0.0, 0.0))
+    read_current(|g| g.local)
 }
 
 /// Client position `(x, y)` (window coordinates).
 pub fn event_position_client() -> (f64, f64) {
-    current_cell()
-        .read()
-        .map(|g| g.client)
-        .unwrap_or((0.0, 0.0))
+    read_current(|g| g.client)
 }
 
 /// `ev.key()`.
 pub fn event_key() -> String {
-    current_cell()
-        .read()
-        .map(|g| g.key.clone())
-        .unwrap_or_default()
+    read_current(|g| g.key.clone())
 }
 
 /// `ev.code()`: the DOM `code` of a key event.
 pub fn event_code() -> String {
-    current_cell()
-        .read()
-        .map(|g| g.code.clone())
-        .unwrap_or_default()
+    read_current(|g| g.code.clone())
 }
 
 /// `ev.movement_x()` / `ev.movement_y()`: how far the pointer moved since
 /// its previous move, in logical pixels; the raw motion under a pointer
 /// lock.
 pub fn event_movement() -> (f64, f64) {
-    current_cell()
-        .read()
-        .map(|g| {
-            (
-                f64::from(g.pointer.movement.x),
-                f64::from(g.pointer.movement.y),
-            )
-        })
-        .unwrap_or_default()
+    read_current(|g| {
+        (
+            f64::from(g.pointer.movement.x),
+            f64::from(g.pointer.movement.y),
+        )
+    })
 }
 
 /// `ev.modifiers()` as `(shift, ctrl, alt, super)`.
 pub fn event_modifiers() -> (bool, bool, bool, bool) {
-    current_cell()
-        .read()
-        .map(|g| (g.shift, g.ctrl, g.alt, g.super_))
-        .unwrap_or((false, false, false, false))
+    read_current(|g| (g.shift, g.ctrl, g.alt, g.super_))
 }
 
 /// `ev.button()`.
 pub fn event_button() -> i64 {
-    current_cell().read().map(|g| g.button).unwrap_or(-1)
+    read_current(|g| g.button)
 }
 
 /// The pointer behind the current pointer event: `ev.pointer_id()`,
 /// `ev.pointer_type()`, `ev.pressure()`, `ev.tilt_x()` and the rest read
 /// their field from this.
 pub fn event_pointer() -> lumen_core::input::PointerData {
-    current_cell().read().map(|g| g.pointer).unwrap_or_default()
+    read_current(|g| g.pointer)
 }
 
 /// `ev.delta()` as `(x, y)`.
 pub fn event_delta() -> (f64, f64) {
-    current_cell().read().map(|g| g.delta).unwrap_or((0.0, 0.0))
+    read_current(|g| g.delta)
 }
 
 /// `ev.delta_mode()`: the unit the wheel reported its distance in. Hosts
@@ -206,42 +194,30 @@ pub fn event_delta() -> (f64, f64) {
 ///
 /// [`WheelDeltaMode::dom_code`]: lumen_core::input::WheelDeltaMode::dom_code
 pub fn event_delta_mode() -> lumen_core::input::WheelDeltaMode {
-    current_cell()
-        .read()
-        .map(|g| g.delta_mode)
-        .unwrap_or_default()
+    read_current(|g| g.delta_mode)
 }
 
 /// `ev.value()`.
 pub fn event_value() -> String {
-    current_cell()
-        .read()
-        .map(|g| g.value.clone())
-        .unwrap_or_default()
+    read_current(|g| g.value.clone())
 }
 
 /// `ev.detail()`: what a custom event carries, or a `rangechange`'s
 /// `first` / `last`; empty for the other built-in events.
 pub fn event_detail() -> std::collections::HashMap<String, crate::ScriptValue> {
-    current_cell()
-        .read()
-        .map(|g| g.detail.clone())
-        .unwrap_or_default()
+    read_current(|g| g.detail.clone())
 }
 
 /// `ev.types()`: the MIME kinds a drag event carries, in the order they were
 /// set (`text/plain`, `application/x-asset`, ...); empty for other events.
 pub fn event_types() -> Vec<String> {
-    current_cell()
-        .read()
-        .map(|g| {
-            g.data
-                .kinds
-                .iter()
-                .map(|(kind, _)| kind.essence().to_string())
-                .collect()
-        })
-        .unwrap_or_default()
+    read_current(|g| {
+        g.data
+            .kinds
+            .iter()
+            .map(|(kind, _)| kind.essence().to_string())
+            .collect()
+    })
 }
 
 /// `ev.get_data(kind)`: the value a drag event carries under `kind`, as text;
@@ -250,15 +226,12 @@ pub fn event_types() -> Vec<String> {
 /// `text/uri-list`.
 pub fn event_get_data(kind: &str) -> String {
     let kind = lumen_os_dnd::mime::MimeKind::from(kind);
-    current_cell()
-        .read()
-        .ok()
-        .and_then(|g| {
-            g.data
-                .get(&kind)
-                .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
-        })
-        .unwrap_or_default()
+    read_current(|g| {
+        g.data
+            .get(&kind)
+            .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+            .unwrap_or_default()
+    })
 }
 
 /// `ev.set_data(kind, value)`: put `value` in the drag's payload under
@@ -266,52 +239,42 @@ pub fn event_get_data(kind: &str) -> String {
 /// the payload, as on the web; anywhere else this does nothing and answers
 /// false.
 pub fn event_set_data(kind: &str, value: &str) -> bool {
-    match current_cell().write() {
-        Ok(mut g) if g.event_type == "dragstart" && !kind.trim().is_empty() => {
-            g.data.set(
-                lumen_os_dnd::mime::MimeKind::from(kind),
-                value.as_bytes().to_vec(),
-            );
-            true
+    write_current(|g| {
+        if g.event_type != "dragstart" || kind.trim().is_empty() {
+            return false;
         }
-        _ => false,
-    }
+        g.data.set(
+            lumen_os_dnd::mime::MimeKind::from(kind),
+            value.as_bytes().to_vec(),
+        );
+        true
+    })
 }
 
 /// `ev.prevent_default()`.
 pub fn event_prevent_default() {
-    if let Ok(mut g) = current_cell().write() {
-        g.default_prevented = true;
-    }
+    write_current(|g| g.default_prevented = true);
 }
 
 /// `ev.stop_propagation()`.
 pub fn event_stop_propagation() {
-    if let Ok(mut g) = current_cell().write() {
-        g.propagation_stopped = true;
-    }
+    write_current(|g| g.propagation_stopped = true);
 }
 
 /// `ev.stop_immediate_propagation()`. Implies `stop_propagation`.
 pub fn event_stop_immediate_propagation() {
-    if let Ok(mut g) = current_cell().write() {
+    write_current(|g| {
         g.propagation_stopped = true;
         g.immediate_stopped = true;
-    }
+    });
 }
 
 fn is_propagation_stopped() -> bool {
-    current_cell()
-        .read()
-        .map(|g| g.propagation_stopped)
-        .unwrap_or(false)
+    read_current(|g| g.propagation_stopped)
 }
 
 fn is_immediate_stopped() -> bool {
-    current_cell()
-        .read()
-        .map(|g| g.immediate_stopped)
-        .unwrap_or(false)
+    read_current(|g| g.immediate_stopped)
 }
 
 // ---------------------------------------------------------------------------
@@ -870,8 +833,8 @@ pub fn clear_pointer_captures() {
     with_captures(Vec::clear);
 }
 
-/// Serialises the process-global binding registry and current-event cell
-/// across every test that touches them: the ones in this module and the
+/// Serialises the process-global binding registry across every test that
+/// touches it: the ones in this module and the
 /// dispatch tests in [`crate::dom_events`]. One lock, or a
 /// `clear_all_bindings` in one module wipes what another just registered.
 #[cfg(test)]
