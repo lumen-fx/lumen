@@ -614,7 +614,9 @@ and percentages resolve against the window and its size shrinks to its
 content; no ancestor's scroll offset, clip or opacity reaches it, but an
 ancestor's `display: none` still hides it. `lumen_primitives::place_popovers`
 holds a popover's position against its anchor in `StyleOverrides` while it is
-open. `PaintRoot` and `NotPaintRoot` name the elements where the ancestor
+open. It runs in `LayoutSync`, before the layout engine reads styles, so a
+popover any system opens during `Systems` is placed on the frame it first
+shows. `PaintRoot` and `NotPaintRoot` name the elements where the ancestor
 walks for scroll offsets and clips stop.
 
 Input follows the same split. Hit testing considers only the elements in the

@@ -234,10 +234,21 @@ impl Plugin for ControlsPlugin {
             TickStage::Systems,
             (
                 crate::popup::open_popovers_from_targets.after(lumen_input::dispatch_clicks),
-                crate::popup::place_popovers,
                 crate::popup::report_popover_toggles,
             )
                 .chain()
+                .run_if(any_with_component::<crate::popup::Popover>),
+        );
+        // Placement runs once every system of the tick has had its say, so
+        // a popover opened anywhere in `Systems` (a module's queued
+        // command, a late script handler) is placed before the layout that
+        // first shows it, rather than painting a frame at the window's
+        // corner. Before `ViewportSync`, so every layout engine sees the
+        // held styles.
+        app.add_systems(
+            TickStage::LayoutSync,
+            crate::popup::place_popovers
+                .before(lumen_core::layout_backend::ViewportSync)
                 .run_if(any_with_component::<crate::popup::Popover>),
         );
         // The in-window menu bar: hovering another bar button while one of
