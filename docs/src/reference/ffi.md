@@ -403,7 +403,7 @@ The C++, Python, and Rust SDKs expose the same readings on their `Event`
 document functions.
 
 String fields, the detail and propagation controls are separate calls, valid
-only inside the callback:
+only inside the callback and on the thread that runs it:
 
 - `lumen_event_type` / `lumen_event_key` / `lumen_event_code` /
   `lumen_event_value` - string-out convention. `lumen_event_code` is where the

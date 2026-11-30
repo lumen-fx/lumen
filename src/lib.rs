@@ -3935,7 +3935,8 @@ pub extern "C" fn lumen_off(token: LumenEventToken) -> LumenStatus {
 /// Copy the current event's type name into `buf` (string-out convention:
 /// `*out_len` excludes the NUL; too-small returns
 /// [`LumenStatus::ErrBufferTooSmall`] with the required capacity). Valid only
-/// inside a [`LumenEventFn`] callback. Thread-safe.
+/// inside a [`LumenEventFn`] callback, on the thread that runs it: each
+/// thread reads the event it is dispatching. Thread-safe.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn lumen_event_type(
     buf: *mut c_char,
