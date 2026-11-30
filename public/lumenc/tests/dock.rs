@@ -1456,6 +1456,48 @@ fn the_tab_menu_moves_panels_out_and_back() {
     );
 }
 
+/// The first tab menu of a run is laid out under the pointer on the tick
+/// it opens, not at the window's corner for a frame first.
+#[test]
+fn the_first_tab_menu_opens_under_the_pointer() {
+    let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let mut t = build("tabmenufirst", MARKUP, CANDELA, "");
+    let app = &mut t.app;
+    let game_tab = tab_button(app, "game");
+    let at = glam::Vec2::new(40.0, 30.0);
+    app.world
+        .write_message(lumen_core::input::ContextMenuEvent {
+            entity: game_tab,
+            position: at,
+            button: lumen_core::input::PointerButton::Secondary,
+            local: None,
+        });
+    let open = format!("__menu_open:{}", lumen_dock::MENU_ID);
+    for tick in 0..4 {
+        app.tick();
+        if signal(app, &open).as_deref() != Some("true") {
+            continue;
+        }
+        let mut q = app.world.query::<(
+            &lumen_primitives::Popover,
+            &lumen_core::components::Transform,
+        )>();
+        let placed: Vec<glam::Vec2> = q
+            .iter(&app.world)
+            .filter(|(p, _)| p.open_signal == open)
+            .map(|(_, t)| t.absolute)
+            .collect();
+        assert_eq!(placed.len(), 1, "one tab menu popup");
+        assert!(
+            (placed[0] - at).length() < 0.5,
+            "on tick {tick}, the one it opened on, the menu is at {:?}, not under the pointer at {at:?}",
+            placed[0]
+        );
+        return;
+    }
+    panic!("the tab menu never opened");
+}
+
 const TAB_MENU_MARKUP: &str = r#"<root>
   <dock id="editor" label="Editor" tab-menu="panel-menu">
     <dock-split axis="row">
