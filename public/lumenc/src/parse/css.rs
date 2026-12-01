@@ -343,6 +343,7 @@ fn parse_rule(
 
 /// One entry of an inline declaration list, as [`parse_declaration_list`]
 /// reads it.
+#[cfg(feature = "runtime-parse")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum InlineDeclaration {
     /// `property: value`, the property lowercased (a custom property's
@@ -358,6 +359,7 @@ pub(crate) enum InlineDeclaration {
 /// not end a declaration. An entry with no `:` is handed back as
 /// [`InlineDeclaration::Malformed`] for the caller to report; a browser
 /// drops it and keeps the rest, and so does Lumen.
+#[cfg(feature = "runtime-parse")]
 pub(crate) fn parse_declaration_list(src: &str) -> Vec<InlineDeclaration> {
     let (body, _) = strip_comments(src);
     let mut out = Vec::new();
