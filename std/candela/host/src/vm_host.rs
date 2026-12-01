@@ -218,6 +218,7 @@ impl ScriptHost for CandelaVmHost {
             ScriptError::Runtime(format!("{uri}: this candela artifact host already loaded"))
         })?;
         let _library_dir = LibraryDir::set(self.library_dir.iter().cloned().collect());
+        crate::events::bind_to_app();
         let mut program = load_program(&self.image, &registry).map_err(|e| {
             // Put the registry back so a retry after a swapped image can bind.
             ScriptError::Compile {
@@ -287,6 +288,41 @@ impl ScriptHost for CandelaVmHost {
             found: ret.is_some(),
             ret,
         })
+    }
+
+    fn dispatch_queued(&mut self) -> Result<CallOutcome, CallFailure> {
+        use std::panic::{AssertUnwindSafe, catch_unwind};
+
+        let mut error: Option<ScriptError> = None;
+        if let Some(program) = self.vm.program.as_mut() {
+            let ran = catch_unwind(AssertUnwindSafe(|| {
+                crate::events::drain(|budget| program.dispatch_events(budget))
+            }));
+            match ran {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => error = Some(ScriptError::Runtime(e.to_string())),
+                Err(payload) => {
+                    self.vm.program = None;
+                    self.exported_names.clear();
+                    error = Some(ScriptError::Runtime(
+                        CallError::Runtime(vm_panic::vm_panic_diagnostic(
+                            "an event handler",
+                            payload.as_ref(),
+                        ))
+                        .to_string(),
+                    ));
+                }
+            }
+        }
+        let commands = self.registries.drain();
+        match error {
+            Some(error) => Err(CallFailure { error, commands }),
+            None => Ok(CallOutcome {
+                commands,
+                ret: None,
+                found: false,
+            }),
+        }
     }
 
     fn call_closure(

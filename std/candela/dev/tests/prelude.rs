@@ -119,31 +119,31 @@ fn main() {}
 }
 
 /// When the name moved to another namespace the app can reach, the message
-/// says where it went: `lumen::data_dir` points at `files::data_dir` as soon as
-/// a module registers it.
+/// says where it went: `lumen::session_keys` points at `store::session_keys` as
+/// soon as a module registers it.
 #[test]
 fn a_moved_builtin_points_at_the_namespace_that_has_it() {
     let mut host = CandelaHost::new();
     host.register_script_fn(
-        &ScriptFn::new("data_dir")
+        &ScriptFn::new("session_keys")
             .ret(ScriptTy::Str)
-            .ns(ScriptNs::Named("files".to_owned()))
-            .build(|_| Ok(ScriptValue::Str("/tmp".to_owned()))),
+            .ns(ScriptNs::Named("store".to_owned()))
+            .build(|_| Ok(ScriptValue::Str("a".to_owned()))),
     )
     .expect("a module namespace is declarable");
     let src = r#"
 import "lumen.cdl";
-fn on_ready() { let d = lumen::data_dir(); }
+fn on_ready() { let d = lumen::session_keys(); }
 fn main() {}
 "#;
     let err = host
         .load(src, "moved.cdl")
-        .expect_err("data_dir is not in the lumen namespace");
+        .expect_err("session_keys is not in the lumen namespace");
     let ScriptError::Compile { message, .. } = &err else {
         panic!("expected a compile error, got {err:?}");
     };
     assert!(
-        message.contains("`files::data_dir` exists"),
+        message.contains("`store::session_keys` exists"),
         "the message points at the namespace that has it: {message}"
     );
 }

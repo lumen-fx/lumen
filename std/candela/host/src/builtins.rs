@@ -348,6 +348,18 @@ pub const BUILTINS: &[BuiltinFn] = &[
         doc: "Show `path` (app-relative) in the platform's file manager.",
     },
     BuiltinFn {
+        name: "app_dir",
+        params: &[],
+        ret: "string",
+        doc: "The directory the app was loaded from; relative paths resolve against it.",
+    },
+    BuiltinFn {
+        name: "data_dir",
+        params: &[],
+        ret: "string",
+        doc: "The per-user directory this app saves data in, created if missing.",
+    },
+    BuiltinFn {
         name: "keep_awake",
         params: &[
             BuiltinParam {
