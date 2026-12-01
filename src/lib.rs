@@ -785,7 +785,7 @@ pub unsafe extern "C" fn lumen_app_new_from_lmna(
 ///
 /// Every script host the app runs gets the registration. A candela script
 /// declares what it calls, so it reaches an exposed `now_ms` as
-/// `native::now_ms()` after declaring `host "native" { any now_ms(...); }`;
+/// `native::now_ms()` after declaring `host "native" { fn now_ms(...) -> any; }`;
 /// a host with global functions calls `now_ms()` directly.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn lumen_app_expose(

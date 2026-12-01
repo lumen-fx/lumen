@@ -188,20 +188,33 @@ fn block(lines: &[(usize, &str)], start: usize, namespace: &str) -> Option<(usiz
     None
 }
 
-/// One declaration line, e.g. `string md_class(string);` or `md_log(string);`.
+/// One declaration line, e.g. `fn md_class(src: string) -> string;` or
+/// `fn md_log(line: string);`.
+///
+/// A parameter's default is the compiler's to fill in at the call site, so the
+/// stub takes every declared parameter whatever a call leaves out.
 fn declaration(code: &str, namespace: &str) -> Option<Stub> {
-    let decl = code.strip_suffix(';')?;
-    let open = decl.find('(')?;
-    let close = decl.rfind(')')?;
-    if close < open || !decl[close + 1..].trim().is_empty() {
+    let decl = code.strip_suffix(';')?.strip_prefix("fn")?;
+    if !decl.starts_with(char::is_whitespace) {
         return None;
     }
-    let (ret, name) = head(decl[..open].trim_end())?;
+    let open = decl.find('(')?;
+    let close = decl.rfind(')')?;
+    if close < open {
+        return None;
+    }
+    let name = name(decl[..open].trim())?;
+    let ret = match decl[close + 1..].trim() {
+        "" => HostType::Unit,
+        tail => host_type(tail.strip_prefix("->")?.trim())?,
+    };
     let list = decl[open + 1..close].trim();
     let mut args = Vec::new();
     if !list.is_empty() {
-        for arg in list.split(',') {
-            args.push(host_type(arg.trim())?);
+        for param in list.split(',') {
+            let (_, ty) = param.split_once(':')?;
+            let ty = ty.split_once('=').map_or(ty, |(ty, _)| ty);
+            args.push(host_type(ty.trim())?);
         }
     }
     Some(Stub {
@@ -212,31 +225,19 @@ fn declaration(code: &str, namespace: &str) -> Option<Stub> {
     })
 }
 
-/// The return type and the function name out of what stands before the
-/// argument list. A declaration with no return type returns `null`.
+/// The function name out of what stands between `fn` and the parameter list.
 ///
-/// The name ends where the last character that cannot be in one does, over
-/// every character rather than over the ASCII ones: a name candela will not
-/// accept is carried whole, so the diagnostic names what the author wrote
-/// instead of a tail of it.
-fn head(text: &str) -> Option<(HostType, &str)> {
-    let at = text
-        .rfind(|c: char| !c.is_alphanumeric() && c != '_')
-        .map_or(0, |i| i + char_width(text, i));
-    let name = &text[at..];
-    if name.is_empty() || name.starts_with(char::is_numeric) {
+/// A name candela will not accept is carried whole, over every character
+/// rather than over the ASCII ones, so the diagnostic names what the author
+/// wrote instead of a tail of it.
+fn name(text: &str) -> Option<&str> {
+    if text.is_empty()
+        || text.starts_with(char::is_numeric)
+        || text.contains(|c: char| !c.is_alphanumeric() && c != '_')
+    {
         return None;
     }
-    let ret = text[..at].trim();
-    if ret.is_empty() {
-        return Some((HostType::Unit, name));
-    }
-    Some((host_type(ret)?, name))
-}
-
-/// The byte width of the character at `i` in `text`.
-fn char_width(text: &str, i: usize) -> usize {
-    text[i..].chars().next().map_or(1, char::len_utf8)
+    Some(text)
 }
 
 /// The host type a declared type spells, or `None` for one that does not cross
@@ -269,7 +270,7 @@ fn zero_value(ty: &HostType) -> Value {
 mod tests {
     use super::*;
 
-    const NOTES: &str = "dylib \"md\" {\n    string md_class(string);\n    string md_text(string);\n}\n\nfn main() {}\n";
+    const NOTES: &str = "dylib \"md\" {\n    fn md_class(src: string) -> string;\n    fn md_text(src: string) -> string;\n}\n\nfn main() {}\n";
 
     #[test]
     fn a_bare_name_block_is_read_as_a_host_block() {
@@ -295,20 +296,20 @@ mod tests {
     fn a_library_named_by_path_keeps_its_block() {
         // candela derives the namespace from the file name, not from the text
         // in the source, so the two do not swap.
-        let (text, stubs) = as_host_blocks("dylib \"lib/libmd.so\" {\n    int f();\n}\n");
+        let (text, stubs) = as_host_blocks("dylib \"lib/libmd.so\" {\n    fn f() -> int;\n}\n");
         assert!(text.is_none());
         assert!(stubs.is_empty());
     }
 
     #[test]
     fn a_type_that_cannot_cross_the_boundary_keeps_its_block() {
-        let (text, _) = as_host_blocks("dylib \"md\" {\n    Node* parse(string);\n}\n");
+        let (text, _) = as_host_blocks("dylib \"md\" {\n    fn parse(src: string) -> Node*;\n}\n");
         assert!(text.is_none());
     }
 
     #[test]
     fn an_unclosed_block_keeps_its_block() {
-        let (text, _) = as_host_blocks("dylib \"md\" {\n    int f();\n");
+        let (text, _) = as_host_blocks("dylib \"md\" {\n    fn f() -> int;\n");
         assert!(text.is_none());
     }
 
@@ -321,7 +322,7 @@ mod tests {
 
     #[test]
     fn a_declaration_with_no_return_type_returns_null() {
-        let stub = declaration("md_log(string, int);", "md").expect("reads");
+        let stub = declaration("fn md_log(line: string, level: int = 1);", "md").expect("reads");
         assert_eq!(stub.name, "md_log");
         assert_eq!(stub.args, vec![HostType::String, HostType::Int]);
         assert_eq!(stub.ret, HostType::Unit);
@@ -329,14 +330,14 @@ mod tests {
 
     #[test]
     fn a_declaration_with_no_arguments_reads() {
-        let stub = declaration("int md_version();", "md").expect("reads");
+        let stub = declaration("fn md_version() -> int;", "md").expect("reads");
         assert!(stub.args.is_empty());
         assert_eq!(stub.ret, HostType::Int);
     }
 
     #[test]
     fn a_variadic_declaration_is_not_a_dylib_declaration() {
-        assert!(declaration("any log(...);", "md").is_none());
+        assert!(declaration("fn log(...) -> any;", "md").is_none());
     }
 
     #[test]
@@ -351,7 +352,7 @@ mod tests {
         // An embedder's block, the runtime's own, or one the author wrote:
         // candela resolves a namespace against its first block, so rewriting
         // this one would bind stubs the app's own calls never reach.
-        let src = "host \"native\" { print(string); }\ndylib \"native\" {\n    int f();\n}\n";
+        let src = "host \"native\" { fn print(text: string); }\ndylib \"native\" {\n    fn f() -> int;\n}\n";
         let (text, stubs) = as_host_blocks(src);
         assert!(text.is_none());
         assert!(stubs.is_empty());
@@ -361,13 +362,13 @@ mod tests {
     fn the_prelude_namespace_is_never_taken_over() {
         // Even with no prelude in the text, `lumen` is the namespace the host
         // binds its own builtins under.
-        let (text, _) = as_host_blocks("dylib \"lumen\" {\n    int f();\n}\n");
+        let (text, _) = as_host_blocks("dylib \"lumen\" {\n    fn f() -> int;\n}\n");
         assert!(text.is_none());
     }
 
     #[test]
     fn a_second_block_of_one_name_keeps_its_block() {
-        let src = "dylib \"a\" {\n    int f();\n}\ndylib \"a\" {\n    int g();\n}\n";
+        let src = "dylib \"a\" {\n    fn f() -> int;\n}\ndylib \"a\" {\n    fn g() -> int;\n}\n";
         let (text, stubs) = as_host_blocks(src);
         let text = text.expect("the first block is rewritten");
         assert_eq!(text.matches("host  \"").count(), 1);
@@ -380,14 +381,14 @@ mod tests {
         // accepts; what matters is that the name is not cut short, which would
         // bind a stub under a name nothing declared and report that instead of
         // the line the author wrote.
-        let stub = declaration("int h\u{e9}llo(string);", "md").expect("reads");
+        let stub = declaration("fn h\u{e9}llo(name: string) -> int;", "md").expect("reads");
         assert_eq!(stub.name, "h\u{e9}llo");
         assert_eq!(stub.ret, HostType::Int);
     }
 
     #[test]
     fn two_blocks_both_rewrite() {
-        let src = "dylib \"a\" {\n    int f();\n}\ndylib \"b\" {\n    int g();\n}\n";
+        let src = "dylib \"a\" {\n    fn f() -> int;\n}\ndylib \"b\" {\n    fn g() -> int;\n}\n";
         let (text, stubs) = as_host_blocks(src);
         let text = text.expect("both blocks are rewritten");
         assert_eq!(text.matches("host  \"").count(), 2);

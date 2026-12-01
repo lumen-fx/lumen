@@ -12,18 +12,18 @@ use lumen_script::{ScriptCommand, ScriptHost};
 
 const SRC: &str = r##"
 host "lumen" {
-    int node_spawn(string);
-    node_set_class(int, string);
-    node_class_add(int, string);
-    node_set_attr(int, string, string);
-    node_set_text(int, string);
-    node_set_style(int, string, string);
+    fn node_spawn(tag: string) -> int;
+    fn node_set_class(node: int, classes: string);
+    fn node_class_add(node: int, class: string);
+    fn node_set_attr(node: int, name: string, value: string);
+    fn node_set_text(node: int, text: string);
+    fn node_set_style(node: int, name: string, value: string);
 }
 host "window" {
-    set_title(string);
+    fn set_title(title: string);
 }
 host "history" {
-    back();
+    fn back();
 }
 fn build() {
     let n = lumen::node_spawn("div");

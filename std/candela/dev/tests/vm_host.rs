@@ -50,7 +50,7 @@ fn main() {}
 /// written against a newer builtin surface than the runtime carries looks like.
 const UNBOUND: &str = r#"
 host "lumen" {
-    no_such_builtin(string);
+    fn no_such_builtin(value: string);
 }
 
 fn on_start() {
@@ -96,7 +96,7 @@ fn main() {}
 /// `register_script_fn` can put a closure behind it.
 const NATIVE: &str = r#"
 host "lumen" {
-    log_it(...);
+    fn log_it(...);
 }
 
 fn shout() {
@@ -111,10 +111,10 @@ fn main() {}
 /// and a DOM event handler.
 const EXPLODES: &str = r##"
 host "lumen" {
-    explode(...);
-    signal_set(string, string);
-    int node_get_by_id(string);
-    int event_on(int, string, string);
+    fn explode(...);
+    fn signal_set(name: string, value: string);
+    fn node_get_by_id(id: string) -> int;
+    fn event_on(node: int, event_type: string, handler: string) -> int;
 }
 
 fn on_start() {
@@ -147,10 +147,10 @@ fn main() {}
 /// runtime's side.
 const EXPLODES_ON_CLICK: &str = r##"
 host "lumen" {
-    explode(...);
-    signal_set(string, string);
-    int node_get_by_id(string);
-    int event_on(int, string, string);
+    fn explode(...);
+    fn signal_set(name: string, value: string);
+    fn node_get_by_id(id: string) -> int;
+    fn event_on(node: int, event_type: string, handler: string) -> int;
 }
 
 fn on_start() {
@@ -172,9 +172,9 @@ fn main() {}
 /// Binds a DOM event by token, the path `dispatch_event_handler` serves.
 const EVENTS: &str = r##"
 host "lumen" {
-    int node_get_by_id(string);
-    int event_on(int, string, string);
-    signal_set(string, string);
+    fn node_get_by_id(id: string) -> int;
+    fn event_on(node: int, event_type: string, handler: string) -> int;
+    fn signal_set(name: string, value: string);
 }
 
 fn setup() {
@@ -550,7 +550,7 @@ fn a_native_fn_registered_before_the_load_binds_to_the_image() {
 fn an_artifact_binds_a_plugin_namespace_the_source_declares() {
     const GPIO: &str = r#"
 host "gpio" {
-    int read(int);
+    fn read(pin: int) -> int;
 }
 
 fn go() { return gpio::read(21); }
@@ -583,7 +583,7 @@ fn an_artifact_binds_a_struct_parameter() {
     const TOOL: &str = r#"
 host "tool" {
     struct Options { dir: string = "out", verbose: bool }
-    string run(string, Options);
+    fn run(command: string, opts: Options) -> string;
 }
 
 fn some() -> string {

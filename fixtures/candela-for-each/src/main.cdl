@@ -3,13 +3,9 @@
 // script never touches the element tree.
 import "lumen.cdl";
 
-// Mirrors the record count into a signal the count label binds to. The count
-// is read into a variable first: on the pinned candela the compiler mislays
-// the arguments of a host call nested inside another host call's argument
-// list.
+// Mirrors the record count into a signal the count label binds to.
 fn publish_count() {
-    let n = lumen::signal_array_len("rows");
-    signal<int>("row_count").set(n);
+    signal<int>("row_count").set(lumen::signal_array_len("rows"));
 }
 
 fn on_start() {

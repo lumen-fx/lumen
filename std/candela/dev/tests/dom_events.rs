@@ -36,12 +36,12 @@ fn publish_fixture() -> u64 {
 
 const SRC: &str = r##"
 host "lumen" {
-    int node_get_by_id(string);
-    int event_on(int, string, string);
-    event_off(int);
-    int event_target(int);
-    string event_key(int);
-    node_set_text(int, string);
+    fn node_get_by_id(id: string) -> int;
+    fn event_on(node: int, event_type: string, handler: string) -> int;
+    fn event_off(token: int);
+    fn event_target(ev: int) -> int;
+    fn event_key(ev: int) -> string;
+    fn node_set_text(node: int, text: string);
 }
 fn setup() {
     let b = lumen::node_get_by_id("btn");

@@ -3,7 +3,7 @@
 // like. It compiles; the failure is at load, where the declaration finds no
 // closure behind it.
 host "lumen" {
-    no_such_builtin(string);
+    fn no_such_builtin(value: string);
 }
 
 fn main() {}

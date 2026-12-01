@@ -82,7 +82,7 @@ pub(crate) fn explain(prepared: &PreparedSource, uri: &str, d: &Diagnostic) -> O
 /// `code` is the prepared text with its comments dropped, as every scan here
 /// takes.
 ///
-/// The lookup is exact: `lumen::data_dir` points at `files::data_dir` because
+/// The lookup is exact: `lumen::play` points at `audio::play` because
 /// the bare names match. A near miss is candela's to suggest - it owns the
 /// closest-name suggester the resolver would reach with the namespace found.
 fn elsewhere(code: &str, ns: &str, name: &str) -> Option<String> {
@@ -169,12 +169,12 @@ fn block_body<'a>(code: &'a str, ns: &str) -> Option<&'a str> {
 mod tests {
     use super::*;
 
-    const TEXT: &str = "host \"lumen\" { string signal_get(string); {string: float} table(); }\n\
-                        host \"files\" { string read(string); string data_dir(); }\n";
+    const TEXT: &str = "host \"lumen\" { fn signal_get(name: string) -> string; fn table() -> {string: float}; }\n\
+                        host \"store\" { fn read(key: string) -> string; fn keys() -> string[]; }\n";
 
     #[test]
     fn every_declared_namespace_is_listed() {
-        assert_eq!(declared_namespaces(TEXT), vec!["lumen", "files"]);
+        assert_eq!(declared_namespaces(TEXT), vec!["lumen", "store"]);
     }
 
     #[test]
@@ -184,26 +184,20 @@ mod tests {
 
     /// A source that describes a block in prose ahead of writing one, as the
     /// smoke fixture does.
-    const COMMENTED: &str = "// declare them with `host \"files\" { ... }`\n\
-                             host \"lumen\" { string signal_get(string); }\n\
-                             host \"files\" { string data_dir(); }\n";
+    const COMMENTED: &str = "// declare them with `host \"store\" { ... }`\n\
+                             host \"lumen\" { fn signal_get(name: string) -> string; }\n\
+                             host \"store\" { fn keys() -> string[]; }\n";
 
     #[test]
     fn a_block_named_in_a_comment_does_not_stand_in_for_the_real_one() {
         let code = code_only(COMMENTED);
-        assert_eq!(declared_names(&code, "files"), vec!["data_dir"]);
-        assert_eq!(
-            elsewhere(&code, "lumen", "data_dir"),
-            Some("files".to_owned())
-        );
+        assert_eq!(declared_names(&code, "store"), vec!["keys"]);
+        assert_eq!(elsewhere(&code, "lumen", "keys"), Some("store".to_owned()));
     }
 
     #[test]
     fn a_bare_name_in_another_namespace_is_found() {
-        assert_eq!(
-            elsewhere(TEXT, "lumen", "data_dir"),
-            Some("files".to_owned())
-        );
+        assert_eq!(elsewhere(TEXT, "lumen", "keys"), Some("store".to_owned()));
         assert_eq!(elsewhere(TEXT, "lumen", "signal_get"), None);
     }
 }

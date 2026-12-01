@@ -17,7 +17,7 @@ import "lumen.cdl";
 
 // Spawn a <label class=cls> with text under `row`. node_set_attr splits the
 // class on whitespace, so it also handles multi-class cells.
-fn add_cell(row, cls, text) {
+fn add_cell(row: Node, cls: string, text: string) {
     let cell = create("label");
     cell.set_attr("class", cls);
     cell.set_text(text);
@@ -26,7 +26,7 @@ fn add_cell(row, cls, text) {
 
 // Append one list <row> built element by element. The row flex line and each
 // cell's width / grow come from CSS classes; only class and text are set here.
-fn add_todo_row(container, idx, label, status) {
+fn add_todo_row(container: Node, idx: string, label: string, status: string) {
     let row = create("row");
     row.set_attr("class", "list-row");
     container.append(row);
@@ -38,9 +38,7 @@ fn add_todo_row(container, idx, label, status) {
 fn update_todo_count() {
     let container = get_by_id("todos-list");
     if !container.exists() { return; }
-    let n = container.children().len();
-    let msg = string(n) + " rows (DOM-built)";
-    lumen::signal_set("todo_count", msg);
+    lumen::signal_set("todo_count", string(container.children().len()) + " rows (DOM-built)");
 }
 
 // Initial list build. Runs from on_ready, past the first tick, so #todos-list
@@ -59,29 +57,15 @@ fn render_todos() {
 
 // --- Derived display labels ---
 
-fn calc_email_valid(s: string) {
-    if s.contains("@") { return "OK: valid"; }
-    return "needs @";
-}
+fn calc_email_valid(s: string) -> string => if s.contains("@") { "OK: valid" } else { "needs @" };
 
-fn calc_telemetry_status(v: any) {
-    if v { return "on"; }
-    return "off";
-}
+fn calc_telemetry_status(v: any) -> string => if v { "on" } else { "off" };
 
-fn calc_click_label(n: any) {
-    return "clicks: " + string(n);
-}
+fn calc_click_label(n: any) -> string => "clicks: " + string(n);
 
-fn calc_greeting(s: string) {
-    if s == "" { return "(nobody yet)"; }
-    return "hi, " + s + "!";
-}
+fn calc_greeting(s: string) -> string => if s == "" { "(nobody yet)" } else { "hi, " + s + "!" };
 
-fn calc_toggle_status(v: any) {
-    if v { return "dark mode"; }
-    return "light mode";
-}
+fn calc_toggle_status(v: any) -> string => if v { "dark mode" } else { "light mode" };
 
 // --- Lifecycle ---
 
@@ -188,9 +172,7 @@ fn handle_add_todo(id: any) {
     if !container.exists() { return; }
     let next = signal<int>("todo_next");
     let n = next.get();
-    let idx = string(n);
-    let label = "Row " + string(n);
-    add_todo_row(container, idx, label, "new");
+    add_todo_row(container, string(n), "Row " + string(n), "new");
     next.set(n + 1);
     update_todo_count();
 }
@@ -208,8 +190,7 @@ fn handle_dialog_accepted(id: any) {
     let m = accepted.get() + 1;
     accepted.set(m);
     let r = signal<int>("reject_count").get();
-    let msg = "accepted x" + string(m) + ", rejected x" + string(r);
-    lumen::signal_set("dialog_verdict", msg);
+    lumen::signal_set("dialog_verdict", "accepted x" + string(m) + ", rejected x" + string(r));
 }
 
 fn handle_dialog_rejected(id: any) {
@@ -217,8 +198,7 @@ fn handle_dialog_rejected(id: any) {
     let m = rejected.get() + 1;
     rejected.set(m);
     let a = signal<int>("accept_count").get();
-    let msg = "accepted x" + string(a) + ", rejected x" + string(m);
-    lumen::signal_set("dialog_verdict", msg);
+    lumen::signal_set("dialog_verdict", "accepted x" + string(a) + ", rejected x" + string(m));
 }
 
 fn handle_pick(id: any) {
@@ -226,12 +206,7 @@ fn handle_pick(id: any) {
 }
 
 fn on_file_picked(tag: string, path: string) {
-    if path == "" {
-        lumen::signal_set("picked", "(cancelled)");
-    } else {
-        let msg = "picked: " + path;
-        lumen::signal_set("picked", msg);
-    }
+    lumen::signal_set("picked", if path == "" { "(cancelled)" } else { "picked: " + path });
 }
 
 fn handle_open_menu(id: any) {
@@ -239,17 +214,14 @@ fn handle_open_menu(id: any) {
 }
 
 fn handle_menu_action(id: string) {
-    let msg = "Menu item fired: " + id;
-    lumen::notify("Lumen Widget Garden", msg);
+    lumen::notify("Lumen Widget Garden", "Menu item fired: " + id);
 }
 
 fn handle_hotkey_save(name: string) {
-    let fired = "Hotkey fired (" + name + ")";
-    lumen::notify("Lumen", fired);
+    lumen::notify("Lumen", "Hotkey fired (" + name + ")");
     let count = signal<int>("hotkey_count");
     let np = count.get() + 1;
-    let status = "Ctrl+Shift+L pressed " + string(np) + "x";
-    lumen::signal_set("hotkey_status", status);
+    lumen::signal_set("hotkey_status", "Ctrl+Shift+L pressed " + string(np) + "x");
     count.set(np);
 }
 

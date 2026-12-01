@@ -231,7 +231,7 @@ fn main() {}
 fn a_declared_plugin_function_nobody_registered_fails_the_load_by_name() {
     const DECLARED: &str = r#"
 host "gpio" {
-    int level(int);
+    fn level(value: int) -> int;
 }
 
 fn go() { return gpio::level(21); }

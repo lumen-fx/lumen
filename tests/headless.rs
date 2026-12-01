@@ -553,7 +553,7 @@ fn exposed_fn_is_callable_from_candela() {
     let dir = write_script_fixture(
         "candela",
         "main.cdl",
-        "host \"native\" {\n    any native_sum(...);\n}\n\n\
+        "host \"native\" {\n    fn native_sum(...) -> any;\n}\n\n\
          fn on_start() {\n    let a = native::native_sum(20, 22);\n    \
          native::native_sum(a as int, 1);\n}\n\nfn main() {}\n",
     );
@@ -838,7 +838,7 @@ fn an_exposed_callback_returns_a_map_every_language_reads() {
             "main.cdl",
             // candela reaches an exposed function through the `native`
             // namespace, and a map arrives as a dynamic value it downcasts.
-            "host \"native\" {\n    any make(...);\n    any take(...);\n}\n\
+            "host \"native\" {\n    fn make(...) -> any;\n    fn take(...) -> any;\n}\n\
              fn on_start() {\n    let m = native::make(6) as {string: any};\n    native::take(m[\"n\"]);\n}\n\
              fn main() {}\n"
                 .to_owned(),

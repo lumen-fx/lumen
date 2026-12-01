@@ -819,7 +819,7 @@ mod tests {
     /// name. A result that has no shape narrower than `any` declares
     /// `Dynamic` and says so in the signature itself, as a parsed document
     /// does. candela names such a return the way it already names a variadic
-    /// binding, `any name(...);`.
+    /// binding, `fn name(...) -> any;`.
     #[test]
     fn every_entry_is_a_documented_builtin() {
         for f in builtin_script_fns() {

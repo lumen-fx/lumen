@@ -13,15 +13,15 @@ use lumen_script::{CallOutcome, ScriptCommand, ScriptError, ScriptHost, ScriptVa
 /// A script header declaring the handful of builtins the tests below call.
 const HOST_BLOCK: &str = r#"
 host "lumen" {
-    string signal_get(string);
-    signal_set(string, string);
-    int signal_get_int(string);
-    signal_set_int(string, int);
-    add_clicks(int);
-    on(string, string, string);
-    open_url(string);
-    set_class(string, string);
-    set_timeout(string, int);
+    fn signal_get(name: string) -> string;
+    fn signal_set(name: string, value: string);
+    fn signal_get_int(name: string) -> int;
+    fn signal_set_int(name: string, value: int);
+    fn add_clicks(n: int);
+    fn on(event_type: string, id: string, handler: string);
+    fn open_url(url: string);
+    fn set_class(id: string, classes: string);
+    fn set_timeout(name: string, ms: int);
 }
 "#;
 
@@ -271,7 +271,7 @@ fn compile_check_is_side_effect_free() {
 fn compile_check_needs_no_library_for_a_dylib_block() {
     let host = CandelaHost::new();
     let src = "dylib \"lumen_no_such_library\" {\n    \
-               string shout(string);\n}\n\n\
+               fn shout(text: string) -> string;\n}\n\n\
                fn loud(word: string) -> string {\n    \
                return lumen_no_such_library::shout(word);\n}\n\n\
                fn main() {}\n";
@@ -378,12 +378,16 @@ fn builtins_parity() {
         let args = if lumen_candela::builtins::is_variadic(b) {
             "...".to_owned()
         } else {
-            b.params.iter().map(|p| p.ty).collect::<Vec<_>>().join(", ")
+            b.params
+                .iter()
+                .map(|p| format!("{}: {}", p.name, p.ty))
+                .collect::<Vec<_>>()
+                .join(", ")
         };
         if b.ret == "()" {
-            block.push_str(&format!("    {}({});\n", b.name, args));
+            block.push_str(&format!("    fn {}({});\n", b.name, args));
         } else {
-            block.push_str(&format!("    {} {}({});\n", b.ret, b.name, args));
+            block.push_str(&format!("    fn {}({}) -> {};\n", b.name, args, b.ret));
         }
     }
     block.push_str("}\nfn main() {}\n");

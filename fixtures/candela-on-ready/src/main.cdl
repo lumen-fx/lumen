@@ -4,18 +4,14 @@ import "lumen.cdl";
 // on_start runs at load, before the first tick publishes the DOM index, so the
 // #playlist container is not queryable yet: node_get_by_id returns 0.
 fn on_start() {
-    let n = lumen::node_get_by_id("playlist");
-    let s = string(n);
-    lumen::signal_set("start_saw", s);
+    lumen::signal_set("start_saw", string(lumen::node_get_by_id("playlist")));
 }
 
 // on_ready runs on the first tick, after the DOM index is published, so the
 // query resolves the mounted container to a nonzero id. The app can build its
 // initial DOM here without the set_timeout("boot", 0) workaround.
 fn on_ready() {
-    let n = lumen::node_get_by_id("playlist");
-    let s = string(n);
-    lumen::signal_set("ready_saw", s);
+    lumen::signal_set("ready_saw", string(lumen::node_get_by_id("playlist")));
     // Counts dispatches: hot reload re-arms on_ready, and the runs label
     // moving from 1 to 2 is what proves the second dispatch.
     let runs = signal<int>("ready_runs");

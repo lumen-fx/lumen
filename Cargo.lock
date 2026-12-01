@@ -947,8 +947,8 @@ dependencies = [
 
 [[package]]
 name = "candela-lang"
-version = "0.2.0"
-source = "git+https://github.com/lumen-fx/candela?tag=v0.2.0#5e4f6c24dfd7cbdcbce2ae21420e3c26a96150b3"
+version = "0.3.0"
+source = "git+https://github.com/lumen-fx/candela?tag=v0.3.0#2be751606d2aaad37450bc7def8e6c4e986180cb"
 dependencies = [
  "ariadne",
  "candela-vm",
@@ -967,8 +967,8 @@ dependencies = [
 
 [[package]]
 name = "candela-vm"
-version = "0.2.0"
-source = "git+https://github.com/lumen-fx/candela?tag=v0.2.0#5e4f6c24dfd7cbdcbce2ae21420e3c26a96150b3"
+version = "0.3.0"
+source = "git+https://github.com/lumen-fx/candela?tag=v0.3.0#2be751606d2aaad37450bc7def8e6c4e986180cb"
 dependencies = [
  "ariadne",
  "getrandom 0.4.3",
@@ -1171,9 +1171,9 @@ dependencies = [
 
 [[package]]
 name = "cookie"
-version = "0.18.1"
+version = "0.18.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4ddef33a339a91ea89fb53151bd0a4689cfce27055c291dfa69945475d22c747"
+checksum = "d55f2d6c30eeec7d5c6f98bd4395d4abb1895629eab97ee6522d340623615f8a"
 dependencies = [
  "percent-encoding",
  "time",

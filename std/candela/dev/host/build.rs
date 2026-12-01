@@ -48,11 +48,10 @@ use stage_message::library_not_staged;
 
 /// The standard library modules that bind a C source file, with the sources
 /// each one is built from. The rest of `std` is candela text and is copied.
-const NATIVE_MODULES: [(&str, &[&str]); 4] = [
-    ("hash", &["hash.c"]),
+const NATIVE_MODULES: [(&str, &[&str]); 3] = [
     ("math", &["math.c"]),
     ("random", &["random.c", "pcg_basic.c"]),
-    ("time", &["time.c"]),
+    ("time", &["time.c", "utc.c", "timer.c"]),
 ];
 
 fn main() {

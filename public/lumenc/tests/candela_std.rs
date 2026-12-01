@@ -7,7 +7,7 @@
 //! Proof that an app reaches the candela standard library the toolchain ships.
 //!
 //! `fixtures/candela-std` imports `std/time` for the wall clock and `std/math`
-//! for a square root, and calls an array method from candela's prelude. The
+//! for a cube root, and calls an array method from candela's prelude. The
 //! two imports read the library tree beside the running executable, so the
 //! bound labels stay at their markup text if the tree is missing and the script
 //! never compiled.
@@ -60,6 +60,6 @@ fn an_app_reads_the_clock_the_maths_library_and_the_array_methods() {
     let root = label_text(&mut app, "root-label").expect("root-label present");
     assert_eq!(
         root, "4.0",
-        "math::sqrt(16.0) must reach the label from std/math"
+        "math::cbrt(64.0) must reach the label from std/math"
     );
 }

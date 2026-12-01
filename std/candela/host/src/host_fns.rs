@@ -27,7 +27,7 @@ pub const HOST_NAMESPACE: &str = "lumen";
 /// The candela host namespace embedder-exposed native functions are registered
 /// under. candela has no global function namespace, so a native function the
 /// C-ABI or the Rust SDK exposes lands here: the script declares
-/// `host "native" { any my_fn(...); }` and calls `native::my_fn(...)`.
+/// `host "native" { fn my_fn(...) -> any; }` and calls `native::my_fn(...)`.
 pub const NATIVE_NAMESPACE: &str = "native";
 
 /// The declarations for the builtins this file registers itself.
@@ -40,70 +40,88 @@ pub const NATIVE_NAMESPACE: &str = "native";
 /// a registration here means adding its line here too.
 pub const RESIDUAL_DECLARATIONS: &[(&str, &str)] = &[
     // Signals: the mirror is the host's, so every reader and writer is too.
-    ("lumen", "string signal_get(string);"),
-    ("lumen", "signal_set(string, string);"),
-    ("lumen", "int signal_get_int(string);"),
-    ("lumen", "signal_set_int(string, int);"),
-    ("lumen", "float signal_get_float(string);"),
-    ("lumen", "signal_set_float(string, float);"),
-    ("lumen", "bool signal_get_bool(string);"),
-    ("lumen", "signal_set_bool(string, bool);"),
-    ("lumen", "signal_set_color(string, string);"),
-    ("lumen", "{string: int} signal_get_color(string);"),
-    ("lumen", "bool is_valid(string);"),
+    ("lumen", "fn signal_get(name: string) -> string;"),
+    ("lumen", "fn signal_set(name: string, value: string);"),
+    ("lumen", "fn signal_get_int(name: string) -> int;"),
+    ("lumen", "fn signal_set_int(name: string, value: int);"),
+    ("lumen", "fn signal_get_float(name: string) -> float;"),
+    ("lumen", "fn signal_set_float(name: string, value: float);"),
+    ("lumen", "fn signal_get_bool(name: string) -> bool;"),
+    ("lumen", "fn signal_set_bool(name: string, value: bool);"),
+    ("lumen", "fn signal_set_color(name: string, hex: string);"),
+    (
+        "lumen",
+        "fn signal_get_color(name: string) -> {string: int};",
+    ),
+    ("lumen", "fn is_valid(name: string) -> bool;"),
     // Array signals: a record's value type is not fixed, so the entries that
     // carry one are variadic and the readers hand back `any`.
-    ("lumen", "signal_array_set(...);"),
-    ("lumen", "signal_array_push(...);"),
-    ("lumen", "any signal_array_get(...);"),
-    ("lumen", "any signal_array_all(...);"),
-    ("lumen", "int signal_array_len(string);"),
-    ("lumen", "signal_array_remove(string, int);"),
-    ("lumen", "signal_array_clear(string);"),
+    ("lumen", "fn signal_array_set(...);"),
+    ("lumen", "fn signal_array_push(...);"),
+    ("lumen", "fn signal_array_get(...) -> any;"),
+    ("lumen", "fn signal_array_all(...) -> any;"),
+    ("lumen", "fn signal_array_len(name: string) -> int;"),
+    ("lumen", "fn signal_array_remove(name: string, index: int);"),
+    ("lumen", "fn signal_array_clear(name: string);"),
     // Fragments: `lmn!` blocks expand to `fragment_spawn`.
-    ("lumen", "int fragment_spawn(string, string[], int[]);"),
-    ("lumen", "mount(int);"),
+    (
+        "lumen",
+        "fn fragment_spawn(markup: string, texts: string[], nodes: int[]) -> int;",
+    ),
+    ("lumen", "fn mount(fragment: int);"),
     // Event binding: the token-to-handler registry is the host's.
-    ("lumen", "int event_on(int, string, string);"),
-    ("lumen", "int event_on_capture(int, string, string);"),
-    ("lumen", "event_off(int);"),
+    (
+        "lumen",
+        "fn event_on(node: int, event_type: string, handler: string) -> int;",
+    ),
+    (
+        "lumen",
+        "fn event_on_capture(node: int, event_type: string, handler: string) -> int;",
+    ),
+    ("lumen", "fn event_off(token: int);"),
     // Runtime state whose map shape is candela's own.
-    ("lumen", "{string: string} pointer_state();"),
-    ("lumen", "{string: float} frame_info();"),
-    ("lumen", "{string: string} signals_all();"),
-    ("lumen", "any matched_rules(...);"),
+    ("lumen", "fn pointer_state() -> {string: string};"),
+    ("lumen", "fn frame_info() -> {string: float};"),
+    ("lumen", "fn signals_all() -> {string: string};"),
+    ("lumen", "fn matched_rules(...) -> any;"),
     // One request map whose fields mix types, so it is variadic.
-    ("lumen", "http(...);"),
+    ("lumen", "fn http(...);"),
     // Diagnostics, handler routing, and derived signals.
-    ("lumen", "print(...);"),
-    ("lumen", "on(string, string, string);"),
-    ("lumen", "derive(string, string[], string);"),
+    ("lumen", "fn print(...);"),
+    (
+        "lumen",
+        "fn on(event_type: string, id: string, handler: string);",
+    ),
+    (
+        "lumen",
+        "fn derive(name: string, inputs: string[], handler: string);",
+    ),
     // The web namespaces (section 4.8) are their own host blocks; an app
     // reaches them as `window::set_title(..)`, `document::get_by_id(..)`.
-    ("window", "set_href(string);"),
-    ("window", "string href();"),
-    ("window", "reload();"),
-    ("window", "string title();"),
-    ("window", "float dpr();"),
-    ("window", "float[] size();"),
-    ("window", "set_title(string);"),
-    ("window", "set_size(float, float);"),
-    ("window", "close();"),
-    ("window", "string location_path();"),
-    ("window", "string location_query();"),
-    ("window", "string location_hash();"),
-    ("history", "back();"),
-    ("history", "forward();"),
-    ("history", "go(int);"),
-    ("document", "int root();"),
-    ("document", "int[] query(string);"),
-    ("document", "int get_by_id(string);"),
-    ("document", "int focused();"),
-    ("document", "int hovered();"),
-    ("document", "int create(string);"),
-    ("document", "exit_pointer_lock();"),
-    ("document", "int pointer_lock_element();"),
-    ("app", "quit();"),
+    ("window", "fn set_href(href: string);"),
+    ("window", "fn href() -> string;"),
+    ("window", "fn reload();"),
+    ("window", "fn title() -> string;"),
+    ("window", "fn dpr() -> float;"),
+    ("window", "fn size() -> float[];"),
+    ("window", "fn set_title(title: string);"),
+    ("window", "fn set_size(width: float, height: float);"),
+    ("window", "fn close();"),
+    ("window", "fn location_path() -> string;"),
+    ("window", "fn location_query() -> string;"),
+    ("window", "fn location_hash() -> string;"),
+    ("history", "fn back();"),
+    ("history", "fn forward();"),
+    ("history", "fn go(delta: int);"),
+    ("document", "fn root() -> int;"),
+    ("document", "fn query(selector: string) -> int[];"),
+    ("document", "fn get_by_id(id: string) -> int;"),
+    ("document", "fn focused() -> int;"),
+    ("document", "fn hovered() -> int;"),
+    ("document", "fn create(tag: string) -> int;"),
+    ("document", "fn exit_pointer_lock();"),
+    ("document", "fn pointer_lock_element() -> int;"),
+    ("app", "fn quit();"),
 ];
 
 /// A surface that binds candela `host` declarations to Rust closures.
@@ -402,7 +420,7 @@ pub fn namespace_of(ns: &ScriptNs) -> &str {
 /// and a call of the wrong shape fails to compile. Everything else (a variadic
 /// signature, an `any` in it, optional trailing arguments candela has no
 /// spelling for) binds variadically, which accepts any argument slice and is
-/// declared `any name(...)`.
+/// declared `fn name(...) -> any`.
 pub fn register_script_fn<S: HostFnSink>(sink: &mut S, registries: &Registries, f: &ScriptFn) {
     let queue = registries.sink.clone();
     let bound = f.clone();
@@ -664,7 +682,7 @@ pub fn register_lumen_host_fns<S: HostFnSink>(engine: &mut S, r: &Registries) {
     // `request_header` / `request_cookie` / `request_body`, and
     // `parse_json` / `parse_markdown`, are in the shared table registered
     // above. The text parsers each return a dynamically-shaped value, so
-    // both bind variadically and are declared `any name(...)`; see the
+    // both bind variadically and are declared `fn name(...) -> any`; see the
     // crate docs.
 
     // -- diagnostics -------------------------------------------------
@@ -763,7 +781,7 @@ fn register_runtime_state<S: HostFnSink>(engine: &mut S) {
     // cascade order (last wins). Each entry is
     // `{ selector, specificity, source, source_order, declarations }`, mixing
     // strings, an int list, and a nested map, so it registers variadically and
-    // is declared `any matched_rules(...)`.
+    // is declared `fn matched_rules(...) -> any`.
     engine.register_host_fn_variadic(HOST_NAMESPACE, "matched_rules", |args: &[Value]| {
         let Some(handle) = args.first().and_then(Value::as_i64).and_then(cd_id_to_raw) else {
             return Ok(Value::Array(Vec::new()));
@@ -1384,7 +1402,7 @@ mod tests {
     /// whose result has no shape narrower than `any`.
     ///
     /// The alternative is variadic, which would turn a checked
-    /// `set_text(string, string)` declaration into `any set_text(...)` and hand
+    /// `fn set_text(target_id: string, text: string)` declaration into `fn set_text(...) -> any` and hand
     /// a whole class of mistakes to run time. A table entry that stops being
     /// nameable fails here rather than quietly widening the prelude.
     ///
@@ -1392,7 +1410,7 @@ mod tests {
     /// exception, and the signature carries that rather than a list here: a
     /// JSON value and a markdown block list are dynamically shaped, so
     /// `parse_json` and `parse_markdown` bind variadically on purpose and are
-    /// declared `any name(...);` (see [`crate::declare::declaration`]), the
+    /// declared `fn name(...) -> any;` (see [`crate::declare::declaration`]), the
     /// same as `http` and `signal_array_get`. The exception is exactly that
     /// wide: an entry may bind variadically only when the one thing it cannot
     /// name is a declared-dynamic return, so its parameters still have to.

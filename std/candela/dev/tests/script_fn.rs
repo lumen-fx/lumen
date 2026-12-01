@@ -55,7 +55,7 @@ fn a_registered_fn_is_callable_from_script_and_emits_its_command() {
 
     let src = r#"
 host "lumen" {
-    log_it(...);
+    fn log_it(...);
 }
 fn on_start() {
     lumen::log_it("tag", 42, true);
@@ -78,7 +78,7 @@ fn one_registration_serves_any_arity() {
 
     let src = r#"
 host "lumen" {
-    log_it(...);
+    fn log_it(...);
 }
 fn none() { lumen::log_it(); }
 fn one() { lumen::log_it("solo"); }
@@ -112,21 +112,21 @@ fn main() {}
 fn a_shared_builtin_is_bound_under_its_declared_shape() {
     let good = r#"
 host "lumen" {
-    set_text(string, string);
+    fn set_text(target_id: string, text: string);
 }
 fn on_start() { lumen::set_text("out", "hi"); }
 fn main() {}
 "#;
     let wrong_arity = r#"
 host "lumen" {
-    set_text(string);
+    fn set_text(text: string);
 }
 fn on_start() { lumen::set_text("out"); }
 fn main() {}
 "#;
     let variadic = r#"
 host "lumen" {
-    any set_text(...);
+    fn set_text(...) -> any;
 }
 fn on_start() { lumen::set_text("out", "hi"); }
 fn main() {}
@@ -154,7 +154,7 @@ fn a_registered_function_survives_a_reset() {
 
     let src = r#"
 host "lumen" {
-    log_it(...);
+    fn log_it(...);
 }
 fn shout() { lumen::log_it("after"); }
 fn main() {}
@@ -223,7 +223,7 @@ fn a_hand_written_block_is_left_alone() {
 
     let src = r#"
 host "native" {
-    any log_it(...);
+    fn log_it(...) -> any;
 }
 fn shout() { native::log_it("hand-written"); }
 fn main() {}
@@ -332,7 +332,7 @@ fn an_error_in_a_wrapper_names_the_plugin() {
 fn compile_check_sees_the_registered_native_functions() {
     let src = r#"
 host "native" {
-    any answer(...);
+    fn answer(...) -> any;
 }
 fn on_start() { let n = native::answer(); }
 fn main() {}

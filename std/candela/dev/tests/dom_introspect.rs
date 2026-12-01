@@ -35,12 +35,12 @@ fn rec(
 
 const SRC: &str = r#"
 host "lumen" {
-    int node_get_by_id(string);
-    {string: float} node_rect(int);
-    bool node_is_visible(int);
-    int node_z_index(int);
-    {string: string} node_component(int, string);
-    {string: float} frame_info();
+    fn node_get_by_id(id: string) -> int;
+    fn node_rect(node: int) -> {string: float};
+    fn node_is_visible(node: int) -> bool;
+    fn node_z_index(node: int) -> int;
+    fn node_component(node: int, name: string) -> {string: string};
+    fn frame_info() -> {string: float};
 }
 fn probe_btn() { return lumen::node_get_by_id("btn"); }
 fn probe_rect(h) { return lumen::node_rect(h); }

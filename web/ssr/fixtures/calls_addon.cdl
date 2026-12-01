@@ -4,7 +4,7 @@
 import "lumen.cdl";
 
 host "echo" {
-    string shout(string);
+    fn shout(text: string) -> string;
 }
 
 fn main() {}

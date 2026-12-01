@@ -12,86 +12,61 @@
 // set_class, register_hotkey, and the DOM read/write sides (unused here).
 import "lumen.cdl";
 
-fn cell_name(h, d) {
-    return "h" + string(h) + "_d" + string(d);
+fn cell_name(h: int, d: int) -> string => "h" + string(h) + "_d" + string(d);
+
+fn set_cell(h: int, d: int, v: bool) {
+    signal<bool>(cell_name(h, d)).set(v);
 }
 
-fn set_cell(h, d, v) {
-    let name = cell_name(h, d);
-    signal<bool>(name).set(v);
-}
+fn is_on(h: int, d: int) -> bool => signal<bool>(cell_name(h, d)).get();
 
-fn is_on(h, d) {
-    let name = cell_name(h, d);
-    return signal<bool>(name).get();
-}
-
-fn habit_checks(h) {
-    let d = 0;
+fn habit_checks(h: int) -> int {
     let n = 0;
-    while d < 7 {
+    for d in 0..7 {
         if is_on(h, d) { n += 1; }
-        d += 1;
     }
     return n;
 }
 
-fn day_all_done(d) {
-    let h = 0;
-    while h < 4 {
-        if is_on(h, d) { } else { return false; }
-        h += 1;
+fn day_all_done(d: int) -> bool {
+    for h in 0..4 {
+        if !is_on(h, d) { return false; }
     }
     return true;
 }
 
 fn recompute_stats() {
     let total = 0;
-    let h = 0;
-    while h < 4 {
+    for h in 0..4 {
         total += habit_checks(h);
-        h += 1;
     }
 
     let best = 0;
     let run = 0;
-    let d = 0;
-    while d < 7 {
-        if day_all_done(d) { run += 1; } else { run = 0; }
+    for d in 0..7 {
+        run = if day_all_done(d) { run + 1 } else { 0 };
         if run > best { best = run; }
-        d += 1;
     }
 
-    let pct = 0;
-    if total > 0 { pct = (total * 100) / 28; }
+    let pct = if total > 0 { (total * 100) / 28 } else { 0 };
 
-    let total_str = string(total);
-    let best_str = string(best);
-    let pct_str = string(pct);
-    lumen::signal_set("stat_total", total_str);
-    lumen::signal_set("stat_streak", best_str);
-    lumen::signal_set("stat_pct", pct_str);
+    lumen::signal_set("stat_total", string(total));
+    lumen::signal_set("stat_streak", string(best));
+    lumen::signal_set("stat_pct", string(pct));
 
-    let gf = signal<float>("goal").get();
-    let goal = int(gf);
-    let goal_str = string(goal);
-    lumen::signal_set("goal_num", goal_str);
+    let goal = int(signal<float>("goal").get());
+    lumen::signal_set("goal_num", string(goal));
 
     if total >= goal {
         lumen::signal_set("goal_status", "Goal reached - nice.");
     } else {
-        let left = goal - total;
-        let left_str = string(left);
-        let msg = left_str + " checks to your goal";
-        lumen::signal_set("goal_status", msg);
+        lumen::signal_set("goal_status", string(goal - total) + " checks to your goal");
     }
 }
 
-fn clear_habit(h) {
-    let d = 0;
-    while d < 7 {
+fn clear_habit(h: int) {
+    for d in 0..7 {
         set_cell(h, d, false);
-        d += 1;
     }
 }
 
@@ -105,9 +80,9 @@ fn seed_week() {
 
 // Derived display signals. The recompute body is referenced by function name;
 // its parameter arrives as the current string value of the declared dep signal.
-fn calc_total_label(n: any) { return string(n) + " checks logged this week"; }
-fn calc_pct_label(n: any) { return string(n) + "%"; }
-fn calc_goal_label(n: any) { return string(n) + " / 28"; }
+fn calc_total_label(n: any) -> string => string(n) + " checks logged this week";
+fn calc_pct_label(n: any) -> string => string(n) + "%";
+fn calc_goal_label(n: any) -> string => string(n) + " / 28";
 
 fn on_start() {
     lumen::signal_set("settings_open", "");
@@ -132,10 +107,8 @@ fn open_settings(id: any) { lumen::signal_set("settings_open", "1"); }
 fn close_settings(id: any) { lumen::signal_set("settings_open", ""); }
 
 fn reset_week(id: any) {
-    let h = 0;
-    while h < 4 {
+    for h in 0..4 {
         clear_habit(h);
-        h += 1;
     }
     recompute_stats();
 }
@@ -146,8 +119,7 @@ fn on_toggle(id: any, checked: any) {
 
 fn on_slider(id: string, value: float) {
     if id == "goal" {
-        let goal = int(value);
-        signal<int>("goal").set(goal);
+        signal<int>("goal").set(int(value));
         recompute_stats();
     }
 }
