@@ -174,7 +174,7 @@ registers, the portable builtins, and the app's own exposed functions.
 
 | Function | Behaviour |
 | --- | --- |
-| `LumenStatus lumen_call(const char *ns, const char *name, uint32_t argc, const LumenValue *argv, LumenValue *out)` | Call the function `name` in namespace `ns` with `argc` arguments. `ns` is the namespace a script writes (`"canvas"` for `canvas::fill_rect`, `"files"` for the file system module); `NULL`, `""` or `"lumen"` is the runtime's own and `"native"` the embedder's. The result goes into `*out`; pass `NULL` to drop it. |
+| `LumenStatus lumen_call(const char *ns, const char *name, uint32_t argc, const LumenValue *argv, LumenValue *out)` | Call the function `name` in namespace `ns` with `argc` arguments. `ns` is the namespace a script writes (`"canvas"` for `canvas::fill_rect`, `"storage"` for the storage module); `NULL`, `""` or `"lumen"` is the runtime's own and `"native"` the embedder's. The result goes into `*out`; pass `NULL` to drop it. |
 | `void lumen_value_free(LumenValue *value)` | Release a value Lumen wrote into `*value` (a `lumen_call` result, an event's detail): its strings, arrays and maps, all the way down. `*value` reads as `LUMEN_NIL` afterwards. |
 
 ```c
@@ -494,8 +494,8 @@ std::int64_t w = lumen::canvas::width("art");
 ```
 
 The header and its namespace are named after the module without its `lumen-`
-prefix (`<lumen_fs.hpp>` and `lumen::fs` for `lumen-fs`), whatever namespace a
-script uses for the same functions. `<lumen_animations.hpp>` wraps
+prefix (`<lumen_storage.hpp>` and `lumen::storage` for `lumen-storage`),
+whatever namespace a script uses for the same functions. `<lumen_animations.hpp>` wraps
 `animations::animate` and its controls the same way:
 
 ```cpp

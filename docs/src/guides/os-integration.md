@@ -723,112 +723,48 @@ position, and `on_audio_end` all work, and nothing is audible.
 
 ## Running a program
 
-Running another program is a runtime module. Declaring it in `lumen.toml` is
-what makes `process::start` exist:
+Running another program is candela's `std/process`. Start a program with the
+arguments it takes, and give it a closure that hears what the program writes
+and when it ends:
 
-```toml
-[dependencies]
-lumen-process = { bundled = true }
-```
+```rust
+import "std/process";
 
-Start a program with the arguments it takes, a tag you choose, and its
-options. The tag is how you tell one child from another when its output comes
-back:
-
-```rhai
-fn on_ready() {
-    signals.status.set("building");
-    process::start("./tools/build.sh", ["--release"], "build", #{});
+fn build() {
+    signal<string>("status").set("building");
+    process::start("./tools/build.sh", ["--release"]) fn(e) {
+        match e {
+            Stdout(line) => signal<string>("log").set(signal<string>("log").get() + line + "\n"),
+            Stderr(_) => {}
+            Exit(code) => signal<string>("status").set(if code == 0 { "done" } else { "failed" }),
+            Failed(why) => signal<string>("status").set("could not start: " + why),
+        }
+    };
 }
 ```
 
-`./tools/build.sh` is a program the app ships: a `cmd` with a path separator in
-it resolves against the app directory, and a bare name like `git` is looked up
-on `PATH`.
+A bare name like `git` is looked up on `PATH`. The closure runs on the app's
+tick, so it reads and writes signals like any handler. Output arrives a line at
+a time, and `Exit` is always the last event, with the program's exit code, or
+128 plus the signal that ended it. A program that cannot start sends `Failed`
+instead.
 
-The options are the fourth argument, and every field has a default, so pass
-only what you change:
+Options are named arguments, each with a default:
 
-| Field | Default | What it does |
+| Argument | Default | What it does |
 | --- | --- | --- |
-| `cwd` | `""` | The directory the child starts in, relative to the app directory. Empty is the app directory itself. |
-| `env` | empty | Variables set for the child on top of the environment it inherits. |
-| `end_at_exit` | `false` | End the child when the app exits. By default a child outlives the app that started it. |
-
-In Rhai and Lua the options are a map, and a key you leave out takes its
-default. In candela they are the `process::StartOptions` struct; set the
-fields you want and end the literal with a bare `..` to take the rest from the
-defaults, or pass `process::StartOptions::default()` for all of them:
+| `cwd` | `""` | The directory the program starts in. Empty is the app directory. |
+| `env` | `{}` | Variables set for the program on top of the environment it inherits. |
+| `end_at_exit` | `false` | End the program when the app exits. By default it outlives the app. |
+| `stdin` | `false` | Give the program an input pipe that `write` writes to. |
 
 ```rust
-fn launch() -> bool {
-    return process::start("java", ["-jar", "game.jar"], "game",
-        process::StartOptions { cwd: "instances/a", .. });
-}
-
-fn status() -> bool {
-    return process::start("git", ["status", "--short"], "git", process::StartOptions::default());
-}
+let game = process::start("java", ["-jar", "game.jar"], cwd: "instances/a") fn(e) {};
 ```
 
-A field the options do not have, or a value of the wrong type, is an error in
-the script before anything starts.
-
-The call answers as soon as the program is running, and `false` when it could
-not start at all. Branch on that, because a program that never started sends
-nothing afterwards:
-
-```rhai
-fn on_ready() {
-    if !process::start("git", ["status", "--short"], "git", #{}) {
-        signals.status.set("git is not installed");
-    }
-}
-```
-
-Output arrives a line at a time, and the exit is always the last thing you hear
-about a tag:
-
-```rhai
-fn on_process_stdout(tag, line) {
-    signals.log.set(signals.log.get() + line + "\n");
-}
-
-fn on_process_exit(tag, code) {
-    if code == 0 {
-        signals.status.set("done");
-    } else {
-        signals.status.set("failed");
-    }
-}
-```
-
-`code` is the program's own exit code, or 128 plus the signal that ended it.
-Route one child to handlers of its own with
-`on("process_exit", "build", "build_done")`, the same per-key routing every
-event has.
-
-candela's handlers take the same arguments, annotated:
-
-```rust
-fn on_process_exit(tag: string, code: int) {
-    if code == 0 {
-        lumen::signal_set("status", "done");
-    } else {
-        lumen::signal_set("status", "failed");
-    }
-}
-```
-
-`process::stop(tag)` ends the program running under a tag and answers whether
-there was one. On Linux and macOS the child gets `SIGTERM` first, so it can
-save its state, and is killed if it is still running two seconds later; on
-Windows it is ended at once. The stop also reaches every program the child
-started, so a shell script's commands end with the shell. Its
-`on_process_exit` still arrives, as the last event for the tag. When several children share a tag, `stop` ends all of them.
-
-A child started with `end_at_exit` is ended the same way when the app closes,
-and the app waits for it to go before it exits. An app that is killed rather
-than closed leaves its children running.
-
-There is no way to write to a child's input.
+The call answers a `process::Child`. Its `stop()` ends the program and every
+program it started: on Linux and macOS it is asked to end first and killed two
+seconds later if it has not, and on Windows it ends at once. Its `Exit` still
+arrives last. See
+[std/process](https://docs.lumenfx.dev/candela/standard-library/process/) for
+the whole module. The rhai and Lua hosts cannot start programs.

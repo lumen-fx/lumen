@@ -26,10 +26,9 @@ the workflow generates them rather than anyone typing them.
 | `lumen-windows-aarch64.zip`    | GitHub Actions, `windows-11-arm`       |
 | `sha256sums.txt`               | GitHub Actions, the publish job        |
 
-`lumen-modules-<target>.tar.gz` carries the bundled runtime modules (today:
-`lumen-archive`, `lumen-audio`, `lumen-canvas`, `lumen-commands`, `lumen-dock`,
-`lumen-download`, `lumen-fs`, and `lumen-process`), built by the same cargo invocation as the engine so their
-build ids match it, in the same `bin/` layout as the toolchain archive.
+`lumen-modules-<target>.tar.gz` carries the bundled runtime modules (every
+module under `std/`, as `.github/scripts/first-party-modules.sh` lists them),
+built by the same cargo invocation as the engine so their build ids match it, in the same `bin/` layout as the toolchain archive.
 `install.sh` unpacks it over the same prefix. Windows has no modules archive:
 no engine dylib exists there, so a module's plugin is compiled into the app
 instead of loaded.

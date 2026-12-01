@@ -14,7 +14,6 @@
 // Every first-party module on the link line, so each leaves its install entry
 // in the registry this test reads. `every_std_crate_is_anchored_here` keeps
 // the list whole.
-use lumen_archive as _;
 use lumen_audio as _;
 use lumen_browser as _;
 use lumen_candela as _;
@@ -23,11 +22,8 @@ use lumen_canvas as _;
 use lumen_commands as _;
 use lumen_cookie as _;
 use lumen_dock as _;
-use lumen_download as _;
-use lumen_fs as _;
 use lumen_js as _;
 use lumen_lua as _;
-use lumen_process as _;
 use lumen_rhai as _;
 use lumen_storage as _;
 use lumen_surface as _;

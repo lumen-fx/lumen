@@ -455,58 +455,46 @@ or a request body, `http(request)` takes the whole request and answers on
 ### Downloading a file
 
 `fetch` answers with a string held in memory and hands it to a handler in one
-piece. When what you are after is a file, the `lumen-download` module streams
-it to disk instead:
-
-```toml
-[dependencies]
-lumen-download = { bundled = true }
-```
+piece. When what you are after is a file, candela's `std/http` streams it to
+disk instead:
 
 ```rust
-download::to_file("https://example.com/pack.zip", "cache/pack.zip", "pack", "");
+import "std/http";
+
+fn get_pack() {
+    http::download("https://example.com/pack.zip", "cache/pack.zip",
+        checksum: "sha256:...") fn(e) {
+        match e {
+            Received(received, _) => signal<int>("pack_bytes").set(received),
+            Saved(path) => signal<string>("pack_path").set(path),
+            Failed(why) => signal<string>("status").set("pack failed: " + why),
+        }
+    };
+}
 ```
 
-The call returns as soon as the transfer is running, and reports under the tag
-it was given: `on_download_progress(tag, received, total)` while it runs, then
-`on_download_done(tag, path)` or `on_download_error(tag, message)`. Give the
-fourth argument a `sha256:` or `sha1:` digest and the file is verified before it
-is put in place; give it an empty string to take whatever arrives. Either way the
-destination is written by a rename at the end, so a transfer that fails leaves
-no half file where the real one goes.
-
-`download::cancel(tag)` stops a running transfer and reports it through
-`on_download_error(tag, "cancelled")`, which is how a cancel button on a
-download works.
+The call returns as soon as the transfer is running, and the closure hears
+from it on the app's tick: `Received` while it runs, then `Saved` or `Failed`.
+With a `checksum` the file is verified before it is put in place; leave it out
+to take whatever arrives. The answer is an `http::Transfer`, and its
+`cancel()` stops the transfer, which then reports `Failed("cancelled")`.
 
 Reach for it over `fetch` when the answer is large or binary, when you want it
 on disk, when a progress bar has to move, or when you have a checksum to check
-it against. The full surface is in the scripting reference for each host
-([candela](../reference/scripting-candela.md#downloads),
-[Rhai](../reference/scripting-rhai.md#downloads),
-[Lua](../reference/scripting-lua.md#downloads)); Lua spells the calls
-`download.to_file(..)` and `download.cancel(..)`.
-
-On Windows nothing loads a module beside the executable, so this surface
-exists only in a
-[`lumenc package --static`](packaging.md#one-self-contained-executable)
-build, which compiles the declared modules in.
+it against. See [std/http](https://docs.lumenfx.dev/candela/standard-library/http/)
+for the whole module. The rhai and Lua hosts have no equivalent.
 
 ## Saving data
 
-Reading and writing files is a runtime module rather than a builtin, so an app
-that wants it says so in `lumen.toml`:
-
-```toml
-[dependencies]
-lumen-fs = { bundled = true }
-```
-
-That puts a `files` namespace in front of every script the app runs:
+Reading and writing files is candela's `std/fs`:
 
 ```rust
-let seed = files::read("data/seed.json");
-files::write(files::data_dir() + "/session.json", session);
+import "std/fs";
+
+fn save(session: string) {
+    let seed = fs::read("data/seed.json") else "";
+    let _ = fs::write(lumen::data_dir() + "/session.json", session);
+}
 ```
 
 A relative path resolves against the app directory, so a file the app ships is
@@ -514,86 +502,50 @@ named the same way wherever the app was started from.
 
 State the app writes back belongs somewhere else. An installed app directory is
 read-only, and an update replaces what is in it, so a save written there is
-either refused or lost. `files::data_dir()` answers with a directory of this
+either refused or lost. `lumen::data_dir()` answers with a directory of this
 app's own, under the platform's user-data location and named by
 [`[app] id`](../reference/lumen-toml.md); it exists by the time the call
-returns.
+returns. Every host has `data_dir()` and `app_dir()`; only candela has the
+file functions.
 
-Beyond reading and writing text there are `files::exists`, `files::is_dir`,
-`files::list`, `files::mkdir`, `files::remove`, `files::copy`, byte-level
-`files::read_bytes` and `files::write_bytes`, and `files::digest`, which
-answers a file's md5, sha1 or sha256 digest. A call that cannot do what it
-was asked answers `false` or an empty value and explains itself on stderr, so
-a script branches on what it got back. The full surface is in the scripting
-reference for each host ([candela](../reference/scripting-candela.md#filesystem),
-[Rhai](../reference/scripting-rhai.md#filesystem),
-[Lua](../reference/scripting-lua.md#filesystem)); Lua spells the calls
-`files.read(..)`.
-
-On Windows nothing loads a module beside the executable, so this surface
-exists only in a
-[`lumenc package --static`](packaging.md#one-self-contained-executable)
-build, which compiles the declared modules in.
+A call that can fail answers a `Result`, so a script decides what a missing
+file means. See [std/fs](https://docs.lumenfx.dev/candela/standard-library/fs/)
+for the whole module, and
+[std/hash](https://docs.lumenfx.dev/candela/standard-library/hash/) for a
+file's digest (`hash::file`).
 
 ## Unpacking archives
 
 Content an app ships or downloads often arrives as one file: a theme pack, a
-set of templates, an update. Unpacking it is a runtime module of its own:
-
-```toml
-[dependencies]
-lumen-archive = { bundled = true }
-```
-
-That adds `archive::extract(src, dest, tag, opts)`, which reads zip, tar, and
-gzip-compressed tar. Downloading and unpacking is the usual pairing, so the
-call is built for it: extraction never happens inside the call, because an
-archive of any size would hold up the frame. The call answers with whether the
-job was taken, and the result arrives later as an event named by the tag you
-passed:
+set of templates, an update. candela's `std/archive` unpacks zip and tar
+archives, and extraction never happens inside the call, because an archive of
+any size would hold up the frame. The closure hears the result on the app's
+tick:
 
 ```rust
-fn on_start() {
-    archive::extract("themes.zip", "themes", "themes", archive::ExtractOptions::default());
-}
+import "std/archive";
 
-fn on_archive_done(tag: string, dest: string, count: int) {
-    signal<string>("status").set("unpacked " + string(count));
-}
-fn on_archive_error(tag: string, message: string) {
-    signal<string>("status").set(message);
+fn unpack_themes() {
+    archive::extract("themes.zip", "themes") fn(e) {
+        match e {
+            Done(_, count) => signal<string>("status").set("unpacked " + string(count)),
+            Failed(why) => signal<string>("status").set(why),
+        }
+    };
 }
 ```
 
-Both paths resolve against the app directory, the same as everywhere else.
-`on("archive_done", tag, fn)` handles one job on its own, so several
-extractions in flight stay apart.
-
-`opts` picks which files to keep. A launcher unpacking a jar of native
-libraries wants the libraries and not the jar's metadata, so it names them
-and nothing else reaches the disk:
+Both paths resolve against the app directory. `include` picks which files to
+keep: a launcher unpacking a jar of native libraries names them, and nothing
+else reaches the disk:
 
 ```rust
-archive::extract("natives.jar", "natives", "natives",
-    archive::ExtractOptions { include: ["*.so", "*.dll", "*.dylib"] });
+archive::extract("natives.jar", "natives", include: ["*.so", "*.dll", "*.dylib"]) fn(e) {};
 ```
 
-An archive from the network is untrusted input, and the module treats it that
-way. An entry that would write outside `dest`, by naming an absolute path or
-climbing out with `..`, ends the whole extraction with an error naming it
-rather than being quietly passed over; symbolic and hard links are skipped,
-because a link can point outside the destination once extraction is over. The
-container is decided by the file's leading bytes, so an archive saved under
-the wrong name still unpacks. The full rules are in the scripting reference
-for each host ([candela](../reference/scripting-candela.md#archives),
-[Rhai](../reference/scripting-rhai.md#archives),
-[Lua](../reference/scripting-lua.md#archives)); Lua spells the call
-`archive.extract(..)`.
-
-On Windows nothing loads a module beside the executable, so this surface
-exists only in a
-[`lumenc package --static`](packaging.md#one-self-contained-executable)
-build, which compiles the declared modules in.
+See [std/archive](https://docs.lumenfx.dev/candela/standard-library/archive/)
+for the whole module, including creating archives. The rhai and Lua hosts have
+no equivalent.
 
 ## Functions the app's Rust adds
 

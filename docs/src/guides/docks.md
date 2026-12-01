@@ -340,12 +340,14 @@ maximized or fullscreen, and where each hidden panel goes back to.
 `dock::restore(layout)` puts it back, in this run or a later one. On Wayland
 the desktop places each window itself, so a restore brings back its size and
 state but not its position; the saved position stays in the layout for a
-desktop that can use it. An editor keeps one per project this way, with the
-[`lumen-fs`](../reference/lumen-toml.md#dependencies) module:
+desktop that can use it. An editor keeps one per project this way, with
+candela's `std/fs`:
 
 ```rust
+import "std/fs";
+
 fn on_close_project() {
-    files::write("project/layout.json", dock::save());
+    let _ = fs::write("project/layout.json", dock::save());
 }
 ```
 

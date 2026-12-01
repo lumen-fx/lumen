@@ -171,17 +171,13 @@ image.workspace = true
 # (`dynamic-engine`) opens them from disk instead and leaves these unlinked -
 # see the anchors in `src/main.rs`. `tests/bundled_modules.rs` keeps the
 # list in step with `std/`.
-lumen-archive = { workspace = true, optional = true }
 lumen-audio = { workspace = true, optional = true }
 lumen-browser = { workspace = true, optional = true }
 lumen-canvas = { workspace = true, optional = true }
 lumen-commands = { workspace = true, optional = true }
 lumen-cookie = { workspace = true, optional = true }
 lumen-dock = { workspace = true, optional = true }
-lumen-download = { workspace = true, optional = true }
-lumen-fs = { workspace = true, optional = true }
 lumen-js = { workspace = true, optional = true }
-lumen-process = { workspace = true, optional = true }
 lumen-storage = { workspace = true, optional = true }
 lumen-surface = { workspace = true, optional = true }
 lumen-svg = { workspace = true, optional = true }
@@ -344,17 +340,13 @@ dev-run = [
     "lumen-runtime/mcp",
     "lumen-runtime/async",
     "lumen-runtime/modules",
-    "dep:lumen-archive",
     "dep:lumen-audio",
     "dep:lumen-browser",
     "dep:lumen-canvas",
     "dep:lumen-commands",
     "dep:lumen-cookie",
     "dep:lumen-dock",
-    "dep:lumen-download",
-    "dep:lumen-fs",
     "dep:lumen-js",
-    "dep:lumen-process",
     "dep:lumen-storage",
     "dep:lumen-surface",
     "dep:lumen-svg",

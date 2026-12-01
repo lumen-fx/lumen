@@ -254,7 +254,7 @@ for the moment of the crash in UTC:
 It then shows a message box that names the report and offers to open its
 folder. Nothing is sent anywhere.
 
-The data directory is the one a script's `files::data_dir()` returns:
+The data directory is the one a script's `lumen::data_dir()` returns:
 `lumen/<app id>` under `$XDG_DATA_HOME` (else `~/.local/share`) on Linux,
 `~/Library/Application Support` on macOS, and `%APPDATA%` on Windows, with
 the id from [`[app] id`](../reference/lumen-toml.md#app).

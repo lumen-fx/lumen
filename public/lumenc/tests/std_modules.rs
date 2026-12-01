@@ -418,25 +418,17 @@ fn check_passes_the_std_modules_fixture_for_every_target() {
     assert!(ok, "{text}");
 }
 
-/// Calls into every first-party module that has no web half. `main` runs
-/// whenever the program is compiled, so its write is the proof that a compile
-/// never does a module's work.
+/// Calls into the first-party module that has no web half. Its functions are
+/// builtins, so they reach the script through the registration alone.
 const NO_WEB_HALF: &str = r#"import "lumen.cdl";
 
 fn on_start() {
-    files::write("started.txt", "written by the module");
-    print("fs: " + files::read("started.txt") + " under " + files::data_dir());
-    print("download: " + string(download::to_file("http://127.0.0.1:1/none", "none.bin", "dl", "")));
-    print("archive: " + string(archive::extract("none.zip", "none", "ar", archive::ExtractOptions::default())));
-    print("download cancel: " + string(download::cancel("nothing")));
-    print("process: " + string(process::stop("nothing")));
-    let opts = process::StartOptions { .. };
-    print("process opts: " + string(opts.end_at_exit));
+    lumen::audio_volume(0.5);
+    lumen::audio_stop();
+    print("audio: answered");
 }
 
-fn main() {
-    files::write("compiled.txt", "main ran");
-}
+fn main() {}
 "#;
 
 #[test]
@@ -449,8 +441,7 @@ fn a_desktop_compile_declares_the_modules_with_no_web_half() {
     std::fs::write(
         app.join("lumen.toml"),
         "[app]\nid = \"dev.lumen.test.std-modules-no-web\"\n\n[script]\nengine = \"candela\"\n\n\
-         [dependencies]\nlumen-archive = { bundled = true }\nlumen-download = { bundled = true }\n\
-         lumen-fs = { bundled = true }\nlumen-process = { bundled = true }\n\n[mcp]\nport = 0\n",
+         [dependencies]\nlumen-audio = { bundled = true }\n\n[mcp]\nport = 0\n",
     )
     .expect("write lumen.toml");
     std::fs::write(
@@ -465,10 +456,6 @@ fn a_desktop_compile_declares_the_modules_with_no_web_half() {
     assert!(ok, "{text}");
     let (ok, text) = lumenc(&app, &data, &["build", ".", "app.lmna"]);
     assert!(ok, "{text}");
-    assert!(
-        !app.join("compiled.txt").exists(),
-        "a compile ran the module's body"
-    );
 
     let (ok, text) = lumenc(
         &app,
@@ -484,13 +471,7 @@ fn a_desktop_compile_declares_the_modules_with_no_web_half() {
         ],
     );
     assert!(ok, "{text}");
-    assert!(text.contains("fs: written by the module under "), "{text}");
-    assert!(text.contains("process: false"), "{text}");
-    assert!(text.contains("process opts: false"), "{text}");
-    assert!(text.contains("download: "), "{text}");
-    assert!(text.contains("download cancel: false"), "{text}");
-    assert!(text.contains("archive: "), "{text}");
-    assert!(app.join("compiled.txt").is_file(), "a run runs main");
+    assert!(text.contains("audio: answered"), "{text}");
     let _ = std::fs::remove_dir_all(&scratch);
 }
 
@@ -505,7 +486,7 @@ fn check_refuses_a_call_a_module_with_no_web_half_does_not_register() {
     std::fs::create_dir_all(app.join("src")).expect("create the app");
     std::fs::write(
         app.join("lumen.toml"),
-        "[script]\nengine = \"candela\"\n\n[dependencies]\nlumen-fs = { bundled = true }\n",
+        "[script]\nengine = \"candela\"\n\n[dependencies]\nlumen-audio = { bundled = true }\n",
     )
     .expect("write lumen.toml");
     std::fs::write(
@@ -515,13 +496,13 @@ fn check_refuses_a_call_a_module_with_no_web_half_does_not_register() {
     .expect("write the markup");
     std::fs::write(
         app.join("src/main.cdl"),
-        "import \"lumen.cdl\";\nfn on_start() { files::format_disk(); }\nfn main() {}\n",
+        "import \"lumen.cdl\";\nfn on_start() { lumen::audio_format_disk(); }\nfn main() {}\n",
     )
     .expect("write the script");
     let (ok, text) = lumenc(&app, &scratch.join("data"), &["check", "."]);
     assert!(!ok, "{text}");
     assert!(
-        text.contains("the `files` namespace has no `format_disk`"),
+        text.contains("the `lumen` namespace has no `audio_format_disk`"),
         "{text}"
     );
     let _ = std::fs::remove_dir_all(&scratch);

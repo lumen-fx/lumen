@@ -349,8 +349,8 @@ fn add_and_remove_round_trip_through_lumen_toml() {
                   title = \"demo\"   # the window title\n\
                   \n\
                   [dependencies]\n\
-                  # the filesystem module\n\
-                  lumen-fs = { bundled = true }\n";
+                  # the audio module\n\
+                  lumen-audio = { bundled = true }\n";
     let dir = app("add-remove", before);
     let stub = Stub::answering(&dir, &lumen_package(&dir, "shape-tools", "1.4.2"));
 
@@ -358,7 +358,7 @@ fn add_and_remove_round_trip_through_lumen_toml() {
     assert!(out.status.success(), "{}", stderr_of(&out));
     let after = std::fs::read_to_string(dir.join("lumen.toml")).expect("read back");
     assert!(after.contains("shape-tools = \"1.4.2\""), "{after}");
-    assert!(after.contains("# the filesystem module"), "{after}");
+    assert!(after.contains("# the audio module"), "{after}");
     assert!(
         after.contains("title = \"demo\"   # the window title"),
         "{after}"

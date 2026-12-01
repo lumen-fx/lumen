@@ -120,15 +120,6 @@ bucket/            the Scoop manifest; the repository is Lumen's Scoop bucket
   through their traits, so it compiles without naming a graphics API or an
   accessibility library. It registers itself as the `window-winit`
   capability.
-- **lumen-archive** (`std/archive`): the whole archive capability, as a
-  self-contained module the engine knows nothing about. It registers the
-  `archive` script namespace through the generic registry, unpacks zip, tar,
-  and gzip-compressed tar on the engine's spawn seam so the tick loop never
-  waits on one, and reports each finished job over the plugin-event bus. An
-  entry that would write outside the destination ends the extraction. One
-  crate builds both link shapes: the cdylib is the bundled `lumen-archive`
-  runtime module an app declares in `lumen.toml`, and a static build compiles
-  the same plugin in.
 - **lumen-audio** (`std/audio`): the whole audio capability, as a
   self-contained module the engine knows nothing about. It registers the
   `audio_*` script functions through the generic registry, runs playback in
@@ -181,30 +172,6 @@ bucket/            the Scoop manifest; the repository is Lumen's Scoop bucket
   follow on the same tick. Modality goes through the core `InputBlocked`,
   closing a window through `WindowClosing`, and the events through the
   custom-event seam.
-- **lumen-download** (`std/download`): file downloads, as a self-contained
-  module the engine knows nothing about. It registers the `download` script
-  namespace through the generic registry and streams each transfer to disk on
-  the app's spawn seam, hashing as it writes, reporting progress and the
-  outcome over the plugin-event bus. A body lands in a temp file and is
-  renamed into place only once it is complete and its checksum verifies. One
-  crate builds both link shapes: the cdylib is the bundled `lumen-download`
-  runtime module an app declares in `lumen.toml`, and a static build compiles
-  the same plugin in.
-- **lumen-fs** (`std/fs`): the whole filesystem capability, as a
-  self-contained module the engine knows nothing about. It registers the
-  `files` script namespace through the generic registry and answers each call
-  in place, with no systems of its own: paths resolve against the app
-  directory, and a refusal degrades to a false or an empty value with one
-  stderr line. One crate builds both link shapes: the cdylib is the bundled
-  `lumen-fs` runtime module an app declares in `lumen.toml`, and a static
-  build compiles the same plugin in.
-- **lumen-process** (`std/process`): the whole child-process capability, as a
-  self-contained module the engine knows nothing about. It registers the
-  `process` script namespace through the generic registry and supervises each
-  child on threads of its own, delivering the output lines and the exit over
-  the plugin-event bus. One crate builds both link shapes: the cdylib is the
-  bundled `lumen-process` runtime module an app declares in `lumen.toml`, and
-  a static build compiles the same plugin in.
 - **lumen-storage**, **lumen-cookie**, **lumen-websocket** (`std/storage`,
   `std/cookie`, `std/websocket`): modules with both halves. The web half in
   `web/` is the browser's storage, `document.cookie` and WebSocket; the crate
@@ -326,6 +293,15 @@ runs, checks it, compiles the image a shipped app carries, and reads the `lmn!`
 markup blocks a script writes. Both register the same builtin list, written
 once against a registration sink the compiler's engine and the runtime's host
 registry each implement, so a builtin added for one is bound by the other.
+
+candela's standard library does slow work (an HTTP transfer, a child process,
+an archive job) on threads of its own and posts the results to a queue inside
+candela-vm. Lumen owns the thread the program runs on, so both candela hosts
+point the queue's waker at the plugin-event bus, which wakes a parked app, and
+drain the queue once a tick through `ScriptHost::dispatch_queued`, which the
+host-generic systems call for every host. They also set candela's base
+directory to the app directory, so a relative path a script hands `std/fs` or
+a native library resolves the way every Lumen path does.
 
 ### Operating system surfaces
 

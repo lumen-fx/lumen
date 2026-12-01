@@ -99,7 +99,7 @@ lumen-lua = { workspace = true }
 lumen-rhai = { workspace = true }
 # A first-party module linked in, for the suite that calls a module's
 # functions through `lumen_call`.
-lumen-fs = { workspace = true }
+lumen-storage = { workspace = true }
 
 # The engine as a shared library, for the `dynamic-engine` release shape (see
 # [features]). Only off Windows - no linkable engine exists there.
@@ -256,7 +256,6 @@ lumen-a11y-accesskit = { path = "backends/a11y-accesskit" }
 # The first-party runtime modules. Defaults off here, and on in each module's
 # own manifest: built on its own a module is the shipping shared library and
 # takes the engine dylib with it, while a binary that links one in must not.
-lumen-archive = { path = "std/archive", default-features = false }
 lumen-assets = { path = "core/assets" }
 lumen-async-tokio = { path = "backends/async-tokio" }
 lumen-audio = { path = "std/audio", default-features = false }
@@ -272,12 +271,10 @@ lumen-devtools = { path = "dev/devtools" }
 lumen-commands = { path = "std/commands", default-features = false }
 lumen-dock = { path = "std/dock", default-features = false }
 lumen-dock-model = { path = "std/dock/model" }
-lumen-download = { path = "std/download", default-features = false }
 # The engine in the form a Rust app links instead of compiling in. Excluded from
 # the workspace, so it is the one internal crate that cannot inherit this table;
 # see public/lumen-dylib/Cargo.toml for why it sits outside.
 lumen-dylib = { path = "public/lumen-dylib" }
-lumen-fs = { path = "std/fs", default-features = false }
 lumen-html = { path = "web/html" }
 lumen-http-ureq = { path = "backends/http-ureq" }
 lumen-i18n = { path = "core/i18n" }
@@ -338,7 +335,6 @@ lumen-plugin-abi = { path = "core/plugin-abi", default-features = false }
 lumen-portable = { path = "web/portable", default-features = false }
 lumen-prerender = { path = "web/prerender", default-features = false }
 lumen-primitives = { path = "core/primitives" }
-lumen-process = { path = "std/process", default-features = false }
 lumen-render-cpu = { path = "backends/render-cpu" }
 lumen-render-wgpu = { path = "backends/render-wgpu" }
 lumen-rhai = { path = "std/rhai", default-features = false }
@@ -577,14 +573,6 @@ webpki-roots = "1"
 # out of the archive. Unix releases ship .tar.gz, Windows ships .zip, so both
 # readers are needed on every host that can cross-package.
 sha2 = "0.10"
-
-# The second digest the `lumen-download` module verifies a transfer against:
-# package indexes and artifact repositories publish sha1 far more often than
-# sha256.
-sha1 = "0.10"
-# The third digest `files::digest` answers, beside sha1 and sha256: ids and
-# checksums still published as md5.
-md-5 = "0.10"
 tar = "0.4"
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 zip = { version = "9.3", default-features = false, features = ["deflate"] }
