@@ -54,11 +54,14 @@ concurrency:
 
 jobs:
   # No MSI version, so build-toolchain.yml builds the portable Windows zip and
-  # stops there.
+  # stops there. The release tag makes every lumenc in it draw its downloaded
+  # runtime files from this prerelease, receipt or not.
   build:
     name: build
     if: github.repository == 'lumen-fx/lumen'
     uses: ./.github/workflows/build-toolchain.yml
+    with:
+      release_tag: nightly
 
   publish:
     name: publish the nightly

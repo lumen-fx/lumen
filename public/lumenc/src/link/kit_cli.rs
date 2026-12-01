@@ -868,6 +868,7 @@ fn write_kit(kit: &Kit, options: &Options) -> Result<(), String> {
             },
         },
         build_id: kit.build_id.clone(),
+        artifact_format: Some(lumen_ir::artifact::FORMAT_VERSION),
     };
     let json = serde_json::to_string_pretty(&manifest)
         .map_err(|e| format!("cannot encode the manifest: {e}"))?;

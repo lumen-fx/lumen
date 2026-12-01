@@ -22,5 +22,9 @@ pub mod lpm;
 /// Which published release this toolchain draws its files from. Every download
 /// location and cache directory is keyed by the answer.
 pub mod release;
+/// Whether a runtime found outside this build reads the artifact format this
+/// `lumenc` writes, checked before a site or package is written.
+#[cfg(all(feature = "runtime-parse", feature = "dev-run", feature = "package"))]
+pub(crate) mod runtime_format;
 /// The daily "a newer release exists" notice an installed toolchain prints.
 pub mod update_check;

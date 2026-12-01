@@ -38,6 +38,9 @@ crate-type = ["lib", "cdylib"]
 
 [dependencies]
 lumen-core = { workspace = true }
+# The artifact format this library reads, which it carries as a marker
+# `lumenc` finds before pairing an app with it (see `lumen_artifact_format`).
+lumen-ir = { workspace = true }
 # Runtime core: `RunOptions` / `run_app` / the default plugin stack. The
 # workspace entry takes it without defaults, so the full shared library turns
 # every subsystem on through this crate's own default feature set below, while a

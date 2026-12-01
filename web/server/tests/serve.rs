@@ -34,7 +34,13 @@ fn build(app: &Path, name: &str) -> PathBuf {
     let scratch = scratch(name);
     let lib = scratch.join("lib");
     std::fs::create_dir_all(&lib).expect("create the runtime directory");
-    std::fs::write(lib.join("lumen-web.wasm"), b"\0asm\x01\0\0\0").expect("write the wasm stub");
+    // An empty module carrying the section that says which artifact format
+    // it reads, which `lumenc web` checks before writing a site.
+    let mut wasm = b"\0asm\x01\0\0\0".to_vec();
+    wasm.extend(lumen_ir::format_marker::wasm_section(
+        lumen_ir::artifact::FORMAT_VERSION,
+    ));
+    std::fs::write(lib.join("lumen-web.wasm"), wasm).expect("write the wasm stub");
     std::fs::write(lib.join("lumen-web.js"), b"export function boot() {}\n")
         .expect("write the module stub");
     let out = scratch.join("site");

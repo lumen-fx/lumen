@@ -77,6 +77,12 @@ pub struct Manifest {
     /// absent where the recorded binary carries no engine build id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub build_id: Option<String>,
+    /// The compiled-app format the linked engine reads, recorded by the
+    /// `lumenc` that wrote the kit. A package checks it before linking an
+    /// artifact in; a kit written before kits recorded it carries none, and
+    /// is refused as one that reads another format.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact_format: Option<u16>,
 }
 
 /// What replays the line.

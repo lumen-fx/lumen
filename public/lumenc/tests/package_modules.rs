@@ -31,6 +31,14 @@ fn write(dir: &Path, name: &str, body: &str) {
     std::fs::write(dir.join(name), body).expect("write file");
 }
 
+/// A stand-in runtime library: carries the marker naming the artifact format
+/// it reads, which a package for another platform checks.
+fn library_stand_in() -> String {
+    let marker = String::from_utf8(lumen_ir::format_marker::LIBRARY_MARKER.to_vec())
+        .expect("the marker is ASCII");
+    format!("library{marker}")
+}
+
 /// The descriptor every module ships, for a module that brings no markup.
 const MODULE_DESCRIPTOR: &str = "[module]\ntags = []\n";
 
@@ -65,7 +73,7 @@ fn write_toolchain(root: &Path, dynamic: bool) -> PathBuf {
         MODULE_DESCRIPTOR,
     );
     write(&dir, "lumen-launcher", "stub");
-    write(&dir, lib_name(), "library");
+    write(&dir, lib_name(), &library_stand_in());
     if dynamic {
         write(&dir, engine_name(), "engine");
         write(&dir, &format!("libstd-abc123.{}", dll_ext()), "std");
@@ -239,7 +247,11 @@ fn write_cross_toolchain(root: &Path, cross: &Cross) -> PathBuf {
         MODULE_DESCRIPTOR,
     );
     write(&dir, "lumen-launcher", "stub");
-    write(&dir, &format!("liblumen.{}", cross.ext), "library");
+    write(
+        &dir,
+        &format!("liblumen.{}", cross.ext),
+        &library_stand_in(),
+    );
     write(&dir, &format!("liblumen_engine.{}", cross.ext), "engine");
     write(&dir, &format!("libstd-abc123.{}", cross.ext), "std");
     dir
@@ -482,7 +494,7 @@ fn write_windows_toolchain(root: &Path) -> PathBuf {
         MODULE_DESCRIPTOR,
     );
     write(&toolchain, "lumen-launcher.exe", "stub");
-    write(&toolchain, "lumen.dll", "library");
+    write(&toolchain, "lumen.dll", &library_stand_in());
     toolchain
 }
 

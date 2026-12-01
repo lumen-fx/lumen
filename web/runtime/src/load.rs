@@ -88,6 +88,16 @@ pub enum LoadError {
         /// What the browser said, or the status it answered with.
         reason: String,
     },
+    /// The compiled app was written in an artifact format this runtime does
+    /// not read: the site was built by a `lumenc` from another release.
+    ArtifactFormat {
+        /// The URL the artifact came from.
+        url: String,
+        /// The format the artifact was written in.
+        found: u16,
+        /// The format this runtime reads.
+        expected: u16,
+    },
     /// A fetched file was not what it claimed to be.
     Parse {
         /// The URL it came from.
@@ -109,6 +119,18 @@ impl fmt::Display for LoadError {
                 f,
                 "this page was emitted against web contract {found}, and this runtime reads {expected}"
             ),
+            LoadError::ArtifactFormat {
+                url,
+                found,
+                expected,
+            } => write!(
+                f,
+                "{url} is artifact format {found}, and this runtime reads format {expected}: the \
+                 site was built by a lumenc from another release than this runtime. Rebuild the \
+                 site with the lumenc from this runtime's release, or give that lumenc the \
+                 runtime it was released with (`lumenc web --lib-dir`, `LUMEN_LIB_DIR`, or \
+                 `install.sh --version` for its release)"
+            ),
             LoadError::Fetch { url, reason } => write!(f, "could not fetch {url}: {reason}"),
             LoadError::Parse { url, reason } => write!(f, "could not read {url}: {reason}"),
         }
@@ -116,6 +138,23 @@ impl fmt::Display for LoadError {
 }
 
 impl Error for LoadError {}
+
+/// Why the compiled app at `url` could not be read. A format this runtime
+/// does not read gets its own error, because the fix is a matching pair of
+/// toolchain files rather than a rebuilt artifact.
+fn artifact_error(url: String, error: artifact::ArtifactError) -> LoadError {
+    match error {
+        artifact::ArtifactError::Version { found, expected } => LoadError::ArtifactFormat {
+            url,
+            found,
+            expected,
+        },
+        other => LoadError::Parse {
+            url,
+            reason: other.to_string(),
+        },
+    }
+}
 
 /// What a JavaScript exception says, for a message a reader can act on.
 fn js_reason(error: &JsValue) -> String {
@@ -213,10 +252,7 @@ impl PageContext {
 
         let artifact_url = join(&self.base, &manifest.artifact);
         let bytes = fetch_bytes(&artifact_url).await?;
-        let artifact = artifact::read_bytes(&bytes).map_err(|e| LoadError::Parse {
-            url: artifact_url,
-            reason: e.to_string(),
-        })?;
+        let artifact = artifact::read_bytes(&bytes).map_err(|e| artifact_error(artifact_url, e))?;
 
         let mut scripts = Vec::with_capacity(manifest.scripts.len());
         for script in &manifest.scripts {
@@ -331,7 +367,51 @@ async fn fetch_bytes(url: &str) -> Result<Vec<u8>, LoadError> {
 
 #[cfg(test)]
 mod tests {
-    use super::catalogue_tags;
+    use super::{LoadError, artifact, artifact_error, catalogue_tags};
+
+    /// An artifact from another release says what each side reads and how to
+    /// pair them, since a lumenc that already shipped cannot say it for
+    /// itself.
+    #[test]
+    fn an_artifact_in_another_format_says_what_to_do() {
+        let mut bytes = artifact::MAGIC.to_vec();
+        bytes.extend_from_slice(&(artifact::FORMAT_VERSION - 1).to_le_bytes());
+        bytes.extend_from_slice(&[0; 8]);
+        let error = artifact::read_bytes(&bytes).expect_err("another format");
+        let error = artifact_error("/app.lmna".to_string(), error);
+        assert!(
+            matches!(error, LoadError::ArtifactFormat { .. }),
+            "{error:?}"
+        );
+        let text = error.to_string();
+        for needle in [
+            "/app.lmna",
+            &format!("format {}", artifact::FORMAT_VERSION - 1),
+            &format!("reads format {}", artifact::FORMAT_VERSION),
+            "--lib-dir",
+            "LUMEN_LIB_DIR",
+            "install.sh --version",
+        ] {
+            assert!(text.contains(needle), "{needle:?} missing from {text}");
+        }
+    }
+
+    /// Bytes that are not an artifact at all stay a parse failure.
+    #[test]
+    fn a_foreign_file_stays_a_parse_failure() {
+        let error = artifact::read_bytes(b"nothing like it").expect_err("foreign");
+        let error = artifact_error("/app.lmna".to_string(), error);
+        assert!(matches!(error, LoadError::Parse { .. }), "{error:?}");
+    }
+
+    /// The custom section the build carries is the one `lumenc web` reads.
+    #[test]
+    fn the_runtime_s_section_is_the_one_lumenc_reads() {
+        assert_eq!(
+            lumen_ir::format_marker::WASM_SECTION,
+            "lumen-artifact-format"
+        );
+    }
 
     /// A page reads its own catalogue and the ones its app's fallback chain
     /// names, which is the chain the build wrote the document through.

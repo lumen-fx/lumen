@@ -2222,7 +2222,24 @@ struct Toolchain {
 /// source tree. A package for another platform comes from the cache for the
 /// release [`release::resolve`] names, and is fetched from that release when
 /// the cache is empty.
+///
+/// A library for another platform is checked for reading the artifact format
+/// this `lumenc` writes; one that does not is refused.
 fn locate_toolchain(target: Target, lib_dir: Option<&Path>) -> Result<Toolchain, String> {
+    let toolchain = find_toolchain(target, lib_dir)?;
+    // Another platform's library is one the app is never run against here,
+    // so a format it cannot read would only show on the machine the package
+    // is shipped to. It is checked before anything is written. This
+    // platform's comes with the installation that built the artifact.
+    if target != Target::host() {
+        crate::package::runtime_format::check_library(&toolchain.lib)?;
+    }
+    Ok(toolchain)
+}
+
+/// The search [`locate_toolchain`] runs, before the files it finds are
+/// checked.
+fn find_toolchain(target: Target, lib_dir: Option<&Path>) -> Result<Toolchain, String> {
     let wanted = [target.stub_name(), target.lib_name().to_string()];
     let dirs = search_dirs(lib_dir, target == Target::host());
 
@@ -2441,7 +2458,7 @@ pub(crate) fn component_cache(component: &str) -> Result<(Release, PathBuf), Str
         "there is no cache directory to download into on this machine".to_string()
     })?;
     if from == Release::Nightly {
-        forget_an_earlier_nightly(&dir, receipt_written_at());
+        forget_an_earlier_nightly(&dir, receipt_written_at().or_else(executable_written_at));
     }
     if let Some(note) = release_note(&from, release::current()) {
         println!("{note}");
@@ -2463,6 +2480,17 @@ fn receipt_written_at() -> Option<u64> {
         .map(|d| d.as_secs())
 }
 
+/// When the running `lumenc` was last written, for a nightly with no receipt:
+/// an unpacked portable zip tells one nightly from the next by its own file.
+fn executable_written_at() -> Option<u64> {
+    let exe = std::env::current_exe().ok()?;
+    let modified = std::fs::metadata(exe).ok()?.modified().ok()?;
+    modified
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .map(|d| d.as_secs())
+}
+
 /// The file in a nightly cache directory that records which install filled it.
 const NIGHTLY_STAMP: &str = ".installed-at";
 
@@ -2472,7 +2500,9 @@ const NIGHTLY_STAMP: &str = ".installed-at";
 /// cache cannot be keyed by either; the files of yesterday's nightly would
 /// otherwise be reused by today's compiler. A reinstall rewrites the install
 /// receipt, so the time it was written tells one install from the next, and a
-/// directory stamped with another time is cleared before anything reads it.
+/// directory stamped with another time is cleared before anything reads it. A
+/// nightly unpacked from the portable zip has no receipt, and its own
+/// executable's time stands in for it.
 fn forget_an_earlier_nightly(dir: &Path, installed_at: Option<u64>) {
     let stamp = installed_at.map(|t| t.to_string()).unwrap_or_default();
     let recorded = std::fs::read_to_string(dir.join(NIGHTLY_STAMP)).ok();

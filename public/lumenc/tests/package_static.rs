@@ -548,6 +548,7 @@ fn synthetic_manifest(mut args: Vec<LinkArg>) -> Manifest {
             kind: ArtifactKind::Append,
         },
         build_id: None,
+        artifact_format: Some(lumen_ir::artifact::FORMAT_VERSION),
     }
 }
 

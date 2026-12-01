@@ -251,6 +251,26 @@ pub extern "C" fn lumen_abi_version() -> u32 {
     LUMEN_ABI_VERSION
 }
 
+/// `lumen-artifact-format <N>`, NUL-terminated: the compiled-app format this
+/// library reads. Kept in a static that [`lumen_artifact_format`] returns so
+/// no link drops it.
+static ARTIFACT_FORMAT: [u8; lumen_ir::format_marker::LIBRARY_MARKER.len()] =
+    lumen_ir::format_marker::LIBRARY_MARKER;
+
+/// The artifact format this library reads, as the NUL-terminated text
+/// `lumen-artifact-format <N>`. The pointer is valid for the process lifetime.
+///
+/// `lumenc` finds the same text by scanning the file, which works for a
+/// library built for another platform, and refuses to pair an app with a
+/// library that reads another format. Not part of the documented C API, the
+/// same way `lumen_engine_build_id` is not, so it stays out of the header.
+///
+/// cbindgen:ignore
+#[unsafe(no_mangle)]
+pub extern "C" fn lumen_artifact_format() -> *const c_char {
+    ARTIFACT_FORMAT.as_ptr().cast()
+}
+
 // ============================================================
 // Value model
 // ============================================================

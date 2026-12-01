@@ -359,6 +359,17 @@ const STAND_INS: [&str; 13] = [
     "libstd-0123456789abcdef.dylib",
 ];
 
+/// The bytes of the stand-in for `name`. A runtime library carries the marker
+/// naming the artifact format it reads, which a package for another platform
+/// checks before writing anything.
+fn stand_in(name: &str) -> Vec<u8> {
+    let mut bytes = b"stand-in toolchain file".to_vec();
+    if matches!(name, "liblumen.so" | "liblumen.dylib" | "lumen.dll") {
+        bytes.extend_from_slice(&lumen_ir::format_marker::LIBRARY_MARKER);
+    }
+    bytes
+}
+
 /// The license files a toolchain carries at its root, and a package beside its
 /// executable.
 const LICENSE_FILES: [&str; 3] = ["LICENSE", "NOTICE", "THIRD-PARTY-LICENSES"];
@@ -377,7 +388,7 @@ fn cross_packaging_assembles_each_platform() {
     let libs = root.join("libs");
     std::fs::create_dir_all(&libs).expect("create lib dir");
     for name in STAND_INS {
-        std::fs::write(libs.join(name), b"stand-in toolchain file").expect("write stand-in");
+        std::fs::write(libs.join(name), stand_in(name)).expect("write stand-in");
     }
     for name in LICENSE_FILES {
         std::fs::write(libs.join(name), name).expect("write stand-in license");
@@ -490,7 +501,7 @@ fn a_toolchain_without_the_crash_helper_still_packages() {
     let libs = root.join("libs");
     std::fs::create_dir_all(&libs).expect("create lib dir");
     for name in STAND_INS.iter().filter(|n| !n.starts_with("lumen-crash")) {
-        std::fs::write(libs.join(name), b"stand-in toolchain file").expect("write stand-in");
+        std::fs::write(libs.join(name), stand_in(name)).expect("write stand-in");
     }
     let out = root.join("out");
     let result = run_package(&[
@@ -531,7 +542,7 @@ fn an_earlier_package_under_dist_stays_out_of_one_written_elsewhere() {
     let libs = root.join("libs");
     std::fs::create_dir_all(&libs).expect("create lib dir");
     for name in STAND_INS {
-        std::fs::write(libs.join(name), b"stand-in toolchain file").expect("write stand-in");
+        std::fs::write(libs.join(name), stand_in(name)).expect("write stand-in");
     }
     let out = root.join("elsewhere");
     let result = run_package(&[
@@ -572,7 +583,7 @@ fn the_zip_holds_the_folder() {
     let libs = root.join("libs");
     std::fs::create_dir_all(&libs).expect("create lib dir");
     for name in STAND_INS {
-        std::fs::write(libs.join(name), b"stand-in toolchain file").expect("write stand-in");
+        std::fs::write(libs.join(name), stand_in(name)).expect("write stand-in");
     }
 
     let other = if cfg!(target_os = "windows") {

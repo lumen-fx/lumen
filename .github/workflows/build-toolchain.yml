@@ -122,6 +122,18 @@ on:
         type: string
         required: false
         default: ""
+      release_tag:
+        description: >-
+          The release these builds are published as: a "vX.Y.Z" tag, or
+          "nightly". lumenc keeps it and draws its downloaded runtime files
+          from that release when it has no install receipt, which is what
+          sends a nightly portable zip to the nightly prerelease rather than
+          to the numbered release that later carries its version. Leave it
+          empty for a build that is published nowhere; that lumenc asks the
+          releases page instead, as a cargo build does.
+        type: string
+        required: false
+        default: ""
     outputs:
       templates:
         description: >-
@@ -138,6 +150,13 @@ on:
         type: string
         required: false
         default: ""
+      release_tag:
+        description: >-
+          The release tag ("vX.Y.Z" or "nightly") to build lumenc for. Leave
+          it empty for a build that is published nowhere.
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -145,6 +164,9 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
+  # Read by lumenc at compile time (public/lumenc/src/package/release.rs);
+  # no other crate reads it, so setting it rebuilds nothing else.
+  LUMEN_RELEASE_TAG: ${{ inputs.release_tag }}
 
 jobs:
   # Which commit of each `lumenc new` template this run packages, settled once

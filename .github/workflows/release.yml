@@ -409,6 +409,7 @@ jobs:
     uses: ./.github/workflows/build-toolchain.yml
     with:
       msi_version: ${{ needs.version.outputs.version }}
+      release_tag: v${{ needs.version.outputs.version }}
 
   release:
     name: publish release

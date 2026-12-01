@@ -275,6 +275,15 @@ has the detail. `--lib-dir` points at a directory holding `lumen-web.wasm` and
 neither says which files it wanted and emits the site without them: the pages
 read, the links work, and nothing runs.
 
+The runtime and the `lumenc` that builds the site have to come from the same
+release, because the runtime reads only the compiled-app format of its own
+release. A build checks the runtime it found and stops, writing nothing, when
+the two disagree; the error names `--lib-dir`, `LUMEN_LIB_DIR`, and
+`install.sh --version` as the ways to pair them. A page whose compiled app is
+in another format than its runtime reads (a site built by an older `lumenc`
+that skipped this check) says the same in the browser console instead of
+starting.
+
 Which page a document shows is decided at build time. State comes from
 `[web.seed]` and from the defaults the markup declares, and `[web] prerender`
 says so: set it to `"run"` to have the app itself supply the state (see

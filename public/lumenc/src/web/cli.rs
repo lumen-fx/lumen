@@ -507,7 +507,13 @@ fn build(options: &Options) -> Result<Report, String> {
     // file, and the pages are emitted the way a runtime-less site's are.
     let runtime = if carries_runtime {
         match crate::package::cli::locate_web_runtime(options.lib_dir.as_deref()) {
-            Ok(files) => Some(files),
+            // A runtime that is there but reads another artifact format is not
+            // a missing file: a site written with it never starts, so the
+            // build stops here, before anything is written.
+            Ok(files) => {
+                crate::package::runtime_format::check_web(&files.wasm)?;
+                Some(files)
+            }
             Err(message) => {
                 warnings.push(format!(
                     "{message} The site is emitted without it: the pages read and their links \

@@ -478,6 +478,7 @@ mod tests {
             State {
                 checked_at: 1_000_000,
                 latest: Some("99.0.0".to_string()),
+                own: None,
             },
             1_000_000 + INTERVAL_SECS - 1,
             move || {
@@ -498,6 +499,7 @@ mod tests {
             State {
                 checked_at: 1_000_000,
                 latest: Some("0.0.1".to_string()),
+                own: None,
             },
             1_000_000,
             || None,
