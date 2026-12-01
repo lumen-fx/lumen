@@ -392,7 +392,9 @@ property it inherits, and a class removed takes with it whatever only it set. Re
 one element alone, such as a computed position; what it writes sits above every
 rule, so a later class change cannot take it back. Clear it with `style_remove`
 and the element takes the stylesheet's value for that property again, if a rule
-sets one.
+sets one. The element's markup `style` attribute is the same inline style:
+`style_get` reads what it declared, and `set_style` and `style_remove` change
+it.
 
 `set_inner_markup` parses a markup fragment, which needs the source parser. An
 app compiled with `lumenc build` ships without it, so build those subtrees

@@ -189,11 +189,15 @@ pub const MAGIC: [u8; 4] = *b"LMNA";
 /// `26`: [`crate::layout_ir::Attributes`] gains `zoom`, an element's CSS
 /// `zoom`, and [`crate::layout_ir::TransitionPropertyIr`] gains `Zoom`.
 ///
+/// `27`: [`crate::layout_ir::Attributes`] gains `inline_style`, the
+/// declarations of an element's `style` attribute, and its typography role
+/// moves from `style` to `type-role` (`style_role` becomes `type_role`).
+///
 /// A second consumer rides this constant: compiler plugins (`lumenc-plugin`)
 /// bake it into their descriptor and exchange bincode [`LayoutIR`] payloads
 /// with the loader, so a bump obsoletes every built plugin until it is
 /// rebuilt against the new tag.
-pub const FORMAT_VERSION: u16 = 26;
+pub const FORMAT_VERSION: u16 = 27;
 
 /// The navigable page set of a compiled multi-page app.
 ///

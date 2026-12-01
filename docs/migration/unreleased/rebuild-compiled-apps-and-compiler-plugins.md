@@ -1,8 +1,9 @@
 # Rebuild every `.lmna` artifact and every compiler plugin
 
-The compiled-app format moved on: an element carries its CSS `zoom`, and
-`zoom` is a property a transition can name. The runtime refuses an artifact
-written by an earlier toolchain.
+The compiled-app format moved on: an element carries its CSS `zoom`, `zoom`
+is a property a transition can name, and an element carries the declarations
+of its `style` attribute. The runtime refuses an artifact written by an
+earlier toolchain.
 
 This affects you if you load a precompiled app (`lumenc run --artifact`, a
 `.lmna` written by `lumenc build`, or `lumen_app_new_from_lmna` from the C ABI
@@ -10,7 +11,7 @@ or an SDK), or if your app declares compiler plugins under `[[plugins]]`.
 Loading an old artifact fails with an error that says:
 
 ```
-unsupported artifact version 25 (this build reads 26)
+unsupported artifact version 25 (this build reads 27)
 ```
 
 Rebuild the artifact with the new `lumenc`:

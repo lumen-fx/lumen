@@ -341,6 +341,54 @@ fn parse_rule(
     })
 }
 
+/// One entry of an inline declaration list, as [`parse_declaration_list`]
+/// reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum InlineDeclaration {
+    /// `property: value`, the property lowercased (a custom property's
+    /// name kept as written), both trimmed and the
+    /// value without its `!important`.
+    Pair(String, String),
+    /// A non-empty entry with no `:` in it, as written.
+    Malformed(String),
+}
+
+/// Read a `style` attribute's value: declarations separated by `;`, as in a
+/// rule body, with comments allowed. A `;` inside quotes or brackets does
+/// not end a declaration. An entry with no `:` is handed back as
+/// [`InlineDeclaration::Malformed`] for the caller to report; a browser
+/// drops it and keeps the rest, and so does Lumen.
+pub(crate) fn parse_declaration_list(src: &str) -> Vec<InlineDeclaration> {
+    let (body, _) = strip_comments(src);
+    let mut out = Vec::new();
+    for chunk in split_top_level_semicolons(&body) {
+        let chunk = chunk.trim();
+        if chunk.is_empty() {
+            continue;
+        }
+        let Some(colon) = chunk.find(':') else {
+            out.push(InlineDeclaration::Malformed(chunk.to_string()));
+            continue;
+        };
+        // Property names are ASCII case-insensitive; a custom property's
+        // is not.
+        let name = chunk[..colon].trim();
+        let name = if name.starts_with("--") {
+            name.to_string()
+        } else {
+            name.to_ascii_lowercase()
+        };
+        let value = chunk[colon + 1..].trim();
+        let value = strip_trailing_important(value).unwrap_or_else(|| value.to_string());
+        if name.is_empty() {
+            out.push(InlineDeclaration::Malformed(chunk.to_string()));
+            continue;
+        }
+        out.push(InlineDeclaration::Pair(name, value));
+    }
+    out
+}
+
 fn strip_trailing_important(value: &str) -> Option<String> {
     // Match `!<ws>important` at the tail, case-insensitive on the keyword.
     let trimmed = value.trim_end();

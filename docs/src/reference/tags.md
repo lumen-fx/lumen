@@ -90,7 +90,7 @@ These apply to any element unless the entry says otherwise.
 | --- | --- | --- |
 | `id` | text | Names the element for CSS `#id`, script lookup, and `<menu>` targeting. |
 | `class` | space-separated names | Names for CSS `.class` matching. |
-| `style` | typography role | Sets `font-size` from a role name when `font-size` is not authored. Roles: `display-xl`, `display-lg`, `display-md`, `display-sm`, `headline-lg`, `headline-md`, `headline-sm`, `title-lg`, `title-md`, `title-sm`, `body-lg`, `body-md`, `body-sm`, `label-lg`, `label-md`, `label-sm`, `caption`, `overline`. |
+| `style` | CSS declarations | The element's inline style, as in HTML: `style="display: none; color: #e66"`. Takes every property and value form a stylesheet takes, including `var()`. The declarations win over every stylesheet rule and over the element's styling attributes, and a script's `element.style` reads and writes them. A declaration that does not apply is skipped with a CSS warning; `!important` is accepted and changes nothing. |
 | `tab-index` | integer | Keyboard focus order, and makes the element focusable by a click. `-1` removes the element from Tab order; a click still focuses it. |
 | `dir` | `ltr`, `rtl`, `auto` | Writing direction; inherited by descendants. Defaults to the app locale's direction. |
 | `lang` | BCP-47 tag | Language for text shaping and accessibility; inherited. |
@@ -172,6 +172,7 @@ feature.
 | `font-size` | number | `16` | yes |
 | `font-family` | family list | platform sans-serif | yes |
 | `font-weight` | `normal` (400), `bold` (700), or 1..1000 | `400` | yes |
+| `type-role` | typography role | none | no |
 | `line-height` | number (multiplier) or `<n>px` | runtime ratio | yes |
 | `text-align` | `start`/`left`, `center`, `end`/`right` | `start` | yes |
 | `wrap` | `none`/`nowrap`, `word`/`normal`, `glyph`/`char`, `ellipsis` | `none` | yes |
@@ -179,6 +180,14 @@ feature.
 
 `wrap="ellipsis"` elides overflowing single-line text with a trailing
 `...`. It is the markup spelling of CSS `text-overflow: ellipsis`.
+
+`type-role` sizes the element's text from a named role when no `font-size`
+is set: `display-xl` (128), `display-lg` (96), `display-md` (64),
+`display-sm` (48), `headline-lg` (40), `headline-md` (32), `headline-sm`
+(26), `title-lg` (22), `title-md` (18), `title-sm` (16), `body-lg` (18),
+`body-md` (16), `body-sm` (14), `label-lg` (14), `label-md` (13), `label-sm`
+(12), `caption` (13), `overline` (11). An unknown role is reported and sets no
+size.
 
 ### Text input paint
 

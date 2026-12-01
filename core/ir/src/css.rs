@@ -878,6 +878,14 @@ fn apply_to_element(
     // Out of the attributes for the pass, so the cascade can borrow them
     // whole while `:empty` reads the text; no rule writes it.
     let text_body = el.attrs.text.take();
+    // The element's `style` attribute is inline origin, applied the way a
+    // restyle applies `element.style` (see [`RestyleWalk::resolve`]): above
+    // every rule, with a value reading a `var()` resolved once the scope
+    // above is known.
+    let ctx = format!("<{} style>", el.tag);
+    let authored = std::mem::take(&mut el.attrs.inline_style);
+    let inline = apply_own_declarations(&ctx, &authored, &mut el.attrs, warnings);
+    el.attrs.inline_style = authored;
     let child_scope = cascade_one(
         &mut el.attrs,
         css,
@@ -887,7 +895,10 @@ fn apply_to_element(
         &me,
         has_element_children,
         text_body.as_deref(),
-        &OwnDeclarations::NONE,
+        &OwnDeclarations {
+            ctx: &ctx,
+            declarations: &inline,
+        },
         warnings,
     );
     el.attrs.text = text_body;
@@ -940,11 +951,38 @@ struct OwnDeclarations<'a> {
     declarations: &'a [(String, String)],
 }
 
-impl OwnDeclarations<'_> {
-    const NONE: OwnDeclarations<'static> = OwnDeclarations {
-        ctx: "",
-        declarations: &[],
-    };
+/// Apply what an element declares about itself onto `attrs`, as inline
+/// origin, and hand back the declarations that wait for the element's var
+/// scope: its custom properties and any value reading a `var()`. A
+/// declaration that does not apply is reported against `ctx` the way a
+/// stylesheet's is.
+fn apply_own_declarations(
+    ctx: &str,
+    declarations: &[(String, String)],
+    attrs: &mut Attributes,
+    warnings: &mut Vec<CssWarning>,
+) -> Vec<(String, String)> {
+    let mut deferred = Vec::new();
+    for (property, value) in declarations {
+        if property.starts_with("--") || value.contains("var(") {
+            deferred.push((property.clone(), value.clone()));
+            continue;
+        }
+        match apply_declaration("markup", property, value, attrs) {
+            Ok(true) => {}
+            Ok(false) => warnings.push(CssWarning {
+                selector: ctx.to_string(),
+                property: property.clone(),
+                message: "unknown property (declaration ignored)".to_string(),
+            }),
+            Err(e) => warnings.push(CssWarning {
+                selector: ctx.to_string(),
+                property: property.clone(),
+                message: e.to_string(),
+            }),
+        }
+    }
+    deferred
 }
 
 /// Resolve one element's attributes against the stylesheet, in place, and
@@ -2279,8 +2317,8 @@ fn overlay_set_fields(target: &mut Attributes, inline: &Attributes) {
     if inline.mask_position.is_some() {
         target.mask_position = inline.mask_position;
     }
-    if inline.style_role.is_some() {
-        target.style_role = inline.style_role.clone();
+    if inline.type_role.is_some() {
+        target.type_role = inline.type_role.clone();
     }
     if inline.draggable {
         target.draggable = true;
@@ -2496,8 +2534,9 @@ fn overlay_set_fields(target: &mut Attributes, inline: &Attributes) {
 /// such as a `<for>` row being built before it joins the tree) against the
 /// stylesheet, and write what the cascade resolved over its attributes.
 ///
-/// The element's own declarations ([`Attributes::markup_styles`]) rank above
-/// every rule, as they did in the first cascade. Every `--*` property any
+/// The element's own declarations ([`Attributes::markup_styles`], then its
+/// [`Attributes::inline_style`]) rank above every rule, as they did in the
+/// first cascade. Every `--*` property any
 /// rule declares seeds the scope, first value wins, so a `var()` still
 /// resolves against globals the missing ancestors would have carried. A
 /// property no rule and no declaration sets keeps the value `el` already
@@ -2520,7 +2559,14 @@ pub fn reapply_detached(el: &mut Element, css: &Stylesheet, media: &MediaContext
         el.attrs.id.clone(),
     )
     .with_content(!el.children.is_empty(), el.attrs.text.clone())
-    .with_declarations(el.attrs.markup_styles.clone());
+    .with_declarations(
+        el.attrs
+            .markup_styles
+            .iter()
+            .chain(&el.attrs.inline_style)
+            .cloned()
+            .collect(),
+    );
     let mut walk = RestyleWalk {
         css,
         media: *media,
@@ -2759,26 +2805,8 @@ impl<'a> RestyleWalk<'a> {
             ..Default::default()
         };
         let ctx = format!("<{}>", node.tag);
-        let mut deferred = Vec::new();
-        for (property, value) in &node.declarations {
-            if property.starts_with("--") || value.contains("var(") {
-                deferred.push((property.clone(), value.clone()));
-                continue;
-            }
-            match apply_declaration("markup", property, value, &mut attrs) {
-                Ok(true) => {}
-                Ok(false) => self.warnings.push(CssWarning {
-                    selector: ctx.clone(),
-                    property: property.clone(),
-                    message: "unknown property (declaration ignored)".to_string(),
-                }),
-                Err(e) => self.warnings.push(CssWarning {
-                    selector: ctx.clone(),
-                    property: property.clone(),
-                    message: e.to_string(),
-                }),
-            }
-        }
+        let deferred =
+            apply_own_declarations(&ctx, &node.declarations, &mut attrs, &mut self.warnings);
         let me = node.to_ref();
         let scope = cascade_one(
             &mut attrs,

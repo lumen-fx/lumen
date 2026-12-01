@@ -89,6 +89,7 @@ pub const ATTRS: &[&str] = &[
     "font-weight",
     "knob-color",
     "style",
+    "type-role",
     "placeholder",
     "wrap",
     "max-lines",
@@ -485,7 +486,12 @@ multi-line clamp. Not inherited."
         "bg-fit" => {
             "**`bg-fit`** - `fill | cover | contain | none | scale-down`. How a `bg` image fills the box; default `cover`."
         }
-        "style" => "**`style`** - typography token (display-xl, headline-md, body-md, ...).",
+        "style" => {
+            "**`style`** - inline CSS declarations, as in HTML: `style=\"display: none; color: red\"`. They win over every stylesheet rule, and a script's `element.style` reads and writes them."
+        }
+        "type-role" => {
+            "**`type-role`** - typography role (`display-xl` ... `overline`). Sets the text size when `font-size` is not set."
+        }
         "placeholder" => "**`placeholder`** - string shown when an input is empty.",
         "label" => {
             "**`label`** - string. Visible caption for `<checkbox>` / `<radio>` (rendered as a `.checkbox-label` / `.radio-label` child)."
@@ -549,6 +555,26 @@ pub fn attr_value_completions(attr: &str) -> &'static [&'static str] {
         "fit" | "bg-fit" => &["fill", "cover", "contain", "none", "scale-down"],
         "mode" => &["render", "hide"],
         "skin" => &["default"],
+        "type-role" => &[
+            "display-xl",
+            "display-lg",
+            "display-md",
+            "display-sm",
+            "headline-lg",
+            "headline-md",
+            "headline-sm",
+            "title-lg",
+            "title-md",
+            "title-sm",
+            "body-lg",
+            "body-md",
+            "body-sm",
+            "label-lg",
+            "label-md",
+            "label-sm",
+            "caption",
+            "overline",
+        ],
         _ => &[],
     }
 }

@@ -1342,7 +1342,12 @@ fn rewrite_assets(
     {
         *path = place_asset(path, dir, assets, placed, taken);
     }
-    for (_, value) in &mut element.attrs.markup_styles {
+    for (_, value) in element
+        .attrs
+        .markup_styles
+        .iter_mut()
+        .chain(element.attrs.inline_style.iter_mut())
+    {
         *value = lumen_web::rewrite_css_urls(value, |url| {
             if is_external(url) {
                 return None;

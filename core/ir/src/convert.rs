@@ -264,7 +264,7 @@ impl From<crate::layout_ir::ShadowSpec> for ShadowSpec {
 /// `<column>` / `<row>` containers stay component-light.
 impl From<&Attributes> for Option<TextStyle> {
     fn from(attrs: &Attributes) -> Self {
-        let role_size = attrs.style_role.as_deref().and_then(typography_role_to_px);
+        let role_size = attrs.type_role.as_deref().and_then(typography_role_to_px);
         let size_px = attrs.font_size.or(role_size);
         let ellipsis = matches!(
             attrs.text_overflow,

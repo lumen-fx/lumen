@@ -728,7 +728,7 @@ fn commit_resolved(
     };
     // What the element was written with that its styles are computed from
     // but no rule can set.
-    attrs.style_role = world
+    attrs.type_role = world
         .get::<lumen_scene::spawn::TypographyRole>(entity)
         .map(|r| r.0.to_string());
     let in_scroll = world
@@ -768,7 +768,7 @@ fn commit_resolved(
     let computed = ComputedStyle::new(&ctx, attrs);
     let mut ent = world.entity_mut(entity);
     if let Some(starting) = starting {
-        starting.style_role.clone_from(&attrs.style_role);
+        starting.type_role.clone_from(&attrs.type_role);
         let from = ComputedStyle::new(&ctx, starting).holdable();
         ent.insert(lumen_primitives::StartingStyle(from));
     }

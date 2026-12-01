@@ -55,7 +55,7 @@ impl From<lumen_ir::layout_ir::IfModeSpec> for IfMode {
 #[derive(bevy_ecs::component::Component, Clone, Copy, Debug, Default)]
 pub struct DialogMarker;
 
-/// The typography role an element was written with (`style="title-lg"`).
+/// The typography role an element was written with (`type-role="title-lg"`).
 /// Its text size is computed from it, and a restyle recomputes that from
 /// here; the attribute is the element's own, not a style a rule can set.
 #[derive(bevy_ecs::component::Component, Clone, Debug, PartialEq, Eq)]
@@ -797,10 +797,10 @@ fn spawn_node(world: &mut World, el: &Element, parent: Option<Entity>) -> (Entit
         entity.insert(ChildOf(p));
     }
     computed.insert(&mut entity);
-    // The typography role an element was written with (`style="title-lg"`)
+    // The typography role an element was written with (`type-role="title-lg"`)
     // is part of what its text style is computed from, so a restyle reads
     // it back.
-    if let Some(role) = el.attrs.style_role.as_deref() {
+    if let Some(role) = el.attrs.type_role.as_deref() {
         entity.insert(TypographyRole(role.into()));
     }
     // A use site the build could not finish: the script fills it by calling
@@ -1269,6 +1269,20 @@ fn spawn_node(world: &mut World, el: &Element, parent: Option<Entity>) -> (Entit
         .collect();
     if !markup.is_empty() {
         entity.insert(lumen_core::components::MarkupStyle(markup.into()));
+    }
+    // The `style` attribute is the element's `element.style` from the
+    // start, as in a browser: a script reads the declarations the markup
+    // wrote and its writes land beside them, and a restyle ranks both the
+    // same way, above every rule.
+    let inline: Vec<(String, String)> = el
+        .attrs
+        .inline_style
+        .iter()
+        .filter(|(_, value)| !value.contains('{'))
+        .cloned()
+        .collect();
+    if !inline.is_empty() {
+        entity.insert(lumen_core::components::InlineStyle(inline));
     }
     // Retain the tag on EVERY spawned element so the runtime can
     // rebuild a `tag.class#id` cascade target and re-resolve computed
@@ -2683,7 +2697,7 @@ fn reads_row_index(el: &Element) -> bool {
         &a.text,
         &a.id,
         &a.src,
-        &a.style_role,
+        &a.type_role,
         &a.placeholder,
         &a.drag_payload,
         &a.drag_type,
@@ -2833,7 +2847,7 @@ struct RowStringChanges {
     id: bool,
     classes: bool,
     src: bool,
-    style_role: bool,
+    type_role: bool,
     drag_payload: bool,
 }
 
@@ -2846,13 +2860,13 @@ impl RowStringChanges {
             id: old.id != new.id,
             classes: old.classes != new.classes,
             src: old.src != new.src,
-            style_role: old.style_role != new.style_role,
+            type_role: old.type_role != new.type_role,
             drag_payload: old.drag_payload != new.drag_payload || old.drag_type != new.drag_type,
         }
     }
 
     fn any(self) -> bool {
-        self.strings || self.id || self.classes || self.src || self.style_role || self.drag_payload
+        self.strings || self.id || self.classes || self.src || self.type_role || self.drag_payload
     }
 }
 
@@ -3049,8 +3063,8 @@ fn apply_row_patches(world: &mut World, patches: Vec<RowPatch>) {
         if changes.src && e.get::<LumenTag>().is_some_and(|t| &*t.0 == "image") {
             set_image_source(&mut e, attrs.src.as_deref());
         }
-        if changes.style_role {
-            match attrs.style_role.as_deref() {
+        if changes.type_role {
+            match attrs.type_role.as_deref() {
                 Some(role) => e.insert(TypographyRole(role.into())),
                 None => e.remove::<TypographyRole>(),
             };

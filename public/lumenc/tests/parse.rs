@@ -4186,3 +4186,83 @@ fn an_input_value_is_its_initial_text() {
     let ir = parse_html(r#"<root><input value="hello"/></root>"#).expect("parse");
     assert_eq!(ir.root.children[0].attrs.text.as_deref(), Some("hello"));
 }
+
+/// `style` holds CSS declarations, as in HTML: the property lowercased, both
+/// sides trimmed, `!important` dropped, and a `;` inside a `url()` kept.
+#[test]
+fn a_style_attribute_is_a_declaration_list() {
+    let ir = parse_html(
+        r##"<root><tile style=" Display : none ; width: 40px !important; bg: url('a;b.png');" /></root>"##,
+    )
+    .expect("html");
+    assert_eq!(
+        ir.root.children[0].attrs.inline_style,
+        vec![
+            ("display".to_string(), "none".to_string()),
+            ("width".to_string(), "40px".to_string()),
+            ("bg".to_string(), "url('a;b.png')".to_string()),
+        ]
+    );
+    assert!(ir.lint_findings.is_empty(), "{:?}", ir.lint_findings);
+}
+
+/// A role name in `style`, the old spelling of `type-role`, is not a
+/// declaration: it is reported and sets no role.
+#[test]
+fn a_role_name_in_style_is_reported_not_applied() {
+    let ir = parse_html(r##"<root><label style="title-lg" text="x" /></root>"##).expect("html");
+    let label = &ir.root.children[0];
+    assert!(label.attrs.inline_style.is_empty());
+    assert_eq!(label.attrs.type_role, None);
+    assert!(
+        ir.lint_findings
+            .iter()
+            .any(|f| f.message.contains("title-lg") && f.message.contains("`style`")),
+        "{:?}",
+        ir.lint_findings
+    );
+}
+
+/// `type-role` records the role, and one that names no role is reported.
+#[test]
+fn type_role_is_its_own_attribute() {
+    let ir = parse_html(
+        r##"<root><label type-role="title-lg" text="a" /><label type-role="huge" text="b" /></root>"##,
+    )
+    .expect("html");
+    assert_eq!(
+        ir.root.children[0].attrs.type_role.as_deref(),
+        Some("title-lg")
+    );
+    let findings: Vec<_> = ir
+        .lint_findings
+        .iter()
+        .filter(|f| f.message.contains("type-role"))
+        .collect();
+    assert_eq!(findings.len(), 1, "{:?}", ir.lint_findings);
+    assert!(findings[0].message.contains("huge"));
+}
+
+/// The cascade applies inline declarations above every rule and above the
+/// element's styling attributes, resolves a `var()` in one against the
+/// element's scope, and reports one that does not apply the way it reports
+/// a stylesheet's.
+#[test]
+fn the_cascade_ranks_inline_style_above_rules_and_attributes() {
+    let mut ir = parse_html(
+        r##"<root><tile id="t" class="t" height="9px" style="width: var(--w); height: 12px; colour: red" /></root>"##,
+    )
+    .expect("html");
+    let css = lumenc::parse_css(":root { --w: 30px; } #t.t { width: 100px; height: 50px; }")
+        .expect("css");
+    let warnings = lumenc::apply_css(&mut ir, &css).expect("apply");
+    let tile = &ir.root.children[0];
+    assert_eq!(tile.attrs.width, Some(LengthSpec::Px(30.0)));
+    assert_eq!(tile.attrs.height, Some(LengthSpec::Px(12.0)));
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.property == "colour" && w.selector.contains("style")),
+        "{warnings:?}"
+    );
+}
