@@ -524,7 +524,7 @@ mod tests {
              \n\
              [dependencies]\n\
              # keep this one\n\
-             lumen-fs = { bundled = true }\n");
+             lumen-audio = { bundled = true }\n");
         declare(&mut d, "shape-tools", "1.2", false, &[]).unwrap();
         let out = d.to_string();
         assert!(out.starts_with("# the app\n[app]\n"), "{out}");
@@ -642,8 +642,8 @@ mod tests {
                       name = \"demo\"\n\
                       \n\
                       [dependencies]\n\
-                      # the filesystem module\n\
-                      lumen-fs = { bundled = true }\n";
+                      # the audio module\n\
+                      lumen-audio = { bundled = true }\n";
         let mut d = doc(before);
         declare(&mut d, "shape-tools", "1.2", false, &[]).unwrap();
         assert!(undeclare(&mut d, "shape-tools"));

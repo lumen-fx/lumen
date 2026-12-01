@@ -8,7 +8,7 @@
 //! `lumen::canvas::fill_rect("art", 0, 0, 8, 8)` or
 //! `lumen.canvas.fill_rect("art", 0, 0, 8, 8)` the way a script calls
 //! `canvas::fill_rect`. Both are named after the module, without its `lumen-`
-//! prefix: `lumen-fs` is `lumen::fs` and `lumen.fs`, whatever namespace its
+//! prefix: `lumen-audio` is `lumen::audio` and `lumen.audio`, whatever namespace its
 //! functions use in a script. The same two functions serve every module; the
 //! first-party modules' wrappers are generated from them and checked in under
 //! the C++ and Python SDKs.

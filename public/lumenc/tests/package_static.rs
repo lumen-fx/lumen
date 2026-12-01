@@ -76,18 +76,23 @@ fn scratch(name: &str) -> Scratch {
 const PLAIN: &str =
     "import \"lumen.cdl\";\n\nfn on_start() { print(\"alive\"); }\n\nfn main() {}\n";
 
-/// A script that writes a file through the `files` namespace, which is what
-/// the `lumen-fs` module registers. The file it leaves is the proof that the
-/// module was installed rather than merely linked.
-const USES_FILES: &str = "import \"lumen.cdl\";\n\nfn on_start() {\n  print(\"alive\");\n  \
-     files::write(\"started.txt\", \"linked\");\n}\n\nfn main() {}\n";
+/// A script that stores a value through the `storage` namespace, which is
+/// what the `lumen-storage` module registers, and prints it back. The printed
+/// value is the proof that the module was installed rather than merely linked.
+const USES_STORAGE: &str = "import \"lumen.cdl\";\n\nfn on_start() {\n  print(\"alive\");\n  \
+     storage::session_set_item(\"proof\", \"linked\");\n  \
+     print(\"stored \" + string(storage::session_get_item(\"proof\")));\n}\n\nfn main() {}\n";
 
-/// A string only `lumen-fs` carries, from the doc it registers its data
-/// directory with (`std/fs/src/plugin.rs`). Every module's objects are on the
-/// link line whatever the app declared, and `--gc-sections` decides which of
-/// them survive, so what tells the two executables apart is whether the
-/// module's own data is in the file.
-const FS_MARKER: &str = "The directory this app saves data in, created if missing.";
+/// What [`USES_STORAGE`] prints once the module answered.
+const STORED: &str = "stored linked";
+
+/// A string only `lumen-storage` carries, from the descriptor it registers its
+/// functions with (`std/storage/web/lumen-addon.toml`). Every module's objects
+/// are on the link line whatever the app declared, and `--gc-sections` decides
+/// which of them survive, so what tells the two executables apart is whether
+/// the module's own data is in the file.
+const STORAGE_MARKER: &str =
+    "Store text under `key` in session storage; false when the browser refused it.";
 
 /// Whether `exe` holds `marker`, false when there is no file to read.
 fn carries(exe: &Path, marker: &str) -> bool {
@@ -170,8 +175,8 @@ fn a_static_package_is_one_executable_carrying_its_declared_module() {
     std::fs::create_dir_all(&app).expect("create app dir");
     write_app(
         &app,
-        "[dependencies]\nlumen-fs = { bundled = true }\n",
-        USES_FILES,
+        "[dependencies]\nlumen-storage = { bundled = true }\n",
+        USES_STORAGE,
     );
     let out = root.join("out");
 
@@ -211,11 +216,10 @@ fn a_static_package_is_one_executable_carrying_its_declared_module() {
         !output.contains("skipped"),
         "the module was linked in, so nothing is skipped: {output}"
     );
-    // The script wrote it through the module's own namespace, against the
-    // executable's directory.
+    // The script read it back through the module's own namespace.
     assert!(
-        out.join("started.txt").is_file(),
-        "the module's `files` namespace did not answer: {output}"
+        output.contains(STORED),
+        "the module's `storage` namespace did not answer: {output}"
     );
 }
 
@@ -236,15 +240,10 @@ fn a_candela_app_calling_its_declared_module_links_and_runs() {
          <script src=\"main.cdl\"/>\n</root>\n",
     )
     .expect("write markup");
-    std::fs::write(
-        app.join("src").join("main.cdl"),
-        "import \"lumen.cdl\";\n\nfn on_start() {\n  print(\"alive\");\n  \
-         files::write(\"started.txt\", files::data_dir());\n}\n\nfn main() {}\n",
-    )
-    .expect("write script");
+    std::fs::write(app.join("src").join("main.cdl"), USES_STORAGE).expect("write script");
     std::fs::write(
         app.join("lumen.toml"),
-        "[dependencies]\nlumen-fs = { bundled = true }\n",
+        "[dependencies]\nlumen-storage = { bundled = true }\n",
     )
     .expect("write config");
     let out = root.join("out");
@@ -264,8 +263,8 @@ fn a_candela_app_calling_its_declared_module_links_and_runs() {
     assert!(run.status.success(), "the linked app failed: {output}");
     assert!(output.contains("alive"), "the script did not run: {output}");
     assert!(
-        out.join("started.txt").is_file(),
-        "the module's `files` namespace did not answer: {output}"
+        output.contains(STORED),
+        "the module's `storage` namespace did not answer: {output}"
     );
 }
 
@@ -287,17 +286,17 @@ fn an_undeclared_module_is_left_out_of_the_executable() {
     // difference between the two lines is that module.
     write_app(
         &app,
-        "[dependencies]\nlumen-fs = { bundled = true }\n",
+        "[dependencies]\nlumen-storage = { bundled = true }\n",
         PLAIN,
     );
-    let with_fs = link_app(&app, &root.join("with-fs"), "WithFs");
+    let with_storage = link_app(&app, &root.join("with-storage"), "WithStorage");
 
     assert!(
-        carries(&with_fs, FS_MARKER),
+        carries(&with_storage, STORAGE_MARKER),
         "the module the app declared is not in the executable"
     );
     assert!(
-        !carries(&bare, FS_MARKER),
+        !carries(&bare, STORAGE_MARKER),
         "the module the app did not declare is in the executable anyway"
     );
 
@@ -704,7 +703,7 @@ fn a_declared_module_reaches_the_executable_and_an_undeclared_one_does_not() {
 
     // The symbol a module's rlib is pulled in by. Its own object is what a
     // replay adds or drops.
-    let symbol = "lumen_module_register_lumen_fs";
+    let symbol = "lumen_module_register_lumen_storage";
     let object = |name: &str, body: &str| {
         let source = root.join(format!("{name}.c"));
         std::fs::write(&source, body).expect("write the C file");
@@ -728,7 +727,7 @@ fn a_declared_module_reaches_the_executable_and_an_undeclared_one_does_not() {
         },
         LinkArg::File {
             path: "bb-module.o".to_string(),
-            module: Some("lumen-fs".to_string()),
+            module: Some("lumen-storage".to_string()),
         },
         LinkArg::Lit {
             value: "-o".to_string(),
@@ -739,7 +738,7 @@ fn a_declared_module_reaches_the_executable_and_an_undeclared_one_does_not() {
     ]);
     manifest
         .modules
-        .push(lumen_modules::link_kit::KitModule::new("lumen-fs"));
+        .push(lumen_modules::link_kit::KitModule::new("lumen-storage"));
     write_manifest(&kit, &manifest);
 
     let app = root.join("demo");
@@ -770,11 +769,11 @@ fn a_declared_module_reaches_the_executable_and_an_undeclared_one_does_not() {
     };
 
     let (said, carries) = link(
-        "[dependencies]\nlumen-fs = { bundled = true }\n",
+        "[dependencies]\nlumen-storage = { bundled = true }\n",
         "Declared",
     );
     assert!(
-        said.contains("2 modules compiled in: lumen-fs, lumen-candela"),
+        said.contains("2 modules compiled in: lumen-storage, lumen-candela"),
         "{said}"
     );
     assert!(carries, "the declared module's object is in the executable");

@@ -31,7 +31,7 @@ engine = "candela"
 | Key | Type | Default | Effect |
 |-----|------|---------|--------|
 | `entry` | string | `"main.lmn"` | Markup entry filename, resolved under the app's `src/` directory. |
-| `id` | string | the app directory name | Stable identifier for per-app state directories, including the one a script's `files::data_dir()` writes to, and the app id notifications are attributed to. |
+| `id` | string | the app directory name | Stable identifier for per-app state directories, including the one a script's `lumen::data_dir()` answers, and the app id notifications are attributed to. |
 | `kind` | `"markup"`, `"rust"`, `"cpp"`, `"python"` | auto-detected | Pins the build and run route instead of letting the directory contents decide. |
 | `locale` | BCP-47 tag | the OS locale, else `en-US` | The locale the app starts in. Selects which `locale/<tag>.ftl` catalogue `translatable` markup and the scripts' `t()` builtin resolve against; every catalogue in the directory is loaded regardless. It also picks the number, date, and currency formatter behind the `format` attribute and the scripts' `format_*` builtins, and sets the app's base writing direction, which a `dir` attribute overrides. A script changes the locale later with `set_locale(tag)`; this names where the app starts. A tag that is not valid BCP-47 is a parse error. |
 | `fallback_locale` | BCP-47 tag | `en-US` | The language the app's source strings are written in. A key missing from the active locale's catalogue is looked up here before the element falls back to its own authored text. Set it to the active locale to leave nothing to fall through to. It is also the catalogue `lumenc i18n extract` writes by default. A tag that is not valid BCP-47 is a parse error. |
@@ -384,18 +384,17 @@ A module without a web half has no `lumen-addon.toml`, so a desktop compile
 `lumenc run` does, with no window, and declares the functions it registers.
 While the program compiles each of them answers the zero of its return type,
 so the check's run of `main` does none of the module's work. Of the
-first-party modules that is `lumen-archive`, `lumen-audio`, `lumen-download`,
-`lumen-fs` and `lumen-process`. `lumenc web` refuses such a module, so an app
-that declares one for its web build is checked for the desktop only.
+first-party modules that is `lumen-audio`. `lumenc web` refuses such a
+module, so an app that declares one for its web build is checked for the
+desktop only.
 
 One table entry per module; the key is its name.
 
 ```toml
 [dependencies]
-lumen-archive = { bundled = true }
 lumen-audio = { bundled = true }
 lumen-canvas = { bundled = true }
-lumen-fs = { bundled = true }
+lumen-storage = { bundled = true }
 markdown-widgets = "1.2"
 shape-tools = { path = "modules/shape-tools", config = { units = "mm" } }
 ```
@@ -406,21 +405,21 @@ for getting them onto a machine:
 
 | Module | What it adds | Config |
 |--------|--------------|--------|
-| `lumen-archive` | The `archive` script namespace: unpacking zip, tar, and gzip-compressed tar into a directory, off the tick loop. | `max_concurrent` |
 | `lumen-audio` | The whole audio surface, from the `audio_*` script functions to the playback backend behind them. | |
 | `lumen-browser` | The [`browser` namespace](scripting-candela.md#browser): popups and their messages, sharing, downloads, the leave-page prompt, media queries, a file picker, fullscreen. Browser only: on the desktop each call raises. | |
 | `lumen-canvas` | The [`<canvas>`](tags.md#canvas) element and the [`canvas` namespace](scripting-candela.md#canvas) that draws on it, with the app's renderer on the desktop and Canvas 2D in a page. | `region_cap`, `buffer_pixel_cap`, `buffer_count_cap` |
 | `lumen-commands` | The [`<commands>`, `<command>` and `<command-palette>`](tags.md#commands-command-and-command-palette) elements, `<menuitem command>`, and the [`commands` namespace](scripting-candela.md#commands): named actions with keyboard shortcuts, menu items that run them, a command palette, and key bindings the user changes. In a page, the same in JavaScript, with the bindings in local storage. | `persist` (`"auto"`, the default, keeps the user's key bindings in `keymap.json` in the app's data directory; `"none"` keeps them for one run) |
 | `lumen-cookie` | The [`cookie` namespace](scripting-candela.md#cookies): the page's cookies in a web build, and on the desktop a cookie jar that `http()` and `fetch()` requests carry and fill. | |
 | `lumen-dock` | The [`<dock>` and `<dock-panel>`](tags.md#dock-and-its-panels) elements and the [`dock` namespace](scripting-candela.md#docks-and-windows): tab stacks in resizable splits, panels popped out into windows of their own and docked back, dialog windows, and the arrangement kept between runs. In a page, the default layout with tabs that switch. | `persist` (`"none"` or `"auto"`: keep the arrangement in the app's data directory), `layout-version` (an integer; a kept arrangement saved under another one is set aside), `window-close` (`"dock"` or `"hide"`: what closing a window of panels does with them), `keys` (`false`, or a table rebinding `next-stack`, `prev-stack`, `next-window`, `prev-window`, `next-tab`, `prev-tab`, `maximize`, `restore`, `close-tab` to chords such as `"Ctrl+F6"`, written as a [`<command>`'s `keys`](tags.md#commands-command-and-command-palette) are; `""` turns one off) |
-| `lumen-download` | The `download` script namespace: fetch a URL to a file off the tick loop, reporting progress, completion, and failure as events. | `timeout_ms`, `max_bytes`, `max_concurrent` |
-| `lumen-fs` | The `files` script namespace: read, write, list, copy, remove, byte-level file access, and file digests, resolved against the app directory. | `read_bytes_cap` |
 | `lumen-js` | The [`js` namespace](scripting-candela.md#javascript): the page's own JavaScript, modules loaded at run time, DOM events. Browser only: on the desktop each call raises. | `allow` |
-| `lumen-process` | The `process` script namespace: start another program, take its output a line at a time and its exit as events, and stop it. | |
 | `lumen-storage` | The [`storage` namespace](scripting-candela.md#storage): text under text keys that lasts across runs, and a set that lasts one run. Local and session storage in a page, a file in the app's data directory on the desktop. | |
 | `lumen-surface` | The [`<surface>`](tags.md#surface) element and the [`surface` namespace](scripting-candela.md#surfaces): frames another renderer draws on the GPU, shown in place with no copy, and input sent back to it. Needs the GPU renderer; a placeholder in a page. | `pacing` (`"paced"` or `"free"`), `stall_timeout` (milliseconds): what an element that does not say gets |
 | `lumen-svg` | The `<svg-view>` element and the [`svg` namespace](scripting-candela.md#svg) that draws SVG markup into it. Browser only: on the desktop the element shows its fallback content and each call raises. | |
 | `lumen-websocket` | The [`ws` namespace](scripting-candela.md#websockets): WebSocket connections named by key, text frames, events for open, message, close and error. | |
+
+Files, child processes, downloads and archives are not modules: a candela
+script imports them from candela's standard library (see
+[the standard library](scripting-candela.md#the-candela-standard-library)).
 
 A module with a web half ships it with the toolchain too, so `bundled = true`
 serves a web build the same way.
@@ -506,7 +505,7 @@ the rest of both tables apply.
 
 ```toml
 [dependencies]
-lumen-fs = { bundled = true }
+lumen-storage = { bundled = true }
 
 [target.web.dependencies]
 echo = { path = "modules/echo" }

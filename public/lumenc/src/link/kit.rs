@@ -861,8 +861,8 @@ mod tests {
                     module: None,
                 },
                 LinkArg::File {
-                    path: "bb-liblumen_fs.rlib".to_string(),
-                    module: Some("lumen-fs".to_string()),
+                    path: "bb-liblumen_storage.rlib".to_string(),
+                    module: Some("lumen-storage".to_string()),
                 },
                 LinkArg::File {
                     path: "cc-liblumen_audio.rlib".to_string(),
@@ -895,7 +895,10 @@ mod tests {
                     prefix: String::new(),
                 },
             ],
-            modules: vec![KitModule::new("lumen-audio"), KitModule::new("lumen-fs")],
+            modules: vec![
+                KitModule::new("lumen-audio"),
+                KitModule::new("lumen-storage"),
+            ],
             capabilities: Vec::new(),
             artifact: Artifact { kind: artifact },
             build_id: None,
@@ -940,7 +943,7 @@ mod tests {
         let plan = plan(
             Path::new("/kit"),
             &manifest,
-            &deps(&["lumen-fs"]),
+            &deps(&["lumen-storage"]),
             &[],
             &Library::default(),
             Path::new("/out/Demo"),
@@ -955,10 +958,10 @@ mod tests {
         assert_eq!(
             args(&plan),
             vec![
-                "-Wl,-u,lumen_module_register_lumen_fs".to_string(),
+                "-Wl,-u,lumen_module_register_lumen_storage".to_string(),
                 "-m64".to_string(),
                 staged("aa-launcher.o"),
-                staged("bb-liblumen_fs.rlib"),
+                staged("bb-liblumen_storage.rlib"),
                 "-lm".to_string(),
                 format!("-L{}", kit.join("libdirs/0").display()),
                 "-L/usr/lib".to_string(),
@@ -967,7 +970,7 @@ mod tests {
             ]
         );
         assert_eq!(plan.program, Path::new("cc"));
-        assert_eq!(plan.modules, vec!["lumen-fs".to_string()]);
+        assert_eq!(plan.modules, vec!["lumen-storage".to_string()]);
     }
 
     /// A library replay that keeps its unforced modules forces only the one
@@ -979,7 +982,7 @@ mod tests {
         let plan = plan(
             Path::new("/kit"),
             &manifest,
-            &deps(&["lumen-fs"]),
+            &deps(&["lumen-storage"]),
             &[],
             &Library {
                 unforced_modules_stay: true,
@@ -992,7 +995,7 @@ mod tests {
 
         let args = args(&plan);
         let forced: Vec<&String> = args.iter().filter(|a| a.starts_with("-Wl,-u,")).collect();
-        assert_eq!(forced, ["-Wl,-u,lumen_module_register_lumen_fs"]);
+        assert_eq!(forced, ["-Wl,-u,lumen_module_register_lumen_storage"]);
         let staged = Path::new("/kit")
             .join("stage")
             .join("cc-liblumen_audio.rlib")
@@ -1000,7 +1003,7 @@ mod tests {
             .to_string();
         assert!(args.contains(&staged), "{args:?}");
         assert!(args.contains(&"-lasound".to_string()), "{args:?}");
-        assert_eq!(plan.modules, vec!["lumen-fs".to_string()]);
+        assert_eq!(plan.modules, vec!["lumen-storage".to_string()]);
     }
 
     /// A capability the app is packaged with is forced onto the line the
@@ -1227,7 +1230,7 @@ mod tests {
         )
         .expect_err("the kit carries no shape-tools");
         assert!(error.contains("shape-tools"), "{error}");
-        assert!(error.contains("lumen-audio, lumen-fs"), "{error}");
+        assert!(error.contains("lumen-audio, lumen-storage"), "{error}");
         assert!(error.contains("without --static"), "{error}");
     }
 
@@ -1245,7 +1248,7 @@ mod tests {
         let plan = plan(
             Path::new("/kit"),
             &manifest,
-            &deps(&["lumen-fs"]),
+            &deps(&["lumen-storage"]),
             &[],
             &Library::default(),
             Path::new("/out/Demo"),
@@ -1253,7 +1256,7 @@ mod tests {
         )
         .expect("the app declares a module the kit carries");
         let args = args(&plan);
-        assert_eq!(args[0], "-Wl,-u,_lumen_module_register_lumen_fs");
+        assert_eq!(args[0], "-Wl,-u,_lumen_module_register_lumen_storage");
         assert_eq!(
             args.last().map(String::as_str),
             Some("-Wl,-sectcreate,__LUMEN,__lmna,/out/app.lmna")
@@ -1429,7 +1432,7 @@ mod tests {
         let error = plan(
             Path::new("/kit"),
             &manifest(driver, ArtifactKind::Append),
-            &deps(&["lumen-fs"]),
+            &deps(&["lumen-storage"]),
             &[],
             &Library::default(),
             Path::new("/out/Demo"),
@@ -1448,7 +1451,7 @@ mod tests {
         let error = plan(
             Path::new("/kit"),
             &manifest,
-            &deps(&["lumen-fs"]),
+            &deps(&["lumen-storage"]),
             &[],
             &Library::default(),
             Path::new("/out/Demo"),

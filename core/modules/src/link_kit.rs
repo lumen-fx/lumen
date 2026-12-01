@@ -623,8 +623,8 @@ mod tests {
                 prefix: String::new(),
             },
             LinkArg::File {
-                path: "aabbccdd-liblumen_fs.rlib".to_string(),
-                module: Some("lumen-fs".to_string()),
+                path: "aabbccdd-liblumen_audio.rlib".to_string(),
+                module: Some("lumen-audio".to_string()),
             },
             LinkArg::SysDir {
                 prefix: "-B".to_string(),

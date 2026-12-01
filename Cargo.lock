@@ -3549,7 +3549,6 @@ dependencies = [
  "lumen-candela",
  "lumen-core",
  "lumen-dylib",
- "lumen-fs",
  "lumen-ir",
  "lumen-lua",
  "lumen-os-clipboard",
@@ -3560,6 +3559,7 @@ dependencies = [
  "lumen-runtime",
  "lumen-scene",
  "lumen-script",
+ "lumen-storage",
  "lumen-widget",
  "lumen-widget-macros",
  "lumenc",
@@ -3601,23 +3601,6 @@ version = "0.0.13"
 dependencies = [
  "lumen-animations",
  "lumen-capability",
-]
-
-[[package]]
-name = "lumen-archive"
-version = "0.0.13"
-dependencies = [
- "bevy_ecs",
- "flate2",
- "lumen-candela-dev",
- "lumen-core",
- "lumen-ir",
- "lumen-module",
- "lumen-runtime",
- "lumen-script",
- "serde_json",
- "tar",
- "zip",
 ]
 
 [[package]]
@@ -3896,22 +3879,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lumen-download"
-version = "0.0.13"
-dependencies = [
- "lumen-candela-dev",
- "lumen-core",
- "lumen-ir",
- "lumen-module",
- "lumen-runtime",
- "lumen-script",
- "serde_json",
- "sha1",
- "sha2",
- "ureq",
-]
-
-[[package]]
 name = "lumen-dylib"
 version = "0.0.13"
 dependencies = [
@@ -3926,23 +3893,6 @@ dependencies = [
  "lumen-script",
  "lumen-widget",
  "lumen-widget-macros",
-]
-
-[[package]]
-name = "lumen-fs"
-version = "0.0.13"
-dependencies = [
- "lumen-candela-dev",
- "lumen-core",
- "lumen-ir",
- "lumen-module",
- "lumen-runtime",
- "lumen-script",
- "md-5",
- "serde_json",
- "sha1",
- "sha2",
- "toml 1.1.4+spec-1.1.0",
 ]
 
 [[package]]
@@ -4026,7 +3976,6 @@ name = "lumen-launcher"
 version = "0.0.13"
 dependencies = [
  "lumen",
- "lumen-archive",
  "lumen-audio",
  "lumen-browser",
  "lumen-candela",
@@ -4034,10 +3983,7 @@ dependencies = [
  "lumen-commands",
  "lumen-cookie",
  "lumen-dock",
- "lumen-download",
- "lumen-fs",
  "lumen-js",
- "lumen-process",
  "lumen-storage",
  "lumen-surface",
  "lumen-svg",
@@ -4533,21 +4479,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lumen-process"
-version = "0.0.13"
-dependencies = [
- "bevy_ecs",
- "lumen-candela-dev",
- "lumen-core",
- "lumen-ir",
- "lumen-module",
- "lumen-runtime",
- "rustix 1.1.4",
- "serde_json",
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "lumen-render-cpu"
 version = "0.0.13"
 dependencies = [
@@ -5009,7 +4940,6 @@ dependencies = [
  "image",
  "libloading 0.9.0",
  "lumen-animations",
- "lumen-archive",
  "lumen-assets",
  "lumen-audio",
  "lumen-browser",
@@ -5022,9 +4952,7 @@ dependencies = [
  "lumen-core",
  "lumen-devtools",
  "lumen-dock",
- "lumen-download",
  "lumen-dylib",
- "lumen-fs",
  "lumen-html",
  "lumen-i18n",
  "lumen-ir",
@@ -5041,7 +4969,6 @@ dependencies = [
  "lumen-os-tray",
  "lumen-prerender",
  "lumen-primitives",
- "lumen-process",
  "lumen-render-cpu",
  "lumen-render-wgpu",
  "lumen-rhai",
@@ -5144,16 +5071,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d1525a2a28c7f4fa0fc98bb91ae755d1e2d1505079e05539e35bc876b5d65ae9"
 dependencies = [
  "regex-automata",
-]
-
-[[package]]
-name = "md-5"
-version = "0.10.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d89e7ee0cfbedfc4da3340218492196241d89eefb6dab27de5df917a6d2e78cf"
-dependencies = [
- "cfg-if",
- "digest",
 ]
 
 [[package]]

@@ -16,8 +16,6 @@ use lumenc::package::update_check;
 // modules from disk against the shared engine and a compiled-in copy would
 // answer first.
 #[cfg(all(feature = "dev-run", not(feature = "dynamic-engine")))]
-use lumen_archive as _;
-#[cfg(all(feature = "dev-run", not(feature = "dynamic-engine")))]
 use lumen_audio as _;
 #[cfg(all(feature = "dev-run", not(feature = "dynamic-engine")))]
 use lumen_browser as _;
@@ -30,13 +28,7 @@ use lumen_cookie as _;
 #[cfg(all(feature = "dev-run", not(feature = "dynamic-engine")))]
 use lumen_dock as _;
 #[cfg(all(feature = "dev-run", not(feature = "dynamic-engine")))]
-use lumen_download as _;
-#[cfg(all(feature = "dev-run", not(feature = "dynamic-engine")))]
-use lumen_fs as _;
-#[cfg(all(feature = "dev-run", not(feature = "dynamic-engine")))]
 use lumen_js as _;
-#[cfg(all(feature = "dev-run", not(feature = "dynamic-engine")))]
-use lumen_process as _;
 #[cfg(all(feature = "dev-run", not(feature = "dynamic-engine")))]
 use lumen_storage as _;
 #[cfg(all(feature = "dev-run", not(feature = "dynamic-engine")))]

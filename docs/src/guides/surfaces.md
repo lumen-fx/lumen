@@ -28,10 +28,11 @@ Then start the producer with the surface's endpoint string, which tells it
 where to connect, which channel to feed and the secret it must present:
 
 ```rust
+import "std/process";
+
 fn on_ready() {
     let endpoint = surface::endpoint("scene");
-    process::start("./game", [], "game",
-        process::StartOptions { env: {"LUMEN_SURFACE": endpoint}, .. });
+    process::start("./game", [], env: {"LUMEN_SURFACE": endpoint}) fn(e) {};
 }
 ```
 

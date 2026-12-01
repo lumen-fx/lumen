@@ -63,8 +63,6 @@ Define these as free functions. Each is optional; a missing hook is a no-op.
 | `on_start()` | Once at app construction, before the first tick. No element is queryable yet: `get_by_id` returns `()`. |
 | `on_ready()` | Once per mount, on the first tick after the element tree is published. Queries resolve here, including inside the `<if>` and `<for>` bodies the signals `on_start` wrote open. Re-armed after a hot reload, so it runs again on the fresh tree. |
 | `on_close()` | Before the window closes: on its close button, an interrupt signal, or the app's own window close or quit. Return `false` to veto the close and keep the window open. |
-| `on_archive_done(tag, dest, count)` | When an extraction started through the `lumen-archive` module finishes; `count` is the number of files written. |
-| `on_archive_error(tag, message)` | When an extraction started through the `lumen-archive` module is refused or fails. |
 | `on_audio_end(path)` | When a track played through the `lumen-audio` module reaches its end; `path` is the path passed to `audio_play`. |
 
 Top-level statements run once when the script loads, against a scope that
@@ -107,12 +105,6 @@ optional.
 | `on_fetch(tag, body)` | Request tag, response body (2xx only). |
 | `on_fetch_error(tag, message)` | Request tag, error text. |
 | `on_http(tag, response)` | Request tag, the response map described under [Networking](#networking). |
-| `on_download_progress(tag, received, total)` | Download tag, bytes so far, the size the server declared or `-1`. Fires only for a transfer started by the `lumen-download` module. |
-| `on_download_done(tag, path)` | Download tag, the path the downloaded file was written to. |
-| `on_download_error(tag, message)` | Download tag, error text. |
-| `on_process_stdout(tag, line)` | Tag given to `process::start`, one line the program wrote to standard output. |
-| `on_process_stderr(tag, line)` | Tag, one line the program wrote to standard error. |
-| `on_process_exit(tag, code)` | Tag, the program's exit code. Always the last event for a tag. |
 
 ### Per-element routing
 
@@ -590,6 +582,8 @@ keyed by `tag`. A cancelled dialog still fires once, with an empty path.
 | `open_url(url)` | Open `url` with the default browser, or the mail client for `mailto:`. |
 | `open_path(path)` | Open `path` with the platform's default application. Relative paths resolve against the app directory. |
 | `reveal_path(path)` | Show `path` in the platform's file manager. |
+| `app_dir()` | The directory the app was loaded from, as a string. Relative paths resolve against it. |
+| `data_dir()` | The per-user directory this app saves data in, as a string, created if missing. |
 | `keep_awake(name, reason)` | Hold off the screensaver and system sleep under `name`. Repeating a live name replaces its request. |
 | `allow_sleep(name)` | Release the inhibit registered under `name`. |
 | `add_recent_file(path, label)` | Record `path` as recently opened. An empty `label` derives one from the path's file name. |
@@ -605,6 +599,18 @@ keyed by `tag`. A cancelled dialog still fires once, with an empty path.
 | `toggle_popover(id)` | Open the popover `id` when it is closed, close it when it is open. |
 
 See [OS integration](../guides/os-integration.md) for the markup these pair with.
+
+A relative path names a file the app ships, so it reads the same wherever the
+app was started from. Saved state goes under `data_dir()`, because the app
+directory is read-only once the app is installed. `data_dir()` follows the
+platform convention for user data (`$XDG_DATA_HOME`, else `~/.local/share`, on
+Linux; `~/Library/Application Support` on macOS; `%APPDATA%` on Windows) and
+names one directory per app from [`[app] id`](lumen-toml.md), so two apps on a
+machine keep their saves apart.
+
+This host has no file, process, download or archive functions; those are
+candela's standard library (see
+[candela scripting](scripting-candela.md#files-programs-downloads-and-archives)).
 
 A menu's items are elements: `get_by_id` finds one before the menu first
 opens, `create("menuitem")` with `append` or `insert_before` adds one, `remove`
@@ -956,330 +962,6 @@ dock (`panelshow`, `panelclose`, `panelmove`, `layoutchange` and the rest)
 and the `dock.active`, `dock.layout` and `dock.shown.<panel>` signals; see
 [`<dock>`](tags.md#dock-and-its-panels) for each, and
 [Docks and windows](../guides/docks.md) for the whole picture.
-
-## Filesystem
-
-These functions come from the `lumen-fs` runtime module and exist only when
-the app declares it under `[dependencies]` in `lumen.toml`:
-
-```toml
-[dependencies]
-lumen-fs = { bundled = true }
-```
-
-| Builtin | Returns | Behaviour |
-| --- | --- | --- |
-| `files::exists(path)` | `bool` | Whether anything exists at `path`. Symlinks are followed. |
-| `files::is_dir(path)` | `bool` | Whether `path` is a directory that exists. |
-| `files::list(path)` | `array` | The entry names directly inside `path`, sorted. Names, not paths, and one level deep. A directory that cannot be read gives an empty array. |
-| `files::mkdir(path)` | `bool` | Create `path` and every directory above it. A directory already there is success. |
-| `files::remove(path)` | `bool` | Remove one file, or one directory that is already empty. A directory holding anything is refused; a path that is not there answers `false`. |
-| `files::copy(src, dest)` | `bool` | Copy one file, creating the directories `dest` sits under. A directory source is refused. |
-| `files::read(path)` | `string` | The utf-8 contents of `path`, or an empty string when it is not there. |
-| `files::write(path, contents)` | `bool` | Write `contents` to `path`. The write is atomic (temp file + rename), so a reader never sees a truncated file. |
-| `files::read_bytes(path)` | `array` | The bytes of `path` as integers of 0 to 255. A missing file, or one past the cap, gives an empty array. |
-| `files::write_bytes(path, bytes)` | `bool` | Write an array of 0-to-255 integers as raw bytes, atomically. A value outside that range refuses the whole write. |
-| `files::digest(path, algo)` | `string` | The digest of the file at `path` as lowercase hex, where `algo` is `"md5"`, `"sha1"` or `"sha256"`. A missing file gives an empty string; any other `algo` is refused. |
-| `files::data_dir()` | `string` | The directory this app saves data in, created when missing. |
-
-A relative path names a file the app ships, so it reads the same wherever the
-app was started from; an absolute path is left alone. Saved state goes under
-`files::data_dir()` instead, because the app directory is read-only once the
-app is installed:
-
-```rhai
-files::write(files::data_dir() + "/session.json", state);
-```
-
-`data_dir()` follows the platform convention for user data (`$XDG_DATA_HOME`,
-else `~/.local/share`, on Linux; `~/Library/Application Support` on macOS;
-`%APPDATA%` on Windows) and names one directory per app from
-[`[app] id`](lumen-toml.md), so two apps on a machine keep their saves apart.
-
-A call that cannot do what it was asked answers `false` or an empty value and
-prints one `lumen-fs:` line on stderr, so a script branches on the value it
-got back. Two cases stay silent, because probing for state that has not been
-saved yet is ordinary: reading a file that is not there, and removing one.
-
-`files::digest` reads the file through in pieces on the calling thread, so
-its size is not capped but the script waits while a large file hashes. md5
-and sha1 are for ids and checksums, such as checking a download against a
-published sum, not for security.
-
-`files::read_bytes` reads up to 8 MiB by default. Raise or lower it with the
-module's `read_bytes_cap` setting, in bytes, between 1 KiB and 256 MiB:
-
-```toml
-[dependencies]
-lumen-fs = { bundled = true, config = { read_bytes_cap = 33554432 } }
-```
-
-On Windows nothing loads a module beside the executable, so this surface
-exists only in a
-[`lumenc package --static`](../guides/packaging.md#one-self-contained-executable)
-build, which compiles the declared modules in.
-
-## Archives
-
-These functions come from the `lumen-archive` runtime module and exist only
-when the app declares it under `[dependencies]` in `lumen.toml`:
-
-```toml
-[dependencies]
-lumen-archive = { bundled = true }
-```
-
-| Builtin | Returns | Behaviour |
-| --- | --- | --- |
-| `archive::extract(src, dest, tag, opts)` | `bool` | Unpack the archive at `src` into the directory `dest`, creating it. `true` when the job was taken; `false` when it was not, which also fires `archive_error`. |
-
-Both paths resolve against the app directory, and the extraction runs off the
-tick loop, so the call answers before any bytes are read. The outcome arrives
-as an event keyed by `tag`:
-
-| Event | Handler | Arguments |
-| --- | --- | --- |
-| `archive_done` | `on_archive_done` | `tag`, `dest` (the resolved destination), `count` (files written) |
-| `archive_error` | `on_archive_error` | `tag`, `message` |
-
-`on("archive_done", tag, fn)` registers a handler for one job and wins over
-the fallback, the same as any other event.
-
-```rhai
-fn on_start() {
-    archive::extract("themes.zip", "themes", "themes", #{});
-}
-fn on_archive_done(tag, dest, count) { signal("status", "").set(count + " files"); }
-fn on_archive_error(tag, message) { signal("status", "").set(message); }
-```
-
-`opts` is a map of the options below; a key left out takes its default, so
-`#{}` keeps every file. A key the options do not have, or a value of the
-wrong type, raises before anything is read:
-
-```rhai
-archive::extract("natives.jar", "natives", "natives", #{ include: ["*.so", "*.dll"] });
-```
-
-| Field | Type | Default | Behaviour |
-| --- | --- | --- | --- |
-| `include` | array of strings | empty | Glob patterns for the files to write. Empty writes every file. |
-
-`*` and `?` match inside one path segment and `**` matches any number of
-segments. A pattern without a `/` is matched against the file name at any
-depth, so `*.so` keeps `linux/x64/liblwjgl.so`; a pattern with one is matched
-against the whole path inside the archive. Only the directories the kept files
-need are created. Every entry still passes the path checks below, so a hostile
-entry fails the extraction even when the filter would have dropped it.
-`count` is the files written.
-
-zip, tar, and gzip-compressed tar are read. The container is taken from the
-file's leading bytes, so an archive saved under a name that disagrees with its
-contents still unpacks; the extension decides only when the bytes say nothing.
-
-What an archive may write is settled before anything is written. An entry
-naming an absolute path, climbing out with `..`, carrying a Windows drive or
-UNC prefix, or resolving outside `dest` ends the whole extraction with an
-`archive_error` naming it, rather than being passed over. Entries written
-before the refused one stay on disk, so a destination that took a failed
-extraction is one to discard rather than keep using. Symbolic and hard links
-are skipped, because a link inside the destination can point outside it once
-extraction is over; `count` is the files written, so it leaves them out.
-A zip entry holding more bytes than its headers declare ends the extraction
-the same way, before any of its bytes are written.
-Existing files are overwritten and missing parent directories are created.
-
-Four extractions run at once by default; a fifth is refused until one
-finishes, as is a second job under a tag already running. Change the limit
-with the module's `max_concurrent` setting:
-
-```toml
-[dependencies]
-lumen-archive = { bundled = true, config = { max_concurrent = 2 } }
-```
-
-Stripping leading path components, per-entry progress, listing an archive
-without unpacking it, and writing an archive are not part of this surface.
-
-On Windows nothing loads a module beside the executable, so this surface
-exists only in a
-[`lumenc package --static`](../guides/packaging.md#one-self-contained-executable)
-build, which compiles the declared modules in.
-
-## Downloads
-
-This function comes from the `lumen-download` runtime module and exists only
-when the app declares it under `[dependencies]` in `lumen.toml`:
-
-```toml
-[dependencies]
-lumen-download = { bundled = true }
-```
-
-| Builtin | Returns | Behaviour |
-| --- | --- | --- |
-| `download::to_file(url, path, tag, checksum)` | `bool` | Start downloading `url` to `path`, reporting under `tag`. True once the transfer is running, false when the call was refused. |
-| `download::cancel(tag)` | `bool` | Cancel the download running under `tag`. False when nothing runs under it. |
-
-Every argument is required. `checksum` is `sha256:` followed by 64 hex digits,
-`sha1:` followed by 40, a bare hex string of either length, or an empty string
-to check nothing; neither the prefix nor the digits are case sensitive. Any
-other spelling fails the call. sha1 is accepted because it is what most package
-and artifact registries publish, and the digest here checks a file against a
-corrupt transfer rather than standing in for a signature.
-
-The call answers as soon as the transfer starts, and the transfer reports
-through three handlers keyed by the tag it was given:
-
-| Handler | Arguments |
-| --- | --- |
-| `on_download_progress(tag, received, total)` | Download tag, bytes so far, the size the server declared or `-1`. |
-| `on_download_done(tag, path)` | Download tag, the path the file was written to. |
-| `on_download_error(tag, message)` | Download tag, error text. |
-
-A per-tag `on("download_done", tag, handler)` registration wins over the
-fallback, the same routing every event gets.
-
-Every refusal arrives as `download_error` under the tag the call named, and
-the call itself answers false.
-
-`download::cancel(tag)` stops a running transfer, however quiet its server has gone,
-removes the partial file, and leaves the destination as it was. The tag and its
-`max_concurrent` slot are free as soon as the call returns, so the next
-`download::to_file` under the same tag starts at once, and the cancel arrives as the
-tag's last event: `download_error` with the message `cancelled`, which a
-handler can compare against to tell a cancel from a failure. A transfer that
-has already finished is not cancelled; its own outcome is reported and the call
-answers false.
-
-```rhai
-fn on_start() {
-    download::to_file("https://example.com/pack.zip", "cache/pack.zip", "pack", "");
-}
-fn on_download_progress(tag, received, total) {
-    if total > 0 { signal("pack_progress", "0").set(received * 100 / total); }
-}
-fn on_download_done(tag, path) { signal("pack_path", "").set(path); }
-fn on_download_error(tag, message) { print("pack failed: " + message); }
-```
-
-A relative `path` names a file beside the app and an absolute one is left
-alone, the way every app path resolves; directories that do not exist yet are
-created on the way. The bytes land in a sibling temp file and are renamed into
-place only once the body has finished and the checksum has verified, so the
-destination never holds a half file and a failed transfer never replaces what
-was already there.
-
-Progress is reported at most ten times a second per tag, so a handler that
-writes a signal cannot become the transfer's bottleneck, and once more with the
-final count just before the done handler runs.
-
-A reply that is not 2xx fails the download, which is where this parts company
-with `fetch`: `fetch` hands a script whatever came back so it can branch on the
-status, and a download that did not get the file has nothing to write.
-
-Redirects are followed, up to ten in a chain, and an `https` URL is verified
-against the bundled web-PKI roots.
-
-Three settings, all optional:
-
-| Key | Default | Meaning |
-| --- | --- | --- |
-| `timeout_ms` | none | How long the transfer waits on a server that has gone quiet: for name resolution, for the connection, for the response headers, and then for each next piece of the body. A body that keeps arriving is never cut off, however long it takes; one that stops for longer than this fails the download. Unset, a stalled server is waited on forever. |
-| `max_bytes` | none | The largest body accepted. Anything past it fails and writes nothing. |
-| `max_concurrent` | `4` | How many transfers run at once, from 1 to 64. A call past the limit fails. |
-
-```toml
-[dependencies]
-lumen-download = { bundled = true, config = { timeout_ms = 15000, max_concurrent = 2 } }
-```
-
-One tag means one download: a call naming a tag that is already downloading is
-refused rather than replacing the transfer under way, because both would report
-under the same key. A call with no tag has nowhere to report, so it answers
-false and prints one `lumen-download:` line on stderr.
-
-On Windows nothing loads a module beside the executable, so this surface
-exists only in a
-[`lumenc package --static`](../guides/packaging.md#one-self-contained-executable)
-build, which compiles the declared modules in.
-
-## Processes
-
-These functions come from the `lumen-process` runtime module and exist only
-when the app declares it under `[dependencies]` in `lumen.toml`:
-
-```toml
-[dependencies]
-lumen-process = { bundled = true }
-```
-
-| Builtin | Returns | Behaviour |
-| --- | --- | --- |
-| `process::start(cmd, args, tag, opts)` | `bool` | Start `cmd` with the argument list `args`, reporting under `tag`. `true` once the program is running. |
-| `process::stop(tag)` | `bool` | End the program running under `tag`. `false` when nothing runs under it. |
-
-A `cmd` with a path separator in it names a program the app
-ships and resolves against the app directory; a bare `cmd` is looked up on
-`PATH`. The child reads end of file from its input and has both its output
-streams captured.
-
-`opts` is a map of the options below; a key left out takes its default, so
-`#{}` is every default. A key the options do not have, or a value of the
-wrong type, raises before anything starts:
-
-```rhai
-process::start("java", ["-jar", "game.jar"], "game", #{ cwd: "instances/a" });
-```
-
-| Field | Type | Default | Behaviour |
-| --- | --- | --- | --- |
-| `cwd` | string | `""` | The directory the child starts in, relative to the app directory. Empty is the app directory. |
-| `env` | map of strings | empty | Variables laid over the environment the child inherits. |
-| `end_at_exit` | bool | `false` | End the child when the app exits. |
-
-The call answers as soon as the program is running. Everything after that
-arrives as an event carrying the tag, so one handler serves several children:
-
-| Event | Fallback handler |
-| --- | --- |
-| `process_stdout` | `on_process_stdout(tag, line)` |
-| `process_stderr` | `on_process_stderr(tag, line)` |
-| `process_exit` | `on_process_exit(tag, code)` |
-
-A per-child `on("process_exit", tag, handler)` registration wins over the
-fallback, like every other event.
-
-`process_exit` is always the last event for a tag. Its `code` is the program's
-own exit code, 128 plus the signal that killed it on Unix, or `-1` for an
-ending the system does not describe.
-
-A line is what the program wrote before a newline; the newline is not part of
-it, and the last stretch before the program ends is a line even without one.
-Bytes that are not utf-8 are replaced, and a line longer than 64 KiB arrives in
-pieces. There is one handler call per line, so a chatty program calls the
-handler a lot.
-
-A program that cannot start answers `false` and prints one `lumen-process:`
-line on stderr. It fires no event at all, because the tag never named a running
-program, so branch on the value the call gave back rather than waiting for an
-exit that never comes.
-
-`process::stop(tag)` ends the program running under `tag`: `SIGTERM` first on
-Linux and macOS, then a kill if it is still running two seconds later, and an
-immediate end on Windows. The programs it started end with it, on every
-platform. It answers `false` when nothing runs under the tag, ends every
-child when several share it, and the child's `process_exit` still arrives as
-the last event. A child started with `end_at_exit` is ended the same way when
-the app closes; the app waits for it before it exits. An app that is killed
-rather than closed leaves its children running.
-
-There is no way to write to a child's input.
-
-On Windows nothing loads a module beside the executable, so this surface
-exists only in a
-[`lumenc package --static`](../guides/packaging.md#one-self-contained-executable)
-build, which compiles the declared modules in.
 
 ## Storage
 

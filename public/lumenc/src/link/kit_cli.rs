@@ -1027,7 +1027,7 @@ mod tests {
             binary: "lumen_launcher".to_string(),
             rustc: "rustc 1.97.0".to_string(),
             driver_path: None,
-            modules: BTreeMap::from([("lumen-fs".to_string(), "lumen_fs".to_string())]),
+            modules: BTreeMap::from([("lumen-storage".to_string(), "lumen_storage".to_string())]),
             module_libs: BTreeMap::from([("lumen-audio".to_string(), vec!["asound".to_string()])]),
         }
     }
@@ -1046,7 +1046,7 @@ mod tests {
     /// shape of an MSVC line, and five names prove that as well as the
     /// tree's count would.
     fn first_party() -> BTreeMap<String, String> {
-        ["archive", "audio", "download", "fs", "process"]
+        ["audio", "canvas", "dock", "storage", "surface"]
             .into_iter()
             .map(|name| (format!("lumen-{name}"), format!("lumen_{name}")))
             .collect()
@@ -1059,7 +1059,7 @@ mod tests {
         let deps = "D:\\b\\target\\x86_64-pc-windows-msvc\\release\\deps";
         let mut argv = vec!["/NOLOGO".to_string()];
         let mut staged = vec!["/NOLOGO".to_string()];
-        for (i, lib) in ["process", "fs", "download", "audio", "archive"]
+        for (i, lib) in ["surface", "storage", "dock", "audio", "canvas"]
             .into_iter()
             .enumerate()
         {
@@ -1106,7 +1106,7 @@ mod tests {
         let argv = [
             "-m64",
             "/b/target/x86_64-unknown-linux-gnu/release/deps/lumen_launcher.rcgu.o",
-            "/b/target/x86_64-unknown-linux-gnu/release/deps/liblumen_fs.rlib",
+            "/b/target/x86_64-unknown-linux-gnu/release/deps/liblumen_storage.rlib",
             "-lasound",
             "-lm",
             "-L",
@@ -1117,7 +1117,7 @@ mod tests {
         let staged = [
             "-m64",
             "11223344-lumen_launcher.rcgu.o",
-            "55667788-liblumen_fs.rlib",
+            "55667788-liblumen_storage.rlib",
             "-lasound",
             "-lm",
             "-L",
@@ -1139,8 +1139,8 @@ mod tests {
                     module: None,
                 },
                 LinkArg::File {
-                    path: "55667788-liblumen_fs.rlib".to_string(),
-                    module: Some("lumen-fs".to_string()),
+                    path: "55667788-liblumen_storage.rlib".to_string(),
+                    module: Some("lumen-storage".to_string()),
                 },
                 LinkArg::SysLib {
                     prefix: "-l".to_string(),
@@ -1172,11 +1172,11 @@ mod tests {
             kit.staged,
             vec![
                 "11223344-lumen_launcher.rcgu.o",
-                "55667788-liblumen_fs.rlib"
+                "55667788-liblumen_storage.rlib"
             ]
         );
         assert_eq!(kit.modules.len(), 1, "one --module was declared");
-        assert_eq!(kit.modules[0].name, "lumen-fs");
+        assert_eq!(kit.modules[0].name, "lumen-storage");
     }
 
     #[test]
@@ -1260,8 +1260,8 @@ mod tests {
     fn a_module_the_line_never_read_is_refused() {
         let argv = ["-lm"];
         let error = classify(&record(&argv, &argv), &options("linux-x86_64", "/b/target"))
-            .expect_err("lumen-fs was declared and never linked");
-        assert!(error.contains("lumen-fs"), "{error}");
+            .expect_err("lumen-storage was declared and never linked");
+        assert!(error.contains("lumen-storage"), "{error}");
     }
 
     /// Windows is the one target whose line is written in the MSVC spellings,
@@ -1278,11 +1278,11 @@ mod tests {
         assert_eq!(
             attributed(&kit),
             [
-                "lumen-process",
-                "lumen-fs",
-                "lumen-download",
+                "lumen-surface",
+                "lumen-storage",
+                "lumen-dock",
                 "lumen-audio",
-                "lumen-archive"
+                "lumen-canvas"
             ]
         );
     }
@@ -1304,7 +1304,10 @@ mod tests {
         let staged: Vec<&str> = staged.iter().map(String::as_str).collect();
         let error = classify(&record(&argv, &staged), &options)
             .expect_err("no library name matches an rlib");
-        assert!(error.contains(r#"lumen-fs ("lumen_fs\r")"#), "{error}");
+        assert!(
+            error.contains(r#"lumen-storage ("lumen_storage\r")"#),
+            "{error}"
+        );
         assert!(error.contains("5 modules"), "{error}");
     }
 
@@ -1361,13 +1364,13 @@ mod tests {
 
         let stage = root.join("stage");
         write(&stage.join("11223344-lumen_launcher.rcgu.o"), b"an object");
-        write(&stage.join("55667788-liblumen_fs.rlib"), b"an archive");
+        write(&stage.join("55667788-liblumen_storage.rlib"), b"an archive");
         write(&stage.join("aabbccdd-symbols.o"), b"the exported symbols");
 
         let argv: Vec<String> = [
             "-m64".to_string(),
             "/b/deps/lumen_launcher.rcgu.o".to_string(),
-            "/b/deps/liblumen_fs.rlib".to_string(),
+            "/b/deps/liblumen_storage.rlib".to_string(),
             "/tmp/rustcXX/symbols.o".to_string(),
             "-L".to_string(),
             text(&built),
@@ -1389,7 +1392,7 @@ mod tests {
         .to_vec();
         let mut staged = argv.clone();
         staged[1] = "11223344-lumen_launcher.rcgu.o".to_string();
-        staged[2] = "55667788-liblumen_fs.rlib".to_string();
+        staged[2] = "55667788-liblumen_storage.rlib".to_string();
         staged[3] = "aabbccdd-symbols.o".to_string();
 
         // Two links and a blank line, which is what a build leaves behind.
@@ -1419,7 +1422,7 @@ mod tests {
             "--rustc",
             "rustc 1.97.0",
             "--module",
-            "lumen-fs=lumen_fs",
+            "lumen-storage=lumen_storage",
             "--module-libs",
             "lumen-audio=asound",
         ]
@@ -1449,7 +1452,7 @@ mod tests {
                 kind: ArtifactKind::Append
             }
         );
-        assert_eq!(manifest.modules, vec![KitModule::new("lumen-fs")]);
+        assert_eq!(manifest.modules, vec![KitModule::new("lumen-storage")]);
 
         let sysdir = |prefix: &str, path: &str, staged: bool| LinkArg::SysDir {
             prefix: prefix.to_string(),
@@ -1467,8 +1470,8 @@ mod tests {
                     module: None,
                 },
                 LinkArg::File {
-                    path: "55667788-liblumen_fs.rlib".to_string(),
-                    module: Some("lumen-fs".to_string()),
+                    path: "55667788-liblumen_storage.rlib".to_string(),
+                    module: Some("lumen-storage".to_string()),
                 },
                 LinkArg::Lit {
                     value: "-L".to_string()
@@ -1513,7 +1516,7 @@ mod tests {
             b"an object"
         );
         assert_eq!(
-            std::fs::read(out.join("stage/55667788-liblumen_fs.rlib")).expect("staged"),
+            std::fs::read(out.join("stage/55667788-liblumen_storage.rlib")).expect("staged"),
             b"an archive"
         );
         assert!(
@@ -1542,13 +1545,13 @@ mod tests {
     fn a_windows_kit_is_refused_without_the_linker_it_has_to_ship() {
         let root = scratch("windows");
         let stage = root.join("stage");
-        write(&stage.join("12345678-liblumen_fs.rlib"), b"an archive");
+        write(&stage.join("12345678-liblumen_storage.rlib"), b"an archive");
 
         let argv: Vec<String> = [
             "/LIBPATH:C:\\rust\\lib",
             "kernel32.lib",
             "asound.lib",
-            "/b/deps/liblumen_fs.rlib",
+            "/b/deps/liblumen_storage.rlib",
             "/DEBUG",
             "/OUT:C:\\b\\lumen_launcher.exe",
         ]
@@ -1556,7 +1559,7 @@ mod tests {
         .map(|a| (*a).to_string())
         .collect();
         let mut staged = argv.clone();
-        staged[3] = "12345678-liblumen_fs.rlib".to_string();
+        staged[3] = "12345678-liblumen_storage.rlib".to_string();
 
         let record_path = root.join("record.jsonl");
         write(
@@ -1577,9 +1580,9 @@ mod tests {
             "--target-dir",
             &text(&root.join("target")),
             "--module",
-            "lumen-fs=lumen_fs",
+            "lumen-storage=lumen_storage",
             "--module-libs",
-            "lumen-fs=asound.lib",
+            "lumen-storage=asound.lib",
         ]
         .iter()
         .map(|a| (*a).to_string())
@@ -1623,11 +1626,11 @@ mod tests {
                 LinkArg::SysLib {
                     prefix: String::new(),
                     name: "asound.lib".to_string(),
-                    module: Some("lumen-fs".to_string()),
+                    module: Some("lumen-storage".to_string()),
                 },
                 LinkArg::File {
-                    path: "12345678-liblumen_fs.rlib".to_string(),
-                    module: Some("lumen-fs".to_string()),
+                    path: "12345678-liblumen_storage.rlib".to_string(),
+                    module: Some("lumen-storage".to_string()),
                 },
                 LinkArg::Lit {
                     value: "/DEBUG".to_string()
@@ -1947,8 +1950,8 @@ mod tests {
 
         assert!(error(&["--frobnicate"]).contains("unknown option `--frobnicate`"));
         assert!(error(&["--record"]).contains("--record needs a value"));
-        assert!(error(&["--module", "lumen-fs"]).contains("--module takes <name>=<lib>"));
-        assert!(error(&["--module-libs", "lumen-fs"]).contains("--module-libs takes"));
+        assert!(error(&["--module", "lumen-storage"]).contains("--module takes <name>=<lib>"));
+        assert!(error(&["--module-libs", "lumen-storage"]).contains("--module-libs takes"));
         assert!(error(&["--target", "plan9-x86_64"]).contains("no release target is named"));
         assert!(error(&[]).contains("--record is required"));
         assert!(error(&["--record", "r"]).contains("--stage is required"));
@@ -2002,8 +2005,8 @@ mod tests {
         );
         let mut args = complete(&launcher);
         args.push("--module".to_string());
-        args.push("lumen-fs=lumen_fs".to_string());
-        let error = run_emit(&args).expect_err("the line read nothing of lumen-fs");
-        assert!(error.contains("lumen-fs"), "{error}");
+        args.push("lumen-storage=lumen_storage".to_string());
+        let error = run_emit(&args).expect_err("the line read nothing of lumen-storage");
+        assert!(error.contains("lumen-storage"), "{error}");
     }
 }

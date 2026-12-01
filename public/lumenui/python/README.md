@@ -91,7 +91,7 @@ def done():
     window.close()
 ```
 
-### Modules (`lumen.canvas`, `lumen.fs`, ...)
+### Modules (`lumen.canvas`, `lumen.storage`, ...)
 
 Each first-party module has a wrapper module named after it, generated from
 the functions the module declares, with their types. Each function calls
