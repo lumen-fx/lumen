@@ -289,7 +289,12 @@ instead, so document panels and tool panels can offer different items:
 
 The dock shows your items after a separator, as the menu stands when the tab
 menu opens: rows a `<for>` builds and items a script added or removed show,
-and an item styled `display: none` is left out.
+and an item styled `display: none` is left out, whether a rule, its `style`
+attribute or a script hides it:
+
+```html
+<menuitem id="panel-pin" label="Pin" style="display: none"/>
+```
 
 A pick raises `panelmenuselect` on the panel, with the item's id as `item`
 in its detail, for the dock's items and yours alike. It bubbles, so one

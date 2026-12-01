@@ -13,7 +13,7 @@ use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::message::Messages;
 use glam::Vec2;
 use lumen_core::app::App;
-use lumen_core::components::{LumenId, TextContent, TextStyle, Transform};
+use lumen_core::components::{Display, LumenId, Style, TextContent, TextStyle, Transform};
 use lumen_core::input::{ClickEvent, MenuClicked, PointerButton};
 use lumen_core::property_store::PropertyStore;
 use lumen_core::signals::{ArrayItem, ArraySignals};
@@ -383,4 +383,26 @@ fn a_menubar_shortcut_leaves_a_focused_field_s_editing_chords_alone() {
             .len(),
         2
     );
+}
+
+/// A menu item's `style` attribute is its inline style, as in HTML:
+/// `display: none` hides the item and its neighbour stays shown.
+#[test]
+fn a_menu_item_styled_display_none_is_hidden() {
+    let mut app = build(
+        r#"<root>
+  <menu id="edit">
+    <menuitem id="cut" label="Cut" style="display: none"/>
+    <menuitem id="copy" label="Copy"/>
+  </menu>
+</root>"#,
+        None,
+    );
+    open(&mut app, "edit");
+    let display = |app: &mut App, id: &str| {
+        let e = item(app, id);
+        app.world.get::<Style>(e).map(|s| s.display)
+    };
+    assert_eq!(display(&mut app, "cut"), Some(Display::None));
+    assert_ne!(display(&mut app, "copy"), Some(Display::None));
 }

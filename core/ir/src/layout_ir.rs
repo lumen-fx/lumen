@@ -866,10 +866,10 @@ pub struct Attributes {
     /// CSS `font-weight` - `100..=1000`, `normal` (400), `bold` (700).
     /// Inherited. `None` = 400.
     pub font_weight: Option<u16>,
-    /// `style="display-lg"` - Material 3-style typography role. The
-    /// parser resolves the role to a concrete pixel size + sets
-    /// [`font_size`] if it isn't already explicit.
-    pub style_role: Option<String>,
+    /// `type-role="display-lg"` - Material 3-style typography role. The
+    /// role stands for a pixel size, which the element's text takes when
+    /// [`Self::font_size`] is not set.
+    pub type_role: Option<String>,
     /// `gap="12"` - spacing inserted between every adjacent pair of
     /// children inside a flex container. Mirrors CSS `gap` (px).
     pub gap: Option<f32>,
@@ -1451,6 +1451,14 @@ pub struct Attributes {
     /// inline declaration. A target with the web's ranking replays these as
     /// inline declarations so the author's markup keeps winning.
     pub markup_styles: Vec<(String, String)>,
+    /// The element's `style` attribute: its inline declarations, as
+    /// `(property, value)` in the order they were written, the property
+    /// lowercased (a custom property's kept as written), both trimmed and
+    /// `!important` dropped. They are the
+    /// element's `element.style` from its first frame: the cascade applies
+    /// them above every rule, after [`Self::markup_styles`], and a script
+    /// reads and writes them through the same layer.
+    pub inline_style: Vec<(String, String)>,
     /// `name` on a `<slot>` inside a fragment body: which of the use site's
     /// children lands here. Absent on a `<slot>` names the default slot
     /// ([`crate::fragment::DEFAULT_SLOT`]), and absent on anything else

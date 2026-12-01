@@ -465,11 +465,26 @@ fn emit_element(
     } else {
         String::new()
     };
-    if !written.style.is_empty() {
+    // The element's inline style: what a run left on the node, which began
+    // as the markup's `style` attribute, or with no run that attribute as
+    // written. The runtime projects the same list with the same writer.
+    let authored: Vec<(String, String)>;
+    let inline = if written.style.is_empty() {
+        authored = attrs
+            .inline_style
+            .iter()
+            .filter(|(_, value)| !value.contains('{'))
+            .cloned()
+            .collect();
+        &authored
+    } else {
+        &written.style
+    };
+    if !inline.is_empty() {
         if !style.is_empty() {
             style.push(';');
         }
-        style.push_str(&style_value(&written.style));
+        style.push_str(&style_value(inline));
     }
     let anchoring = anchor_style(attrs, &walk.anchors);
     if !anchoring.is_empty() {

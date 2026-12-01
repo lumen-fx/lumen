@@ -2779,8 +2779,54 @@ fn apply_attribute(
         "knob-inset" => attrs.knob_inset = Some(parse_f32(tag, name, value)?),
         "thumb-size" => attrs.thumb_size = Some(parse_f32(tag, name, value)?),
         "popup-gap" => attrs.popup_gap = Some(parse_f32(tag, name, value)?),
+        // HTML's `style`: the element's inline declarations. The cascade
+        // applies them above every rule and reports a declaration that
+        // does not apply the way it reports a stylesheet's.
         "style" => {
-            attrs.style_role = Some(value.to_string());
+            attrs.inline_style.clear();
+            for declaration in crate::parse::css::parse_declaration_list(value) {
+                match declaration {
+                    crate::parse::css::InlineDeclaration::Pair(property, value) => {
+                        attrs.inline_style.push((property, value));
+                    }
+                    crate::parse::css::InlineDeclaration::Malformed(text) => {
+                        let (line, col) = line_col_of(ctx.src, ctx.value_offset);
+                        ctx.lint_findings.push(LintFinding {
+                            kind: LintKind::UnknownAttribute,
+                            severity: LintSeverity::Warn,
+                            message: format!(
+                                "`style` on `<{tag}>`: `{text}` is not a `property: value` \
+                                 declaration and is ignored."
+                            ),
+                            line,
+                            col,
+                            suggest: None,
+                        });
+                    }
+                }
+            }
+        }
+        // The typography role the element's text size comes from when no
+        // `font-size` is set.
+        "type-role" => {
+            let role = value.trim();
+            if !role.contains('{') && lumen_ir::typography_role_to_px(role).is_none() {
+                let (line, col) = line_col_of(ctx.src, ctx.value_offset);
+                ctx.lint_findings.push(LintFinding {
+                    kind: LintKind::UnknownAttribute,
+                    severity: LintSeverity::Warn,
+                    message: format!(
+                        "`type-role=\"{role}\"` on `<{tag}>` is not a typography role and \
+                         sets no size. The roles are `display-xl` ... `display-sm`, \
+                         `headline-lg` ... `headline-sm`, `title-*`, `body-*`, `label-*`, \
+                         `caption` and `overline`."
+                    ),
+                    line,
+                    col,
+                    suggest: None,
+                });
+            }
+            attrs.type_role = Some(role.to_string());
         }
         "gap" => attrs.gap = Some(parse_f32(tag, name, value)?),
         "grow" => attrs.grow = Some(parse_f32(tag, name, value)?),

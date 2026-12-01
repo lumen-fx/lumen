@@ -2010,6 +2010,65 @@ fn a_class_the_app_set_reaches_the_page_and_the_seed() {
     );
 }
 
+/// An element's `style` attribute is written as its inline style, the way a
+/// browser reads one.
+#[test]
+fn the_style_the_markup_wrote_is_the_elements_inline_style() {
+    let page = PageSpec::new(
+        "index",
+        ir(element(
+            "root",
+            Attributes::default(),
+            vec![element(
+                "label",
+                Attributes {
+                    inline_style: vec![
+                        ("display".to_string(), "none".to_string()),
+                        ("color".to_string(), "red".to_string()),
+                    ],
+                    ..labelled("Hello")
+                },
+                Vec::new(),
+            )],
+        )),
+    );
+    let html = page_html(&site(vec![page]), "index.html");
+    assert!(
+        html.contains(r#"style="display: none; color: red;""#),
+        "{html}"
+    );
+}
+
+/// What a run left on a node is its whole inline style, and it replaces the
+/// markup's rather than adding to it.
+#[test]
+fn a_run_s_inline_style_replaces_the_markup_s() {
+    let page = run_page(
+        element(
+            "root",
+            Attributes::default(),
+            vec![element(
+                "label",
+                Attributes {
+                    inline_style: vec![("color".to_string(), "red".to_string())],
+                    ..labelled("Hello")
+                },
+                Vec::new(),
+            )],
+        ),
+        &[(
+            "0.0",
+            NodeState {
+                style: vec![("color".to_string(), "blue".to_string())],
+                ..node_state("label")
+            },
+        )],
+    );
+    let html = page_html(&site(vec![page]), "index.html");
+    assert!(html.contains(r#"style="color: blue;""#), "{html}");
+    assert!(!html.contains("color: red"), "{html}");
+}
+
 /// An attribute, an inline style and a text a script set all reach the page.
 #[test]
 fn what_a_script_set_on_a_node_reaches_the_page() {

@@ -75,6 +75,18 @@ holds for every property both surfaces can write. A tag's own defaults are not
 attributes but rules in the baseline, so `.toolbar { flex-direction: row }`
 turns a `<column>` sideways.
 
+The `style` attribute sits at the top. It holds CSS declarations, as in HTML,
+and takes every property a stylesheet takes:
+
+```html
+<label class="hint" style="display: none; text-color: var(--muted)">Saved</label>
+```
+
+Its declarations win over every rule and over the element's other styling
+attributes. They are also what a script's `element.style` starts from: a
+script reads the declarations the markup wrote, and what it sets lands in the
+same place and ranks the same way.
+
 ## Custom properties and theming
 
 Declare custom properties on `:root` and read them with `var()`:
@@ -279,8 +291,9 @@ add, and [`lumenc package`](packaging.md) ships the file with the app. A
   [Animations](animations.md).
 - **Other at-rules.** Anything beyond `@import`, `@media`, `@keyframes` and
   `@font-face` is skipped with a warning, block and all.
-- **Inline `!important`.** Importance is authorable in a stylesheet, not in a
-  markup attribute, because an attribute already outranks the stylesheet.
+- **Inline `!important`.** Importance is authorable in a stylesheet. A
+  styling attribute or a `style` declaration already outranks the stylesheet,
+  so `!important` in a `style` attribute is accepted and changes nothing.
 
 ## Where to look things up
 
