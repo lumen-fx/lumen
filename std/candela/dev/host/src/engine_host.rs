@@ -549,6 +549,7 @@ impl ScriptHost for CandelaHost {
         let prepared = self.prepare(source);
         self.index_source(&prepared.text);
         let _library_dir = self.library_dir();
+        lumen_candela_host::events::bind_to_app();
         let program = self
             .vm
             .engine
@@ -574,6 +575,7 @@ impl ScriptHost for CandelaHost {
         let prepared = self.prepare(source);
         self.index_source(&prepared.text);
         let _library_dir = self.library_dir();
+        lumen_candela_host::events::bind_to_app();
         match self.vm.engine.compile(&prepared.text, uri) {
             Ok(program) => {
                 self.prepared = prepared;
@@ -641,6 +643,35 @@ impl ScriptHost for CandelaHost {
             found: ret.is_some(),
             ret,
         })
+    }
+
+    fn dispatch_queued(&mut self) -> Result<CallOutcome, CallFailure> {
+        use std::panic::{AssertUnwindSafe, catch_unwind};
+
+        let mut error: Option<ScriptError> = None;
+        if let Some(program) = self.vm.program.as_mut() {
+            let ran = catch_unwind(AssertUnwindSafe(|| {
+                lumen_candela_host::events::drain(|budget| program.dispatch_events(budget))
+            }));
+            match ran {
+                Ok(Ok(())) => {}
+                Ok(Err(d)) => error = Some(ScriptError::Runtime(self.runtime_message(&d))),
+                Err(payload) => {
+                    self.vm.program = None;
+                    let d = vm_panic::vm_panic_diagnostic("an event handler", payload.as_ref());
+                    error = Some(ScriptError::Runtime(self.runtime_message(&d)));
+                }
+            }
+        }
+        let commands = self.registries.drain();
+        match error {
+            Some(error) => Err(CallFailure { error, commands }),
+            None => Ok(CallOutcome {
+                commands,
+                ret: None,
+                found: false,
+            }),
+        }
     }
 
     fn call_closure(

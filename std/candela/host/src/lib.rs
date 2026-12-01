@@ -38,6 +38,8 @@
 pub mod builtins;
 #[doc(hidden)]
 pub mod declare;
+
+pub mod events;
 #[doc(hidden)]
 pub mod host_fns;
 #[doc(hidden)]

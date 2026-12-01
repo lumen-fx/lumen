@@ -52,6 +52,8 @@ host "lumen" {
     fn clear_recent_files();
     fn set_autostart(on: bool);
     fn query_autostart(tag: string);
+    fn app_dir() -> string;
+    fn data_dir() -> string;
     fn pick_file(tag: string);
     fn pick_files(tag: string);
     fn pick_folder(tag: string);

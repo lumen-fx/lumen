@@ -8,9 +8,10 @@
 //! app ships, and the data directory names the per-app place saved state
 //! belongs.
 //!
-//! The reader of those values is the `lumen-fs` module, whose own suite
-//! drives them from a script. This one covers the publishing side, which is
-//! the runtime's own and runs on every platform, module or no module.
+//! The readers of those values are the `app_dir` and `data_dir` builtins and
+//! the candela host, which points candela's base directory at the app so
+//! `std/fs` resolves a relative path the same way. This one covers the
+//! publishing side, which is the runtime's own and runs on every platform.
 //!
 //! The test runs from the crate directory, never from the app directory, so
 //! a resolution that fell back to the working directory would miss.

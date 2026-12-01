@@ -556,6 +556,17 @@ impl<H: ScriptHost + Resource<Mutability = Mutable>> Plugin for ScriptPlugin<H> 
                 .in_set(ScriptSet::Dispatch)
                 .after(ScriptSet::SyncSignals),
         );
+        // What the language's own runtime finished away from the script:
+        // input like a plugin event, delivered on the same tick and in the
+        // same sets, after the plugin events that tick carried.
+        app.add_systems(
+            TickStage::Systems,
+            fire_queued_events::<H>
+                .in_set(ScriptSet::PluginEvents)
+                .in_set(ScriptSet::Dispatch)
+                .after(ScriptSet::SyncSignals)
+                .after(fire_plugin_events::<H>),
+        );
         // Event dispatchers: forward Click / LongPress / DoubleClick to
         // the script's `on_click(id)` / `on_long_press(id)` /
         // `on_double_click(id)` functions with the entity's LumenId. Run
@@ -1691,6 +1702,20 @@ pub fn fire_plugin_events<H: ScriptHost + Resource<Mutability = Mutable>>(
         if let Err(e) = forward_call(host.call(&target, &call_args), &mut out) {
             warn_line!("{}: {target}({key}) failed: {e}", prefix(lang));
         }
+    }
+}
+
+/// Run whatever the host's language queued for the script away from it
+/// ([`ScriptHost::dispatch_queued`]) and apply what the handlers did.
+pub fn fire_queued_events<H: ScriptHost + Resource<Mutability = Mutable>>(
+    mut host: ResMut<H>,
+    dom: Option<Res<AppDom>>,
+    mut out: MessageWriter<ScriptCommandEvent>,
+) {
+    let _dom = dom.as_deref().map(AppDom::enter);
+    let lang = host.lang();
+    if let Err(e) = forward_call(host.dispatch_queued(), &mut out) {
+        warn_line!("{}: a queued event's handler failed: {e}", prefix(lang));
     }
 }
 

@@ -1261,6 +1261,23 @@ pub trait ScriptHost: Send + Sync + 'static {
         let _ = token;
     }
 
+    /// Run the handlers for work the language's own runtime finished away
+    /// from the script since the last tick (a transfer, a child process, an
+    /// extraction running on another thread), and hand back what they queued.
+    ///
+    /// The runtime calls this once a tick. A host whose language keeps such a
+    /// queue wakes the app when something lands on it, by pushing onto
+    /// [`lumen_core::plugin_events`], so a parked app ticks to run it.
+    ///
+    /// Default: the language keeps no such queue, so there is nothing to run.
+    fn dispatch_queued(&mut self) -> Result<CallOutcome, CallFailure> {
+        Ok(CallOutcome {
+            commands: Vec::new(),
+            ret: None,
+            found: false,
+        })
+    }
+
     // -- extension -----------------------------------------------------
 
     /// Bind one [`ScriptFn`] so the script can call it.

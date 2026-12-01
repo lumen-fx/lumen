@@ -57,6 +57,7 @@ pub fn builtin_script_fns() -> Vec<ScriptFn> {
     fns.extend(state_fns());
     fns.extend(timer_fns());
     fns.extend(os_fns());
+    fns.extend(path_fns());
     fns.extend(dialog_fns());
     fns.extend(navigation_fns());
     fns.extend(request_fns());
@@ -633,6 +634,28 @@ fn request_fns() -> Vec<ScriptFn> {
 /// never an error to handle.
 fn formatted(spec: &str, value: &str) -> String {
     lumen_core::i18n::format(spec, value).unwrap_or_else(|| value.to_string())
+}
+
+/// Where the app lives and where it keeps its saved data. Reading and writing
+/// files is the script language's own (candela's `std/fs`); these answer only
+/// what a language cannot know about a Lumen app.
+fn path_fns() -> Vec<ScriptFn> {
+    vec![
+        value(
+            "app_dir",
+            "The directory the app was loaded from.",
+            &[],
+            T::Str,
+            |_| ScriptValue::Str(lumen_core::app_paths::app_dir().display().to_string()),
+        ),
+        value(
+            "data_dir",
+            "The directory this app saves data in, created if missing.",
+            &[],
+            T::Str,
+            |_| ScriptValue::Str(lumen_core::app_paths::data_dir().display().to_string()),
+        ),
+    ]
 }
 
 /// Translation, locale formatting, template-local ids, and the tree dump.
