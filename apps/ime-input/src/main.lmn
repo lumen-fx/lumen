@@ -13,11 +13,8 @@
 
     fn render() {
         let s = signal<string>("buffer").get();
-        if s == "" {
-            lumen::set_text("echo", "(committed text appears here)");
-        } else {
-            lumen::set_text("echo", "Committed: " + s);
-        }
+        let shown = if s == "" { "(committed text appears here)" } else { "Committed: " + s };
+        lumen::set_text("echo", shown);
     }
 
     // Fires on IME composition commit (CJK, dead-keys, etc.). For raw

@@ -61,28 +61,26 @@ struct Signal<T> { name: string }
 struct Color { r: int, g: int, b: int, a: int }
 
 /// Wraps the named reactive cell as a `Signal` of the type argument's type.
-fn signal<T>(name: string) {
-    return Signal<T>{ name: name };
-}
+fn signal<T>(name: string) -> Signal<T> => Signal<T> { name };
 
 impl Signal<int> {
-    fn get(self) -> int { return lumen::signal_get_int(self.name); }
-    fn set(self, value: int) { return lumen::signal_set_int(self.name, value); }
+    fn get(self) -> int => lumen::signal_get_int(self.name);
+    fn set(self, value: int) => lumen::signal_set_int(self.name, value);
 }
 
 impl Signal<float> {
-    fn get(self) -> float { return lumen::signal_get_float(self.name); }
-    fn set(self, value: float) { return lumen::signal_set_float(self.name, value); }
+    fn get(self) -> float => lumen::signal_get_float(self.name);
+    fn set(self, value: float) => lumen::signal_set_float(self.name, value);
 }
 
 impl Signal<bool> {
-    fn get(self) -> bool { return lumen::signal_get_bool(self.name); }
-    fn set(self, value: bool) { return lumen::signal_set_bool(self.name, value); }
+    fn get(self) -> bool => lumen::signal_get_bool(self.name);
+    fn set(self, value: bool) => lumen::signal_set_bool(self.name, value);
 }
 
 impl Signal<string> {
-    fn get(self) -> string { return lumen::signal_get(self.name); }
-    fn set(self, value: string) { return lumen::signal_set(self.name, value); }
+    fn get(self) -> string => lumen::signal_get(self.name);
+    fn set(self, value: string) => lumen::signal_set(self.name, value);
 }
 
 // A color cell is typed, not a string: `set` takes the `#rgb` / `#rgba` /
@@ -102,12 +100,12 @@ impl Signal<Color> {
             a: channels["a"],
         };
     }
-    fn set(self, hex: string) { return lumen::signal_set_color(self.name, hex); }
+    fn set(self, hex: string) => lumen::signal_set_color(self.name, hex);
 }
 
 impl Signal<any> {
-    fn get(self) -> any { return lumen::signal_get(self.name); }
-    fn set(self, value: string) { return lumen::signal_set(self.name, value); }
+    fn get(self) -> any => lumen::signal_get(self.name);
+    fn set(self, value: string) => lumen::signal_set(self.name, value);
 }
 
 // --- Array signals ------------------------------------------------------------
@@ -135,182 +133,153 @@ impl Signal<any> {
 struct ArraySignal { name: string }
 
 /// Wraps the named reactive array as an `ArraySignal`.
-fn signal_array(name: string) {
-    return ArraySignal { name: name };
-}
+fn signal_array(name: string) -> ArraySignal => ArraySignal { name };
 
 impl ArraySignal {
-    fn set(self, items) { return lumen::signal_array_set(self.name, items); }
-    fn push(self, item) { return lumen::signal_array_push(self.name, item); }
-    fn get(self, index) { return lumen::signal_array_get(self.name, index); }
-    fn all(self) { return lumen::signal_array_all(self.name); }
-    fn len(self) { return lumen::signal_array_len(self.name); }
-    fn remove(self, index) { return lumen::signal_array_remove(self.name, index); }
-    fn clear(self) { return lumen::signal_array_clear(self.name); }
+    fn set(self, items) => lumen::signal_array_set(self.name, items);
+    fn push(self, item) => lumen::signal_array_push(self.name, item);
+    fn get(self, index) => lumen::signal_array_get(self.name, index);
+    fn all(self) => lumen::signal_array_all(self.name);
+    fn len(self) => lumen::signal_array_len(self.name);
+    fn remove(self, index) => lumen::signal_array_remove(self.name, index);
+    fn clear(self) => lumen::signal_array_clear(self.name);
 }
 
 /// Wraps a raw node handle (e.g. the return of `lumen::node_spawn(...)`) as a `Node`.
-fn node(handle: int) {
-    return Node { handle: handle };
-}
+fn node(handle: int) -> Node => Node { handle };
 
 /// Wraps a raw event id (the value an event handler receives as its argument)
 /// as an `Event`.
-fn event(handle: int) {
-    return Event { handle: handle };
-}
+fn event(handle: int) -> Event => Event { handle };
 
 /// Wraps every handle in `handles` as a `Node`, preserving order.
-fn wrap_nodes(handles: int[]) {
-    let out = [];
-    for h in handles {
-        out.push(node(h));
-    }
-    return out;
-}
+fn wrap_nodes(handles: int[]) -> Node[] => handles.map(node);
 
 // -- Node construction / lookup (there is no existing node to call these on) --
 
 /// Creates a detached `tag` element and returns it, wrapped.
-fn create(tag: string) {
-    return node(lumen::node_spawn(tag));
-}
+fn create(tag: string) -> Node => node(lumen::node_spawn(tag));
 
 /// Looks up an element by its `id` attribute. Returns a `Node` with handle 0
 /// when nothing matches; check with `.exists()`.
-fn get_by_id(id: string) {
-    return node(lumen::node_get_by_id(id));
-}
+fn get_by_id(id: string) -> Node => node(lumen::node_get_by_id(id));
 
 /// The document root, wrapped.
-fn document_node() {
-    return node(lumen::node_document());
-}
+fn document_node() -> Node => node(lumen::node_document());
 
 /// Every element matching a CSS-style selector, wrapped.
-fn query(selector: string) {
-    return wrap_nodes(lumen::node_query(selector));
-}
+fn query(selector: string) -> Node[] => wrap_nodes(lumen::node_query(selector));
 
 impl Node {
     // -- tree read side --
-    fn exists(self) { return self.handle != 0; }
-    fn valid(self) { return lumen::node_valid(self.handle); }
-    fn parent(self) { return node(lumen::node_parent(self.handle)); }
-    fn first_child(self) { return node(lumen::node_first_child(self.handle)); }
-    fn last_child(self) { return node(lumen::node_last_child(self.handle)); }
-    fn next(self) { return node(lumen::node_next(self.handle)); }
-    fn prev(self) { return node(lumen::node_prev(self.handle)); }
-    fn children(self) { return wrap_nodes(lumen::node_children(self.handle)); }
-    fn closest(self, selector) { return node(lumen::node_closest(self.handle, selector)); }
+    fn exists(self) => self.handle != 0;
+    fn valid(self) => lumen::node_valid(self.handle);
+    fn parent(self) => node(lumen::node_parent(self.handle));
+    fn first_child(self) => node(lumen::node_first_child(self.handle));
+    fn last_child(self) => node(lumen::node_last_child(self.handle));
+    fn next(self) => node(lumen::node_next(self.handle));
+    fn prev(self) => node(lumen::node_prev(self.handle));
+    fn children(self) => wrap_nodes(lumen::node_children(self.handle));
+    fn closest(self, selector) => node(lumen::node_closest(self.handle, selector));
 
     // -- tree write side --
-    fn clone_deep(self) { return node(lumen::node_clone_deep(self.handle)); }
-    fn set_attr(self, key, value) { return lumen::node_set_attr(self.handle, key, value); }
-    fn remove_attr(self, key) { return lumen::node_remove_attr(self.handle, key); }
-    fn set_id(self, id) { return lumen::node_set_id(self.handle, id); }
-    fn set_text(self, text) { return lumen::node_set_text(self.handle, text); }
-    fn set_inner_markup(self, markup) { return lumen::node_set_inner_markup(self.handle, markup); }
-    fn add_class(self, cls) { return lumen::node_class_add(self.handle, cls); }
-    fn remove_class(self, cls) { return lumen::node_class_remove(self.handle, cls); }
-    fn toggle_class(self, cls) { return lumen::node_class_toggle(self.handle, cls); }
-    fn set_class(self, cls) { return lumen::node_set_class(self.handle, cls); }
-    fn set_style(self, prop, value) { return lumen::node_set_style(self.handle, prop, value); }
-    fn style_remove(self, prop) { return lumen::node_style_remove(self.handle, prop); }
-    fn remove(self) { return lumen::node_remove(self.handle); }
-    fn append(self, child) { return lumen::node_append(self.handle, child.handle); }
-    fn insert_before(self, new_node, ref_node) {
-        return lumen::node_insert_before(self.handle, new_node.handle, ref_node.handle);
-    }
-    fn set_parent(self, parent) { return lumen::node_set_parent(self.handle, parent.handle); }
-    fn move_to(self, new_parent) { return lumen::node_move_to(self.handle, new_parent.handle); }
-    fn replace_with(self, other) { return lumen::node_replace_with(self.handle, other.handle); }
+    fn clone_deep(self) => node(lumen::node_clone_deep(self.handle));
+    fn set_attr(self, key, value) => lumen::node_set_attr(self.handle, key, value);
+    fn remove_attr(self, key) => lumen::node_remove_attr(self.handle, key);
+    fn set_id(self, id) => lumen::node_set_id(self.handle, id);
+    fn set_text(self, text) => lumen::node_set_text(self.handle, text);
+    fn set_inner_markup(self, markup) => lumen::node_set_inner_markup(self.handle, markup);
+    fn add_class(self, cls) => lumen::node_class_add(self.handle, cls);
+    fn remove_class(self, cls) => lumen::node_class_remove(self.handle, cls);
+    fn toggle_class(self, cls) => lumen::node_class_toggle(self.handle, cls);
+    fn set_class(self, cls) => lumen::node_set_class(self.handle, cls);
+    fn set_style(self, prop, value) => lumen::node_set_style(self.handle, prop, value);
+    fn style_remove(self, prop) => lumen::node_style_remove(self.handle, prop);
+    fn remove(self) => lumen::node_remove(self.handle);
+    fn append(self, child) => lumen::node_append(self.handle, child.handle);
+    fn insert_before(self, new_node, ref_node) =>
+        lumen::node_insert_before(self.handle, new_node.handle, ref_node.handle);
+    fn set_parent(self, parent) => lumen::node_set_parent(self.handle, parent.handle);
+    fn move_to(self, new_parent) => lumen::node_move_to(self.handle, new_parent.handle);
+    fn replace_with(self, other) => lumen::node_replace_with(self.handle, other.handle);
 
     // -- read-backs --
-    fn get_attr(self, key) { return lumen::node_get_attr(self.handle, key); }
-    fn text(self) { return lumen::node_text(self.handle); }
-    fn id(self) { return lumen::node_id(self.handle); }
-    fn has_class(self, cls) { return lumen::node_class_contains(self.handle, cls); }
-    fn style_get(self, prop) { return lumen::node_style_get(self.handle, prop); }
-    fn computed_style(self, prop) { return lumen::node_computed_style(self.handle, prop); }
-    fn computed_style_all(self) { return lumen::node_computed_style_all(self.handle); }
+    fn get_attr(self, key) => lumen::node_get_attr(self.handle, key);
+    fn text(self) => lumen::node_text(self.handle);
+    fn id(self) => lumen::node_id(self.handle);
+    fn has_class(self, cls) => lumen::node_class_contains(self.handle, cls);
+    fn style_get(self, prop) => lumen::node_style_get(self.handle, prop);
+    fn computed_style(self, prop) => lumen::node_computed_style(self.handle, prop);
+    fn computed_style_all(self) => lumen::node_computed_style_all(self.handle);
 
     // -- low-level introspection --
-    fn is_visible(self) { return lumen::node_is_visible(self.handle); }
-    fn z_index(self) { return lumen::node_z_index(self.handle); }
-    fn classes(self) { return lumen::node_classes(self.handle); }
-    fn components(self) { return lumen::node_components(self.handle); }
-    fn outer_markup(self) { return lumen::node_outer_markup(self.handle); }
-    fn inner_markup(self) { return lumen::node_inner_markup(self.handle); }
+    fn is_visible(self) => lumen::node_is_visible(self.handle);
+    fn z_index(self) => lumen::node_z_index(self.handle);
+    fn classes(self) => lumen::node_classes(self.handle);
+    fn components(self) => lumen::node_components(self.handle);
+    fn outer_markup(self) => lumen::node_outer_markup(self.handle);
+    fn inner_markup(self) => lumen::node_inner_markup(self.handle);
 
     // -- events: bind by name (a function is not one of the values that
     // marshal across a host boundary, so a handler is referenced by name) --
-    fn on(self, event_type, handler) { return lumen::event_on(self.handle, event_type, handler); }
-    fn on_capture(self, event_type, handler) {
-        return lumen::event_on_capture(self.handle, event_type, handler);
-    }
+    fn on(self, event_type, handler) => lumen::event_on(self.handle, event_type, handler);
+    fn on_capture(self, event_type, handler) =>
+        lumen::event_on_capture(self.handle, event_type, handler);
 
     // -- pointer capture --
-    fn set_pointer_capture(self, pointer_id) {
-        return lumen::node_set_pointer_capture(self.handle, pointer_id);
-    }
-    fn release_pointer_capture(self, pointer_id) {
-        return lumen::node_release_pointer_capture(self.handle, pointer_id);
-    }
-    fn has_pointer_capture(self, pointer_id) {
-        return lumen::node_has_pointer_capture(self.handle, pointer_id);
-    }
+    fn set_pointer_capture(self, pointer_id) =>
+        lumen::node_set_pointer_capture(self.handle, pointer_id);
+    fn release_pointer_capture(self, pointer_id) =>
+        lumen::node_release_pointer_capture(self.handle, pointer_id);
+    fn has_pointer_capture(self, pointer_id) =>
+        lumen::node_has_pointer_capture(self.handle, pointer_id);
 
     // -- pointer lock --
-    fn request_pointer_lock(self) {
-        return lumen::node_request_pointer_lock(self.handle);
-    }
+    fn request_pointer_lock(self) => lumen::node_request_pointer_lock(self.handle);
 }
 
 impl Event {
-    fn target(self) { return node(lumen::event_target(self.handle)); }
-    fn current_target(self) { return node(lumen::event_current_target(self.handle)); }
-    fn event_type(self) { return lumen::event_type(self.handle); }
-    fn key(self) { return lumen::event_key(self.handle); }
-    fn code(self) { return lumen::event_code(self.handle); }
-    fn value(self) { return lumen::event_value(self.handle); }
-    fn detail(self) { return lumen::event_detail(self.handle); }
-    fn types(self) { return lumen::event_types(self.handle); }
-    fn get_data(self, kind) { return lumen::event_get_data(self.handle, kind); }
-    fn set_data(self, kind, value) { return lumen::event_set_data(self.handle, kind, value); }
-    fn button(self) { return lumen::event_button(self.handle); }
-    fn x(self) { return lumen::event_x(self.handle); }
-    fn y(self) { return lumen::event_y(self.handle); }
-    fn client_x(self) { return lumen::event_client_x(self.handle); }
-    fn client_y(self) { return lumen::event_client_y(self.handle); }
-    fn delta_x(self) { return lumen::event_delta_x(self.handle); }
-    fn delta_y(self) { return lumen::event_delta_y(self.handle); }
-    fn delta_mode(self) { return lumen::event_delta_mode(self.handle); }
-    fn pointer_id(self) { return lumen::event_pointer_id(self.handle); }
-    fn pointer_type(self) { return lumen::event_pointer_type(self.handle); }
-    fn is_primary(self) { return lumen::event_is_primary(self.handle); }
-    fn buttons(self) { return lumen::event_buttons(self.handle); }
-    fn pressure(self) { return lumen::event_pressure(self.handle); }
-    fn tangential_pressure(self) { return lumen::event_tangential_pressure(self.handle); }
-    fn tilt_x(self) { return lumen::event_tilt_x(self.handle); }
-    fn tilt_y(self) { return lumen::event_tilt_y(self.handle); }
-    fn twist(self) { return lumen::event_twist(self.handle); }
-    fn width(self) { return lumen::event_width(self.handle); }
-    fn height(self) { return lumen::event_height(self.handle); }
-    fn movement_x(self) { return lumen::event_movement_x(self.handle); }
-    fn movement_y(self) { return lumen::event_movement_y(self.handle); }
-    fn shift(self) { return lumen::event_shift(self.handle); }
-    fn ctrl(self) { return lumen::event_ctrl(self.handle); }
-    fn alt(self) { return lumen::event_alt(self.handle); }
-    fn super_key(self) { return lumen::event_super(self.handle); }
-    fn prevent_default(self) { return lumen::event_prevent_default(self.handle); }
-    fn stop_propagation(self) { return lumen::event_stop_propagation(self.handle); }
-    fn stop_immediate_propagation(self) {
-        return lumen::event_stop_immediate_propagation(self.handle);
-    }
+    fn target(self) => node(lumen::event_target(self.handle));
+    fn current_target(self) => node(lumen::event_current_target(self.handle));
+    fn event_type(self) => lumen::event_type(self.handle);
+    fn key(self) => lumen::event_key(self.handle);
+    fn code(self) => lumen::event_code(self.handle);
+    fn value(self) => lumen::event_value(self.handle);
+    fn detail(self) => lumen::event_detail(self.handle);
+    fn types(self) => lumen::event_types(self.handle);
+    fn get_data(self, kind) => lumen::event_get_data(self.handle, kind);
+    fn set_data(self, kind, value) => lumen::event_set_data(self.handle, kind, value);
+    fn button(self) => lumen::event_button(self.handle);
+    fn x(self) => lumen::event_x(self.handle);
+    fn y(self) => lumen::event_y(self.handle);
+    fn client_x(self) => lumen::event_client_x(self.handle);
+    fn client_y(self) => lumen::event_client_y(self.handle);
+    fn delta_x(self) => lumen::event_delta_x(self.handle);
+    fn delta_y(self) => lumen::event_delta_y(self.handle);
+    fn delta_mode(self) => lumen::event_delta_mode(self.handle);
+    fn pointer_id(self) => lumen::event_pointer_id(self.handle);
+    fn pointer_type(self) => lumen::event_pointer_type(self.handle);
+    fn is_primary(self) => lumen::event_is_primary(self.handle);
+    fn buttons(self) => lumen::event_buttons(self.handle);
+    fn pressure(self) => lumen::event_pressure(self.handle);
+    fn tangential_pressure(self) => lumen::event_tangential_pressure(self.handle);
+    fn tilt_x(self) => lumen::event_tilt_x(self.handle);
+    fn tilt_y(self) => lumen::event_tilt_y(self.handle);
+    fn twist(self) => lumen::event_twist(self.handle);
+    fn width(self) => lumen::event_width(self.handle);
+    fn height(self) => lumen::event_height(self.handle);
+    fn movement_x(self) => lumen::event_movement_x(self.handle);
+    fn movement_y(self) => lumen::event_movement_y(self.handle);
+    fn shift(self) => lumen::event_shift(self.handle);
+    fn ctrl(self) => lumen::event_ctrl(self.handle);
+    fn alt(self) => lumen::event_alt(self.handle);
+    fn super_key(self) => lumen::event_super(self.handle);
+    fn prevent_default(self) => lumen::event_prevent_default(self.handle);
+    fn stop_propagation(self) => lumen::event_stop_propagation(self.handle);
+    fn stop_immediate_propagation(self) => lumen::event_stop_immediate_propagation(self.handle);
     // The token an `on`/`on_capture` bind returns is the same id the handler
     // receives, so a handler can unbind itself with `event.off()`.
-    fn off(self) { return lumen::event_off(self.handle); }
+    fn off(self) => lumen::event_off(self.handle);
 }
 
 // Element-wise row building helper. On the precompiled (AOT) path the

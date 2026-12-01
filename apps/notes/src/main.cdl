@@ -24,94 +24,63 @@ import "lumen.cdl";
 // a source line; md_text returns the text to display for it. candela resolves
 // the bare name "md" to libmd.so / libmd.dylib in the app's lib/.
 dylib "md" {
-    string md_class(string);
-    string md_text(string);
+    fn md_class(src: string) -> string;
+    fn md_text(src: string) -> string;
 }
 
 // --- Per-note state, stored in signals ---------------------------------------
 
-fn note_body(id) {
-    let key = "body:" + id;
-    let body = lumen::signal_get(key);
-    return body;
+fn note_body(id: string) -> string => lumen::signal_get("body:" + id);
+
+fn seed_note(id: string, body: string) {
+    lumen::signal_set("body:" + id, body);
 }
 
-fn seed_note(id, body) {
-    let key = "body:" + id;
-    lumen::signal_set(key, body);
-}
-
-fn note_ids() {
-    let joined = lumen::signal_get("note_ids");
-    let ids = joined.split("|");
-    return ids;
-}
+fn note_ids() -> string[] => lumen::signal_get("note_ids").split("|");
 
 // --- Title / snippet derived from a note body --------------------------------
 
-fn first_line(body) {
-    let lines = body.split("\n");
-    if lines.len() == 0 {
-        return "";
-    }
-    return lines[0];
-}
+fn first_line(body: string) -> string => body.split("\n").first() else "";
 
 // The sidebar title is the first line run through the C parser (heading markers
 // stripped), so a "# Heading" note titles as "Heading".
-fn note_title(id) {
-    let body = note_body(id);
-    let fl = first_line(body);
-    let title = md::md_text(fl);
-    if title == "" {
-        return "Untitled";
-    }
-    return title;
+fn note_title(id: string) -> string {
+    let title = md::md_text(first_line(note_body(id)));
+    return if title == "" { "Untitled" } else { title };
 }
 
-fn note_snippet(id) {
-    let body = note_body(id);
-    let one = body.replace("\n", " ");
-    let trimmed = one.trim();
+fn note_snippet(id: string) -> string {
+    let trimmed = note_body(id).replace("\n", " ").trim();
     if trimmed == "" {
         return "empty note";
     }
     if trimmed.len() > 46 {
-        let cut = trimmed[0..46];
-        return cut + "...";
+        return trimmed[..46] + "...";
     }
     return trimmed;
 }
 
 // --- Sidebar list (built element by element) ---------------------------------
 
-fn add_sidebar_row(container, id, cur) {
-    let cls = "note";
-    if id == cur {
-        cls = "note note-active";
-    }
+fn add_sidebar_row(container: Node, id: string, cur: string) {
     let col = create("column");
-    col.set_attr("class", cls);
-    let row_id = "nt|" + id;
-    col.set_attr("id", row_id);
+    col.set_attr("class", if id == cur { "note note-active" } else { "note" });
+    col.set_attr("id", "nt|" + id);
     container.append(col);
 
-    let title = note_title(id);
     let title_lbl = create("label");
     title_lbl.set_attr("class", "note-title");
-    title_lbl.set_text(title);
+    title_lbl.set_text(note_title(id));
     col.append(title_lbl);
 
-    let snip = note_snippet(id);
     let snip_lbl = create("label");
     snip_lbl.set_attr("class", "note-snip");
-    snip_lbl.set_text(snip);
+    snip_lbl.set_text(note_snippet(id));
     col.append(snip_lbl);
 }
 
-fn clear_children(container) {
-    let kids = container.children();
-    for k in kids {
+fn clear_children(container: Node) {
+    for k in container.children() {
         k.remove();
     }
 }
@@ -123,23 +92,21 @@ fn rebuild_sidebar() {
     }
     clear_children(container);
     let cur = lumen::signal_get("current");
-    let ids = note_ids();
-    for id in ids {
+    for id in note_ids() {
         add_sidebar_row(container, id, cur);
     }
 }
 
 // --- Live preview (markdown parsed in C, one label per block) ----------------
 
-fn add_preview_block(container, line) {
+fn add_preview_block(container: Node, line: string) {
     let cls = md::md_class(line);
     if cls == "blk-blank" {
         return;
     }
-    let text = md::md_text(line);
     let lbl = create("label");
     lbl.set_attr("class", cls);
-    lbl.set_text(text);
+    lbl.set_text(md::md_text(line));
     container.append(lbl);
 }
 
@@ -149,20 +116,16 @@ fn rebuild_preview() {
         return;
     }
     clear_children(container);
-    let cur = lumen::signal_get("current");
-    let body = note_body(cur);
-    let lines = body.split("\n");
-    for line in lines {
+    for line in note_body(lumen::signal_get("current")).split("\n") {
         add_preview_block(container, line);
     }
 }
 
 // --- Note selection / editing ------------------------------------------------
 
-fn load_note(id) {
+fn load_note(id: string) {
     lumen::signal_set("current", id);
-    let body = note_body(id);
-    lumen::signal_set("body", body);
+    lumen::signal_set("body", note_body(id));
     rebuild_preview();
     rebuild_sidebar();
 }
@@ -179,8 +142,7 @@ fn on_text_input(id: string, text: string) {
     if cur == "" {
         return;
     }
-    let key = "body:" + cur;
-    lumen::signal_set(key, text);
+    lumen::signal_set("body:" + cur, text);
     rebuild_preview();
     rebuild_sidebar();
 }
@@ -190,11 +152,9 @@ fn new_note(clicked_id: any) {
     let n = next_id.get();
     next_id.set(n + 1);
     let new_id = "n" + string(n);
-    let joined = lumen::signal_get("note_ids");
-    let updated = joined + "|" + new_id;
+    let updated = lumen::signal_get("note_ids") + "|" + new_id;
     lumen::signal_set("note_ids", updated);
-    let key = "body:" + new_id;
-    lumen::signal_set(key, "# Untitled\n\nWrite something.");
+    seed_note(new_id, "# Untitled\n\nWrite something.");
     load_note(new_id);
 }
 
@@ -215,8 +175,7 @@ fn toggle_theme(clicked_id: any) {
 // them, so their clicks fall through to on_click.
 fn on_click(id: string) {
     if id.starts_with("nt|") {
-        let note_id = id[3..id.len()];
-        load_note(note_id);
+        load_note(id[3..]);
     }
 }
 

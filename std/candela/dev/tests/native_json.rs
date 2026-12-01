@@ -1,9 +1,9 @@
 //! JSON through the candela host: candela's own `json::parse` comes from the
 //! `std/json` module any `.cdl` script can import, and the host adds
 //! `lumen::parse_json`, which marshals a parsed document into the same pools.
-//! Both return a value typed `any`, read back with the `as` downcast and
-//! `map[key]`, and both work on runtime strings such as a fetch body, not only
-//! compile-time literals.
+//! `json::parse` answers an `any!string` and `lumen::parse_json` an `any`; the
+//! document is read back with the `as` downcast and `map[key]`, and both work
+//! on runtime strings such as a fetch body, not only compile-time literals.
 
 use lumen_candela_dev::CandelaHost;
 use lumen_script::{ScriptHost, ScriptValue};
@@ -15,9 +15,11 @@ fn native_json_parse_is_reachable_for_nested_runtime_bodies() {
     // `as` is an operator, neither a `lumen`-namespace host function.
     let src = r#"
 import "std/json";
-fn city_name(body) {
-    let root = json::parse(body) as {string: any};
-    let geo = root["geo"] as {string: any};
+fn city_name(body: string) -> string {
+    let doc = json::parse(body) else {
+        return "";
+    };
+    let geo = (doc as {string: any})["geo"] as {string: any};
     return geo["city"] as string;
 }
 fn main() {}

@@ -30,5 +30,6 @@ pub fn vm_panic_diagnostic(fn_name: &str, payload: &(dyn std::any::Any + Send)) 
              cannot be trusted after the panic, so the script is disabled"
         ),
         code: VM_PANIC_CODE.to_owned(),
+        related: Vec::new(),
     }
 }

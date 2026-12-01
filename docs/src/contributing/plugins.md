@@ -1084,7 +1084,7 @@ A signature candela can name is declared with its types, whatever they are, and
 the call's result is typed as declared. A call passing the wrong types or the
 wrong number of arguments is refused when it runs, naming the parameter. A
 variadic signature, an untyped parameter, or an optional trailing argument has
-no such spelling, and is declared `any name(...)`, which candela accepts at any
+no such spelling, and is declared `fn name(...) -> any`, which candela accepts at any
 shape and leaves to the body.
 
 A function whose result has no shape narrower than that, a parsed document for

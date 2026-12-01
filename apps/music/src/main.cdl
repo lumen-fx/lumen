@@ -31,72 +31,61 @@ struct Track {
     file: string,
 }
 
-fn mk(id, idx, title, artist, album, dur, file) {
-    return Track {
-        id: id, idx: idx, title: title, artist: artist,
-        album: album, dur: dur, file: file,
-    };
+impl Track {
+    fn new(
+        id: string, idx: string, title: string, artist: string,
+        album: string, dur: string, file: string,
+    ) -> Track => Track { id, idx, title, artist, album, dur, file };
 }
 
 // The three playlists, rebuilt from the current key on demand. No shared
 // mutable list state; cross-call state (the selected key, the now-playing
 // id) lives in signals, which persist across handler invocations.
-fn playlist_tracks(key) {
-    let l = [];
-    if key == "pure" {
-        l.push(mk("tone-a440", "1", "Reference Tone A", "440 Hz", "Test Signals", "0:03", "assets/tone-a440.wav"));
-        l.push(mk("low-pulse", "2", "Low Pulse", "110 Hz", "Test Signals", "0:03", "assets/low-pulse.wav"));
-        return l;
-    }
-    if key == "moving" {
-        l.push(mk("rising-sweep", "1", "Rising Sweep", "220-880", "Test Signals", "0:04", "assets/rising-sweep.wav"));
-        l.push(mk("major-triad", "2", "Major Triad", "C-E-G", "Test Signals", "0:03", "assets/major-triad.wav"));
-        return l;
-    }
-    l.push(mk("carefree", "1", "Carefree", "Kevin MacLeod", "CC BY 4.0", "3:25", "assets/carefree.ogg"));
-    l.push(mk("wallpaper", "2", "Wallpaper", "Kevin MacLeod", "CC BY 4.0", "3:40", "assets/wallpaper.ogg"));
-    l.push(mk("cipher", "3", "Cipher", "Kevin MacLeod", "CC BY 4.0", "3:51", "assets/cipher.ogg"));
-    return l;
-}
+fn playlist_tracks(key: string) -> Track[] => match key {
+    "pure" => [
+        Track::new("tone-a440", "1", "Reference Tone A", "440 Hz", "Test Signals", "0:03", "assets/tone-a440.wav"),
+        Track::new("low-pulse", "2", "Low Pulse", "110 Hz", "Test Signals", "0:03", "assets/low-pulse.wav"),
+    ],
+    "moving" => [
+        Track::new("rising-sweep", "1", "Rising Sweep", "220-880", "Test Signals", "0:04", "assets/rising-sweep.wav"),
+        Track::new("major-triad", "2", "Major Triad", "C-E-G", "Test Signals", "0:03", "assets/major-triad.wav"),
+    ],
+    _ => [
+        Track::new("carefree", "1", "Carefree", "Kevin MacLeod", "CC BY 4.0", "3:25", "assets/carefree.ogg"),
+        Track::new("wallpaper", "2", "Wallpaper", "Kevin MacLeod", "CC BY 4.0", "3:40", "assets/wallpaper.ogg"),
+        Track::new("cipher", "3", "Cipher", "Kevin MacLeod", "CC BY 4.0", "3:51", "assets/cipher.ogg"),
+    ],
+};
 
-fn current_raw() {
-    let key = lumen::signal_get("playlist_name");
-    return playlist_tracks(key);
-}
+fn current_raw() -> Track[] => playlist_tracks(lumen::signal_get("playlist_name"));
 
-fn find_idx(list, id) {
-    let i = 0;
-    while i < list.len() {
+fn find_idx(list: Track[], id: string) -> int {
+    for i in 0..list.len() {
         if list[i].id == id { return i; }
-        i += 1;
     }
     return -1;
 }
 
-fn file_for(id) {
+fn file_for(id: string) -> string {
     let list = current_raw();
     let idx = find_idx(list, id);
-    if idx < 0 { return ""; }
-    return list[idx].file;
+    return if idx < 0 { "" } else { list[idx].file };
 }
 
-fn fmt_time(sec_f) {
+fn fmt_time(sec_f: float) -> string {
     let sec = int(sec_f);
     let m = sec / 60;
     let s = sec % 60;
-    if s < 10 { return string(m) + ":0" + string(s); }
-    return string(m) + ":" + string(s);
+    let pad = if s < 10 { ":0" } else { ":" };
+    return string(m) + pad + string(s);
 }
 
-fn pl_class(key, mine) {
-    if key == mine { return "pl pl-active"; }
-    return "pl";
-}
+fn pl_class(key: string, mine: string) -> string => if key == mine { "pl pl-active" } else { "pl" };
 
 // Spawn a <label class=cls> with text and append it under `row`. node_set_attr
 // splits the class string on whitespace (node_class_add would store the whole
 // string as a single class), so multi-class cells like "td num" resolve.
-fn add_cell(row, cls, text) {
+fn add_cell(row: int, cls: string, text: string) {
     let cell = lumen::node_spawn("label");
     lumen::node_set_attr(cell, "class", cls);
     lumen::node_set_text(cell, text);
@@ -107,13 +96,11 @@ fn add_cell(row, cls, text) {
 // row's flex layout and each cell's width / grow / wrap come from CSS classes;
 // only class, id, and text are set from the script, which all apply cleanly on
 // a spawned node (unlike raw layout attributes).
-fn add_row(container, t, now_id) {
-    let cls = "track";
-    if t.id == now_id { cls = "track track-now"; }
+fn add_row(container: int, t: Track, now_id: string) {
+    let cls = if t.id == now_id { "track track-now" } else { "track" };
     let row = lumen::node_spawn("row");
     lumen::node_set_attr(row, "class", cls);
-    let row_id = "tr|" + t.id;
-    lumen::node_set_attr(row, "id", row_id);
+    lumen::node_set_attr(row, "id", "tr|" + t.id);
     lumen::node_append(container, row);
     add_cell(row, "td num", t.idx);
     add_cell(row, "td grow", t.title);
@@ -128,8 +115,7 @@ fn add_row(container, t, now_id) {
 fn render_playlist() {
     let container = lumen::node_get_by_id("playlist");
     if container == 0 { return; }
-    let kids = lumen::node_children(container);
-    for k in kids {
+    for k in lumen::node_children(container) {
         lumen::node_remove(k);
     }
     let now_id = lumen::signal_get("now_id");
@@ -137,33 +123,30 @@ fn render_playlist() {
     for t in list {
         add_row(container, t, now_id);
     }
-    let count = string(list.len()) + " tracks";
-    lumen::signal_set("lib_count", count);
+    lumen::signal_set("lib_count", string(list.len()) + " tracks");
 }
 
 // Move the now-playing highlight without rebuilding the list: drop the class
 // from the previously highlighted row, add it to the new one. This is the
 // query + mutate update loop. Must run BEFORE now_id is overwritten.
-fn highlight_now(new_id) {
+fn highlight_now(new_id: string) {
     let old_id = lumen::signal_get("now_id");
     if old_id != "" {
-        let old_sel = "tr|" + old_id;
-        let o = lumen::node_get_by_id(old_sel);
+        let o = lumen::node_get_by_id("tr|" + old_id);
         if o != 0 { lumen::node_class_remove(o, "track-now"); }
     }
-    let new_sel = "tr|" + new_id;
-    let n = lumen::node_get_by_id(new_sel);
+    let n = lumen::node_get_by_id("tr|" + new_id);
     if n != 0 { lumen::node_class_add(n, "track-now"); }
 }
 
-fn set_meta(t) {
+fn set_meta(t: Track) {
     lumen::signal_set("now_id", t.id);
     lumen::signal_set("now_title", t.title);
     lumen::signal_set("now_artist", t.artist);
     lumen::signal_set("now_album", t.album);
 }
 
-fn play_track(id) {
+fn play_track(id: string) {
     let file = file_for(id);
     if file == "" { return; }
     let list = current_raw();
@@ -172,7 +155,7 @@ fn play_track(id) {
     highlight_now(t.id);
     set_meta(t);
     let started = signal<bool>("started");
-    if started.get() == false {
+    if !started.get() {
         // First playback: apply the slider's default (70%) before any sound.
         // The audio_* functions exist only when the lumen-audio module
         // loaded, so no boot path may touch one; the first play is the
@@ -183,17 +166,16 @@ fn play_track(id) {
     lumen::audio_play(file);
 }
 
-fn step_track(dir) {
+fn step_track(dir: int) {
     let list = current_raw();
-    let now_id = lumen::signal_get("now_id");
-    let idx = find_idx(list, now_id);
-    if idx < 0 { idx = 0; } else { idx = idx + dir; }
+    let idx = find_idx(list, lumen::signal_get("now_id"));
+    idx = if idx < 0 { 0 } else { idx + dir };
     if idx < 0 { idx = list.len() - 1; }
     if idx >= list.len() { idx = 0; }
     play_track(list[idx].id);
 }
 
-fn select_playlist(key, label) {
+fn select_playlist(key: string, label: string) {
     lumen::signal_set("playlist_name", key);
     lumen::signal_set("now_playlist", label);
     lumen::set_class("pl|tones", pl_class(key, "tones"));
@@ -204,16 +186,10 @@ fn select_playlist(key, label) {
 
 // Derived display signals. The recompute body is referenced by function name;
 // its parameters arrive as the current values of the declared dep signals.
-fn calc_position(p: float, d: float) {
-    if d > 0.5 { return (p / d) * 100.0; }
-    return 0.0;
-}
-fn calc_elapsed(p: float) { return fmt_time(p); }
-fn calc_total(d: float) { return fmt_time(d); }
-fn calc_glyph(playing: any) {
-    if playing == "true" { return "Pause"; }
-    return "Play";
-}
+fn calc_position(p: float, d: float) -> float => if d > 0.5 { (p / d) * 100.0 } else { 0.0 };
+fn calc_elapsed(p: float) -> string => fmt_time(p);
+fn calc_total(d: float) -> string => fmt_time(d);
+fn calc_glyph(playing: any) -> string => if playing == "true" { "Pause" } else { "Play" };
 
 fn on_start() {
     lumen::signal_set("playlist_name", "tones");
@@ -235,8 +211,7 @@ fn on_start() {
     // Seed the now-playing bar with the first track (paused, not loaded).
     let list = playlist_tracks("tones");
     set_meta(list[0]);
-    let count = string(list.len()) + " tracks";
-    lumen::signal_set("lib_count", count);
+    lumen::signal_set("lib_count", string(list.len()) + " tracks");
 
     lumen::on("click", "playpause", "toggle_play");
     lumen::on("click", "next", "handle_next");
@@ -262,8 +237,7 @@ fn toggle_play(id: any) {
         if started.get() {
             lumen::audio_resume();
         } else {
-            let now_id = lumen::signal_get("now_id");
-            play_track(now_id);
+            play_track(lumen::signal_get("now_id"));
         }
     }
 }
@@ -282,11 +256,9 @@ fn on_audio_end(path: string) { step_track(1); }
 fn on_slider(id: string, value: float) {
     if id == "seek" {
         let dur = signal<float>("audio_duration").get();
-        let target = (value / 100.0) * dur;
-        lumen::audio_seek(target);
+        lumen::audio_seek((value / 100.0) * dur);
     } else if id == "volume" {
-        let level = value / 100.0;
-        lumen::audio_volume(level);
+        lumen::audio_volume(value / 100.0);
     }
 }
 
@@ -294,8 +266,7 @@ fn on_slider(id: string, value: float) {
 // registered for them, so they fall through to on_click.
 fn on_click(id: string) {
     if id.starts_with("tr|") {
-        let track_id = id[3..id.len()];
-        play_track(track_id);
+        play_track(id[3..]);
     }
 }
 

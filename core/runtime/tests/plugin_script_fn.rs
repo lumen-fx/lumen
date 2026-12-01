@@ -186,7 +186,7 @@ fn a_candela_app_may_declare_the_namespace_itself() {
     let app = app_with(
         r#"
 host "native" {
-    any greet(...);
+    fn greet(...) -> any;
 }
 
 fn on_start() {

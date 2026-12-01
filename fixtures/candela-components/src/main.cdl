@@ -5,13 +5,13 @@
 import "lumen.cdl";
 
 // One argument, read once when the instance is built.
-fn Home(name) {
+fn Home(name: string) {
     return lmn!(<label class="home" text="home for $name"/>);
 }
 
 // A `<for>` inside a block meets two scopes: `$prefix` is the argument the
 // instance was built with, `{row.title}` is the record the reconciler renders.
-fn Rows(prefix) {
+fn Rows(prefix: string) {
     return lmn!(
         <column class="rows">
             <for each="rows" key="id">
@@ -34,17 +34,17 @@ fn App() {
 
 // Two levels, with the prop forwarded down. Neither function has anything to
 // work out, so both are baked and `<Outer t="x"/>` needs no call.
-fn Inner(t) {
+fn Inner(t: string) {
     return lmn!(<label class="inner" text="in $t"/>);
 }
 
-fn Outer(t) {
+fn Outer(t: string) {
     return lmn!(<column class="outer"><Inner t="$t"/></column>);
 }
 
 // A body that is one component element: this block is a fragment whose single
 // root is that use site, which is what markup naming `Passthru` reaches.
-fn Passthru(t) {
+fn Passthru(t: string) {
     return lmn!(<Inner t="$t"/>);
 }
 

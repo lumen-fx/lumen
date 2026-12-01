@@ -18,9 +18,9 @@ fn ty_name(ty: &ScriptTy) -> String {
 /// The declaration line that binds `f`, without indentation.
 ///
 /// ```text
-/// set_text(string, string);
-/// string local_id(string, string);
-/// any parse_json(...);
+/// fn set_text(id: string, text: string);
+/// fn local_id(scope: string, id: string) -> string;
+/// fn parse_json(...) -> any;
 /// ```
 ///
 /// A signature candela cannot name is bound variadically, and candela rejects
@@ -28,13 +28,18 @@ fn ty_name(ty: &ScriptTy) -> String {
 /// the binding rather than the signature.
 pub fn declaration(f: &ScriptFn) -> String {
     if !crate::host_fns::binds_typed(f) {
-        return format!("any {}(...);", f.name);
+        return format!("fn {}(...) -> any;", f.name);
     }
-    let params: Vec<String> = f.sig.params.iter().map(|p| ty_name(&p.ty)).collect();
+    let params: Vec<String> = f
+        .sig
+        .params
+        .iter()
+        .map(|p| format!("{}: {}", p.name, ty_name(&p.ty)))
+        .collect();
     let args = params.join(", ");
     match f.sig.ret {
-        ScriptTy::Unit => format!("{}({args});", f.name),
-        ref ret => format!("{} {}({args});", ty_name(ret), f.name),
+        ScriptTy::Unit => format!("fn {}({args});", f.name),
+        ref ret => format!("fn {}({args}) -> {};", f.name, ty_name(ret)),
     }
 }
 
@@ -260,22 +265,25 @@ mod tests {
             .param("text", T::Str)
             .ret(T::Unit)
             .build(|_| Ok(ScriptValue::Unit));
-        assert_eq!(declaration(&f), "set_text(string, string);");
+        assert_eq!(declaration(&f), "fn set_text(id: string, text: string);");
     }
 
     #[test]
-    fn a_declared_return_leads_the_line() {
+    fn a_declared_return_follows_the_arrow() {
         let f = probe("node_rect")
             .param("node", T::Int)
             .ret(T::Map(Box::new(T::Float)))
             .build(|_| Ok(ScriptValue::Unit));
-        assert_eq!(declaration(&f), "{string: float} node_rect(int);");
+        assert_eq!(
+            declaration(&f),
+            "fn node_rect(node: int) -> {string: float};"
+        );
 
         let f = probe("node_query")
             .param("selector", T::Str)
             .ret(T::Array(Box::new(T::Int)))
             .build(|_| Ok(ScriptValue::Unit));
-        assert_eq!(declaration(&f), "int[] node_query(string);");
+        assert_eq!(declaration(&f), "fn node_query(selector: string) -> int[];");
     }
 
     /// Both open spellings of a return reach the same declaration: a result
@@ -286,16 +294,16 @@ mod tests {
             .param("text", T::Str)
             .ret(T::Dynamic)
             .build(|_| Ok(ScriptValue::Unit));
-        assert_eq!(declaration(&f), "any parse_json(...);");
+        assert_eq!(declaration(&f), "fn parse_json(...) -> any;");
 
         let f = probe("undeclared")
             .param("text", T::Str)
             .ret(T::Any)
             .build(|_| Ok(ScriptValue::Unit));
-        assert_eq!(declaration(&f), "any undeclared(...);");
+        assert_eq!(declaration(&f), "fn undeclared(...) -> any;");
 
         let f = probe("log").variadic().build(|_| Ok(ScriptValue::Unit));
-        assert_eq!(declaration(&f), "any log(...);");
+        assert_eq!(declaration(&f), "fn log(...) -> any;");
     }
 
     /// A shape no builtin uses declares typed all the same: the signature
@@ -308,7 +316,7 @@ mod tests {
             .ret(T::Float)
             .build(|_| Ok(ScriptValue::Unit));
         assert!(crate::host_fns::binds_typed(&f));
-        assert_eq!(declaration(&f), "float mix(float, float);");
+        assert_eq!(declaration(&f), "fn mix(a: float, b: float) -> float;");
     }
 
     /// A struct parameter is declared by name in the function's line and as a
@@ -334,7 +342,7 @@ mod tests {
             .param("opts", T::Struct(opts))
             .ret(T::Unit)
             .build(|_| Ok(ScriptValue::Unit));
-        assert_eq!(declaration(&f), "bool run(Options);");
+        assert_eq!(declaration(&f), "fn run(opts: Options) -> bool;");
         let fns = [f, g];
         assert_eq!(
             struct_declarations(&fns),

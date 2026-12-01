@@ -32,10 +32,10 @@ fn rec(
 
 const SRC: &str = r#"
 host "lumen" {
-    int node_get_by_id(string);
-    int node_parent(int);
-    int node_closest(int, string);
-    bool node_valid(int);
+    fn node_get_by_id(id: string) -> int;
+    fn node_parent(node: int) -> int;
+    fn node_closest(node: int, selector: string) -> int;
+    fn node_valid(node: int) -> bool;
 }
 fn probe_save() { return lumen::node_get_by_id("save"); }
 fn probe_parent(h) { return lumen::node_parent(h); }

@@ -11,9 +11,7 @@ fn on_start() {
 
 // The derived signal's body. The runtime recomputes it on the tick after it is
 // registered, so a page that ticks sees `shout` without ever calling it.
-fn compute_shout(greeting: string) -> string {
-    return greeting + "!";
-}
+fn compute_shout(greeting: string) -> string => greeting + "!";
 
 // Exported: every parameter is annotated - here, none - so the runtime can
 // call it by name.

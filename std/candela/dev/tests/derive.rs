@@ -12,9 +12,9 @@ use lumen_script::{ScriptHost, ScriptValue};
 
 const HEADER: &str = r#"
 host "lumen" {
-    derive(string, string[], string);
-    signal_set_int(string, int);
-    int signal_get_int(string);
+    fn derive(name: string, inputs: string[], handler: string);
+    fn signal_set_int(name: string, value: int);
+    fn signal_get_int(name: string) -> int;
 }
 "#;
 

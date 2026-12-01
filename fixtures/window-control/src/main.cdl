@@ -10,7 +10,7 @@ fn on_ready() {
     lumen::set_timeout("report", 250);
 }
 
-fn on_timer(name) {
+fn on_timer(name: string) {
     if name == "report" {
         // The platform applies the change on its own time, and a slow first
         // frame can hold it back; look again until the window has it, or
@@ -33,7 +33,7 @@ fn on_timer(name) {
     }
 }
 
-fn on_close() {
+fn on_close() -> bool {
     let size = window::size();
     print("window-check on_close title=" + window::title() + " size=" + string(size[0]) + "x" + string(size[1]));
     let closes = signal<int>("closes");
