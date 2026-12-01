@@ -50,6 +50,18 @@ pub use boot::boot;
 // reach one implementation.
 pub use lumen_portable::{assemble, hosts};
 
+/// The artifact format this runtime reads, in the custom section `lumenc web`
+/// looks for before it pairs a site with this module (see
+/// [`lumen_ir::format_marker`]). A site built by a `lumenc` that writes
+/// another format is refused at build time instead of failing in the browser.
+///
+/// The section name is written out because the attribute takes a literal; a
+/// test holds it to [`lumen_ir::format_marker::WASM_SECTION`].
+#[cfg(target_arch = "wasm32")]
+#[unsafe(link_section = "lumen-artifact-format")]
+#[used]
+static ARTIFACT_FORMAT: [u8; 2] = lumen_ir::format_marker::WASM_PAYLOAD;
+
 /// Name the load failure reports when the page supplies no better one. A page
 /// has one: the manifest records the path every script was emitted to.
 const DEFAULT_SCRIPT_URI: &str = "<script>";

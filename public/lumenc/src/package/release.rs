@@ -6,7 +6,7 @@
 //! a release nobody published. Everything that needs to name one asks here
 //! instead, and the answer comes from the releases page.
 //!
-//! Two things can answer, in this order:
+//! Four things can answer, in this order:
 //!
 //! * The install receipt. An installed toolchain came from a release, and the
 //!   receipt's `version` line records which one. That release stays the answer
@@ -16,21 +16,34 @@
 //!   pinned version is the version the installer wrote. A receipt that says
 //!   `nightly` names the rolling nightly prerelease, whose files are published
 //!   under the `nightly` tag rather than a version.
-//! * The releases page. A copy that was not installed, such as a cargo build
-//!   or an unpacked portable zip, has no receipt, so the newest published
-//!   release answers. `<repo>/releases/latest` redirects to it, and the last
-//!   path segment of that redirect is the tag.
+//! * The release this binary was built for. The release and nightly workflows
+//!   set `LUMEN_RELEASE_TAG` (`vX.Y.Z`, or `nightly`) when they build `lumenc`,
+//!   and the build keeps it, so an unpacked portable zip draws on the release
+//!   it was published in without a receipt. A nightly names the nightly
+//!   prerelease here, never the numbered release that later carries its
+//!   version number. A cargo build has no such tag.
+//! * This build's own release, if the releases page has published it. A copy
+//!   with neither, such as a cargo build or a `cargo install`, asks whether
+//!   `v{CARGO_PKG_VERSION}` exists: a HEAD on that release's `sha256sums.txt`,
+//!   which is there once the release's files are up. The number is a question
+//!   to the page, never a URL taken on faith, so a build of an untagged
+//!   version finds nothing and moves on.
+//! * The newest published release. `<repo>/releases/latest` redirects to it,
+//!   and the last path segment of that redirect is the tag. A build whose
+//!   artifact format the newest release's runtime does not read is stopped by
+//!   the format check (see `crate::package::runtime_format`) rather than here.
 //!
-//! When neither answers, the caller gets a message saying which case it hit: a
+//! When none answers, the caller gets a message saying which case it hit: a
 //! repository with no releases and a releases page that cannot be reached are
 //! different problems with different fixes.
 //!
-//! The request is a HEAD through `curl` (or `wget`), read for the redirect's
-//! `location:` header. That avoids the GitHub JSON API, whose anonymous rate
-//! limit is per source IP and is shared by everyone behind one NAT. The answer
-//! is remembered for a day under the user cache directory, so a machine that
-//! resolves twice in a row makes one request, and a machine that is offline
-//! today still has the answer the page gave yesterday.
+//! The requests are HEADs through `curl` (or `wget`), read for the status line
+//! and the redirect's `location:` header. That avoids the GitHub JSON API,
+//! whose anonymous rate limit is per source IP and is shared by everyone
+//! behind one NAT. The answers are remembered for a day under the user cache
+//! directory, so a machine that resolves twice in a row makes no second
+//! request, and a machine that is offline today still has the answers the
+//! page gave yesterday.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -122,35 +135,78 @@ pub fn asset_base(release: &Release) -> String {
 }
 
 /// The version this binary was built as. It says what this copy is, never what
-/// is published, so it belongs in messages and in `--version` output and
-/// nowhere else.
+/// is published, so it belongs in messages and in `--version` output, and in
+/// the question [`resolve`] asks the releases page about this build's own
+/// release, and nowhere else.
 pub fn current() -> &'static str {
     env!("CARGO_PKG_VERSION")
 }
 
+/// The tag the release or nightly workflow built this binary for, when one
+/// did. Set from the workflow, never from the version number: a nightly's
+/// number is the next release's.
+const BUILT_RELEASE_TAG: Option<&str> = option_env!("LUMEN_RELEASE_TAG");
+
+/// The release this binary was built for, when the workflow that built it
+/// said. `None` for a cargo build.
+#[must_use]
+pub fn built_release() -> Option<Release> {
+    BUILT_RELEASE_TAG.and_then(release_named)
+}
+
+/// The release a tag or version names: `nightly`, or a version with or
+/// without its `v`. Anything else names none.
+fn release_named(value: &str) -> Option<Release> {
+    let value = value.trim();
+    if value == NIGHTLY {
+        return Some(Release::Nightly);
+    }
+    let value = value.strip_prefix('v').unwrap_or(value);
+    parse_version(value).map(|_| Release::Version(value.to_string()))
+}
+
 /// The release this toolchain downloads published files from.
 ///
-/// An installed copy answers from its receipt without a request. Anything else
-/// asks the releases page, and the answer is kept for a day.
+/// An installed copy answers from its receipt, and a release build from the
+/// tag it was built for, without a request. Anything else asks the releases
+/// page whether this build's own release exists, then for the newest one, and
+/// each answer is kept for a day.
 pub fn resolve() -> Result<Release, Unresolved> {
     let receipt = receipt_text();
     let now = unix_now().unwrap_or(0);
-    let answer = decide(receipt.as_deref(), &read_state(), now, fetch_latest)?;
-    if let Answer::Asked(version) = &answer {
-        write_state(now, Some(version));
+    let before = read_state();
+    let mut state = before.clone();
+    let answer = decide(
+        receipt.as_deref(),
+        built_release(),
+        current(),
+        &mut state,
+        now,
+        &mut ReleasesPage,
+    )?;
+    if state != before
+        && let Some(path) = state_path()
+    {
+        write_full_state_at(&path, &state);
     }
     Ok(answer.into_release())
 }
 
-/// Which of the things that can name a release did, so a caller knows whether
-/// the answer is worth writing down and a reader can tell the paths apart.
+/// Which of the things that can name a release did, so a reader can tell the
+/// paths apart.
 #[derive(Debug, PartialEq, Eq)]
 enum Answer {
     /// The receipt named the release this copy was installed from.
     Installed(Release),
-    /// The answer from an earlier run was still inside its day.
+    /// The workflow that built this binary named its release.
+    Built(Release),
+    /// The releases page has published this build's own version, now or
+    /// within the day, or did the last time it could be reached.
+    Own(String),
+    /// The newest-release answer from an earlier run was still inside its
+    /// day.
     Remembered(String),
-    /// The releases page answered just now.
+    /// The releases page named the newest release just now.
     Asked(String),
     /// The page could not be reached, so the last answer it gave stands.
     Stale(String),
@@ -159,23 +215,61 @@ enum Answer {
 impl Answer {
     fn into_release(self) -> Release {
         match self {
-            Answer::Installed(release) => release,
-            Answer::Remembered(v) | Answer::Asked(v) | Answer::Stale(v) => Release::Version(v),
+            Answer::Installed(release) | Answer::Built(release) => release,
+            Answer::Own(v) | Answer::Remembered(v) | Answer::Asked(v) | Answer::Stale(v) => {
+                Release::Version(v)
+            }
         }
     }
 }
 
+/// What the releases page says about one release's files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Probe {
+    /// The release is published: its `sha256sums.txt` is there.
+    Published,
+    /// The page answered, and no such release exists.
+    Missing,
+    /// The request did not get through, or the answer said neither.
+    Unreachable,
+}
+
+/// The two questions [`decide`] asks the releases page. A trait so a test can
+/// stand in for the network.
+trait Page {
+    /// The newest published version.
+    fn latest(&mut self) -> Result<String, Unresolved>;
+    /// Whether `version` is published.
+    fn published(&mut self, version: &str) -> Probe;
+}
+
+/// The releases page itself.
+struct ReleasesPage;
+
+impl Page for ReleasesPage {
+    fn latest(&mut self) -> Result<String, Unresolved> {
+        fetch_latest()
+    }
+
+    fn published(&mut self, version: &str) -> Probe {
+        probe_published(version)
+    }
+}
+
 /// The whole decision, with everything it reads handed to it: the install
-/// receipt, what an earlier run wrote down, the time, and a way to ask the
-/// releases page.
+/// receipt, the release this binary was built for, its version, what an
+/// earlier run wrote down, the time, and a way to ask the releases page.
+/// What the page answers is written into `state` for the caller to keep.
 ///
 /// Separating this from the reading is what lets the rules be checked without
 /// a network, a receipt on disk, or a clock.
 fn decide(
     receipt: Option<&str>,
-    state: &State,
+    built: Option<Release>,
+    own: &str,
+    state: &mut State,
     now: u64,
-    ask: impl FnOnce() -> Result<String, Unresolved>,
+    page: &mut impl Page,
 ) -> Result<Answer, Unresolved> {
     // An installed copy came from a release, and its own release is the one
     // whose files match the compiler sitting beside them. A pinned install
@@ -183,13 +277,24 @@ fn decide(
     if let Some(installed) = receipt.and_then(installed_release) {
         return Ok(Answer::Installed(installed));
     }
+    // A release build knows which release published it, nightly included.
+    if let Some(built) = built {
+        return Ok(Answer::Built(built));
+    }
+    if let Some(answer) = own_release(own, state, now, page) {
+        return Ok(answer);
+    }
     if now.saturating_sub(state.checked_at) < INTERVAL_SECS
         && let Some(remembered) = state.latest.clone()
     {
         return Ok(Answer::Remembered(remembered));
     }
-    match ask() {
-        Ok(latest) => Ok(Answer::Asked(latest)),
+    match page.latest() {
+        Ok(latest) => {
+            state.checked_at = now;
+            state.latest = Some(latest.clone());
+            Ok(Answer::Asked(latest))
+        }
         // Yesterday's answer came from the page too, so an unreachable page
         // falls back to it rather than to a number this binary made up. A
         // repository that has dropped its releases is a different answer and
@@ -201,6 +306,68 @@ fn decide(
             .ok_or(Unresolved::Unreachable),
         Err(other) => Err(other),
     }
+}
+
+/// This build's own release, when the releases page has published it.
+///
+/// A remembered answer inside its day stands, whichever way it went. Past the
+/// day the page is asked again; a page that cannot be reached leaves a
+/// remembered "published" standing, since a release does not disappear, and
+/// otherwise moves on to the newest release.
+fn own_release(own: &str, state: &mut State, now: u64, page: &mut impl Page) -> Option<Answer> {
+    parse_version(own)?;
+    let remembered = state.own.as_ref().filter(|probe| probe.version == own);
+    if let Some(probe) = remembered
+        && now.saturating_sub(probe.checked_at) < INTERVAL_SECS
+    {
+        return probe.published.then(|| Answer::Own(own.to_string()));
+    }
+    let published = match page.published(own) {
+        Probe::Published => true,
+        Probe::Missing => false,
+        Probe::Unreachable => {
+            return remembered
+                .is_some_and(|probe| probe.published)
+                .then(|| Answer::Own(own.to_string()));
+        }
+    };
+    state.own = Some(OwnProbe {
+        version: own.to_string(),
+        checked_at: now,
+        published,
+    });
+    published.then(|| Answer::Own(own.to_string()))
+}
+
+/// Whether `version`'s release is published, read off a HEAD on its
+/// `sha256sums.txt`: GitHub redirects a published asset to its storage and
+/// answers 404 for one that is not there.
+fn probe_published(version: &str) -> Probe {
+    let url = format!(
+        "{}/sha256sums.txt",
+        asset_base(&Release::Version(version.to_string()))
+    );
+    probe_from_headers(&head_request(&url, false).unwrap_or_default())
+}
+
+/// What the status line of a HEAD on a release asset says.
+fn probe_from_headers(headers: &str) -> Probe {
+    match parse_status(headers) {
+        Some(200 | 301 | 302 | 303 | 307 | 308) => Probe::Published,
+        Some(404) => Probe::Missing,
+        _ => Probe::Unreachable,
+    }
+}
+
+/// The status code of the last HTTP status line, which is the final answer
+/// when a proxy answered first.
+fn parse_status(headers: &str) -> Option<u16> {
+    headers
+        .lines()
+        .rev()
+        .map(str::trim)
+        .filter(|line| line.starts_with("HTTP/"))
+        .find_map(|line| line.split_whitespace().nth(1)?.parse().ok())
 }
 
 /// Why the releases page could not name a release.
@@ -225,7 +392,7 @@ impl std::error::Error for Unresolved {}
 
 /// The newest published release, asked for now.
 pub(crate) fn fetch_latest() -> Result<String, Unresolved> {
-    let headers = head_request(&latest_url()).ok_or(Unresolved::Unreachable)?;
+    let headers = head_request(&latest_url(), true).ok_or(Unresolved::Unreachable)?;
     version_from_headers(&headers)
 }
 
@@ -238,7 +405,7 @@ pub(crate) fn fetch_latest() -> Result<String, Unresolved> {
 /// together, because the caller says the same thing either way: the tag could
 /// not be read.
 pub fn latest_tag(repo: &str) -> Option<String> {
-    let headers = head_request(&format!("https://github.com/{repo}/releases/latest"))?;
+    let headers = head_request(&format!("https://github.com/{repo}/releases/latest"), true)?;
     let tag = parse_location_tag(&headers)?;
     parse_version(tag.strip_prefix('v').unwrap_or(&tag)).map(|_| tag)
 }
@@ -257,10 +424,12 @@ fn version_from_headers(headers: &str) -> Result<String, Unresolved> {
 
 /// HEAD `url` and hand back whatever the tool printed. curl writes headers to
 /// stdout, wget to stderr, so both streams are returned joined. A missing curl
-/// (spawn error, not a failed request) falls back to wget.
-fn head_request(url: &str) -> Option<String> {
+/// (spawn error, not a failed request) falls back to wget. `fail` has curl
+/// print nothing for an error status; without it a 404 comes back as headers,
+/// which is how a probe tells a missing release from an unreachable page.
+fn head_request(url: &str, fail: bool) -> Option<String> {
     let curl = Command::new("curl")
-        .args(["-fsSI", "--max-time", "4", url])
+        .args([if fail { "-fsSI" } else { "-sSI" }, "--max-time", "4", url])
         .output();
     let out = match curl {
         Ok(out) => out,
@@ -336,12 +505,7 @@ fn receipt_path_from(exe: &Path) -> Option<PathBuf> {
 /// receipt at all, so the releases page answers instead of a malformed URL
 /// being built.
 pub(crate) fn installed_release(receipt: &str) -> Option<Release> {
-    let value = receipt_field(receipt, "version")?;
-    if value == NIGHTLY {
-        return Some(Release::Nightly);
-    }
-    let value = value.strip_prefix('v').unwrap_or(&value).to_string();
-    parse_version(&value).map(|_| Release::Version(value))
+    release_named(&receipt_field(receipt, "version")?)
 }
 
 /// Whether a receipt records a pinned install. Pinning is a decision, so a
@@ -366,11 +530,22 @@ fn receipt_field(receipt: &str, key: &str) -> Option<String> {
 
 // --- the remembered answer ----------------------------------------------------
 
-/// When the releases page was last asked, and the newest release it named.
-#[derive(Default, PartialEq, Eq, Debug)]
+/// When the releases page was last asked, the newest release it named, and
+/// what it said about this build's own release.
+#[derive(Default, Clone, PartialEq, Eq, Debug)]
 pub(crate) struct State {
     pub(crate) checked_at: u64,
     pub(crate) latest: Option<String>,
+    pub(crate) own: Option<OwnProbe>,
+}
+
+/// What the releases page said about one version's release, and when. Kept
+/// per version, so a build of another version asks again.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) struct OwnProbe {
+    pub(crate) version: String,
+    pub(crate) checked_at: u64,
+    pub(crate) published: bool,
 }
 
 /// `$XDG_CACHE_HOME/lumen`, or `~/.cache/lumen`.
@@ -409,8 +584,14 @@ pub(crate) fn read_state_at(path: &Path) -> State {
         .unwrap_or_default()
 }
 
-/// Reads the two-key state file. Unknown keys and malformed lines are ignored,
-/// so a file from a future version still parses as far as it can.
+/// Reads the state file. Unknown keys and malformed lines are ignored, so a
+/// file from a future version still parses as far as it can.
+///
+/// ```text
+/// checked <unix seconds>
+/// latest <version>
+/// own <version> <unix seconds> published|missing
+/// ```
 fn parse_state(text: &str) -> State {
     let mut state = State::default();
     for line in text.lines() {
@@ -418,34 +599,65 @@ fn parse_state(text: &str) -> State {
         match (parts.next(), parts.next()) {
             (Some("checked"), Some(v)) => state.checked_at = v.parse().unwrap_or(0),
             (Some("latest"), Some(v)) => state.latest = Some(v.to_string()),
+            (Some("own"), Some(version)) => {
+                let checked_at = parts.next().and_then(|v| v.parse().ok());
+                let published = match parts.next() {
+                    Some("published") => Some(true),
+                    Some("missing") => Some(false),
+                    _ => None,
+                };
+                if let (Some(checked_at), Some(published)) = (checked_at, published) {
+                    state.own = Some(OwnProbe {
+                        version: version.to_string(),
+                        checked_at,
+                        published,
+                    });
+                }
+            }
             _ => {}
         }
     }
     state
 }
 
-fn format_state(checked_at: u64, latest: Option<&str>) -> String {
-    let mut out = format!("checked {checked_at}\n");
-    if let Some(latest) = latest {
+fn format_state(state: &State) -> String {
+    let mut out = format!("checked {}\n", state.checked_at);
+    if let Some(latest) = &state.latest {
         out.push_str(&format!("latest {latest}\n"));
+    }
+    if let Some(own) = &state.own {
+        let said = if own.published {
+            "published"
+        } else {
+            "missing"
+        };
+        out.push_str(&format!("own {} {} {said}\n", own.version, own.checked_at));
     }
     out
 }
 
-/// Records the answer. A failure to write costs one extra request later, so it
-/// is not worth reporting.
-pub(crate) fn write_state(checked_at: u64, latest: Option<&str>) {
-    if let Some(path) = state_path() {
-        write_state_at(&path, checked_at, latest);
-    }
+/// Records the newest-release answer in the file at `path`, creating the
+/// directory it sits in and keeping what the file says about this build's own
+/// release. A failure to write costs one extra request later, so it is not
+/// worth reporting.
+pub(crate) fn write_state_at(path: &Path, checked_at: u64, latest: Option<&str>) {
+    let own = read_state_at(path).own;
+    write_full_state_at(
+        path,
+        &State {
+            checked_at,
+            latest: latest.map(str::to_string),
+            own,
+        },
+    );
 }
 
-/// Records the answer in the file at `path`, creating the directory it sits in.
-pub(crate) fn write_state_at(path: &Path, checked_at: u64, latest: Option<&str>) {
+/// Records every answer in `state` in the file at `path`.
+fn write_full_state_at(path: &Path, state: &State) {
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    let _ = std::fs::write(path, format_state(checked_at, latest));
+    let _ = std::fs::write(path, format_state(state));
 }
 
 pub(crate) fn unix_now() -> Option<u64> {
@@ -496,59 +708,108 @@ mod tests {
     /// The same, pinned by `install.sh --version`.
     const PINNED: &str = "version 0.1.0\ntarget linux-x86_64\npinned 0.1.0\nfile bin/lumenc\n";
 
-    /// A page that answers with `latest`, and a count of how often it was
-    /// asked, so a test can prove a path made no request at all.
-    fn page(
+    /// A releases page standing in for the network: what it answers for the
+    /// newest release and for the probe, and how often each was asked, so a
+    /// test can prove a path made no request at all.
+    struct FakePage {
         latest: Result<String, Unresolved>,
-        asked: &std::cell::Cell<u32>,
-    ) -> impl FnOnce() -> Result<String, Unresolved> {
-        move || {
-            asked.set(asked.get() + 1);
-            latest
+        published: Probe,
+        asked_latest: u32,
+        probed: Vec<String>,
+    }
+
+    impl FakePage {
+        /// A page whose newest release is `latest` and which has not
+        /// published this build's own version.
+        fn new(latest: Result<String, Unresolved>) -> Self {
+            Self {
+                latest,
+                published: Probe::Missing,
+                asked_latest: 0,
+                probed: Vec::new(),
+            }
         }
+
+        fn publishing(mut self, probe: Probe) -> Self {
+            self.published = probe;
+            self
+        }
+
+        fn requests(&self) -> usize {
+            self.asked_latest as usize + self.probed.len()
+        }
+    }
+
+    impl Page for FakePage {
+        fn latest(&mut self) -> Result<String, Unresolved> {
+            self.asked_latest += 1;
+            self.latest.clone()
+        }
+
+        fn published(&mut self, version: &str) -> Probe {
+            self.probed.push(version.to_string());
+            self.published
+        }
+    }
+
+    /// The version these tests' builds carry.
+    const OWN: &str = "0.0.13";
+
+    /// The decision for a build of [`OWN`] with no release tag.
+    fn run(
+        receipt: Option<&str>,
+        state: &mut State,
+        now: u64,
+        page: &mut FakePage,
+    ) -> Result<Answer, Unresolved> {
+        decide(receipt, None, OWN, state, now, page)
     }
 
     fn remembered(checked_at: u64, latest: &str) -> State {
         State {
             checked_at,
             latest: Some(latest.to_string()),
+            own: None,
         }
+    }
+
+    fn own_probe(checked_at: u64, published: bool) -> Option<OwnProbe> {
+        Some(OwnProbe {
+            version: OWN.to_string(),
+            checked_at,
+            published,
+        })
     }
 
     /// An installed toolchain uses the release it was installed from, and
     /// makes no request to find that out.
     #[test]
     fn an_installed_copy_answers_from_its_receipt() {
-        let asked = std::cell::Cell::new(0);
-        let answer = decide(
-            Some(RECEIPT),
-            &State::default(),
-            1_000_000,
-            page(Ok("9.9.9".to_string()), &asked),
-        );
+        let mut page = FakePage::new(Ok("9.9.9".to_string())).publishing(Probe::Published);
+        let answer = run(Some(RECEIPT), &mut State::default(), 1_000_000, &mut page);
         assert_eq!(
             answer,
             Ok(Answer::Installed(Release::Version("0.1.0".to_string())))
         );
-        assert_eq!(asked.get(), 0, "the receipt already answered");
+        assert_eq!(page.requests(), 0, "the receipt already answered");
     }
 
     /// A pin holds because the installer wrote the pinned version as the
     /// installed one: the newest release does not enter into it.
     #[test]
     fn a_pinned_copy_stays_on_the_version_it_was_pinned_to() {
-        let asked = std::cell::Cell::new(0);
-        let answer = decide(
+        let mut page = FakePage::new(Ok("9.9.9".to_string()));
+        let answer = run(
             Some(PINNED),
-            &remembered(1_000_000, "9.9.9"),
+            &mut remembered(1_000_000, "9.9.9"),
             1_000_000,
-            page(Ok("9.9.9".to_string()), &asked),
+            &mut page,
         );
         assert_eq!(
             answer.map(Answer::into_release),
             Ok(Release::Version("0.1.0".to_string()))
         );
-        assert_eq!(asked.get(), 0);
+        assert_eq!(page.requests(), 0);
         assert!(is_pinned_receipt(PINNED));
         assert!(!is_pinned_receipt(RECEIPT));
     }
@@ -557,7 +818,6 @@ mod tests {
     /// so the page does. A damaged line must not become part of a URL.
     #[test]
     fn a_damaged_receipt_falls_through_to_the_page() {
-        let asked = std::cell::Cell::new(0);
         for receipt in [
             "target linux-x86_64\n",
             "version not-a-number\n",
@@ -565,14 +825,15 @@ mod tests {
         ] {
             assert_eq!(installed_release(receipt), None, "{receipt:?}");
         }
-        let answer = decide(
+        let mut page = FakePage::new(Ok("0.3.0".to_string()));
+        let answer = run(
             Some("version wobble\n"),
-            &State::default(),
+            &mut State::default(),
             1_000_000,
-            page(Ok("0.3.0".to_string()), &asked),
+            &mut page,
         );
         assert_eq!(answer, Ok(Answer::Asked("0.3.0".to_string())));
-        assert_eq!(asked.get(), 1);
+        assert_eq!(page.asked_latest, 1);
     }
 
     /// A receipt records the bare version, but a `v` prefix is tolerated
@@ -590,15 +851,15 @@ mod tests {
     /// for another compiler.
     #[test]
     fn a_nightly_receipt_names_the_nightly_prerelease() {
-        let asked = std::cell::Cell::new(0);
-        let answer = decide(
+        let mut page = FakePage::new(Ok("0.0.8".to_string()));
+        let answer = run(
             Some("version nightly\npinned nightly\n"),
-            &State::default(),
+            &mut State::default(),
             1_000_000,
-            page(Ok("0.0.8".to_string()), &asked),
+            &mut page,
         );
         assert_eq!(answer, Ok(Answer::Installed(Release::Nightly)));
-        assert_eq!(asked.get(), 0, "the receipt already answered");
+        assert_eq!(page.requests(), 0, "the receipt already answered");
         assert!(Release::Nightly.is_build_of("0.0.9"));
         assert_eq!(Release::Nightly.cache_name(), "nightly");
         assert_eq!(Release::Nightly.to_string(), "the nightly prerelease");
@@ -608,77 +869,225 @@ mod tests {
         );
     }
 
+    /// A binary the release workflow built names its release without a
+    /// request, and a nightly names the nightly prerelease even though its
+    /// version number is the next release's.
+    #[test]
+    fn a_release_build_answers_from_the_tag_it_was_built_for() {
+        for (tag, release) in [
+            ("v0.0.13", Release::Version("0.0.13".to_string())),
+            ("nightly", Release::Nightly),
+        ] {
+            let mut page = FakePage::new(Ok("0.0.12".to_string())).publishing(Probe::Published);
+            let built = release_named(tag);
+            assert_eq!(built.as_ref(), Some(&release), "{tag}");
+            let answer = decide(
+                None,
+                built,
+                OWN,
+                &mut State::default(),
+                1_000_000,
+                &mut page,
+            );
+            assert_eq!(answer, Ok(Answer::Built(release)), "{tag}");
+            assert_eq!(page.requests(), 0, "{tag}: the tag already answered");
+        }
+        // A receipt still wins: an installed copy resolves from its receipt.
+        let mut page = FakePage::new(Ok("0.0.12".to_string()));
+        let answer = decide(
+            Some(RECEIPT),
+            Some(Release::Nightly),
+            OWN,
+            &mut State::default(),
+            1_000_000,
+            &mut page,
+        );
+        assert_eq!(
+            answer,
+            Ok(Answer::Installed(Release::Version("0.1.0".to_string())))
+        );
+        // An empty or damaged tag names nothing, so the build asks the page.
+        assert_eq!(release_named(""), None);
+        assert_eq!(release_named("main"), None);
+    }
+
+    /// A copy with no receipt and no tag whose own version is published
+    /// draws on that release, not the newest one, and remembers the answer.
+    #[test]
+    fn a_published_own_version_answers_before_the_newest_release() {
+        let mut page = FakePage::new(Ok("0.0.14".to_string())).publishing(Probe::Published);
+        let mut state = State::default();
+        let answer = run(None, &mut state, 1_000_000, &mut page);
+        assert_eq!(answer, Ok(Answer::Own(OWN.to_string())));
+        assert_eq!(page.probed, [OWN]);
+        assert_eq!(page.asked_latest, 0, "the probe already answered");
+        assert_eq!(state.own, own_probe(1_000_000, true));
+    }
+
+    /// An unreleased version (a build of main ahead of its tag) finds
+    /// nothing, and the newest release answers as before.
+    #[test]
+    fn an_unpublished_own_version_falls_back_to_the_newest_release() {
+        let mut page = FakePage::new(Ok("0.0.12".to_string()));
+        let mut state = State::default();
+        let answer = run(None, &mut state, 1_000_000, &mut page);
+        assert_eq!(answer, Ok(Answer::Asked("0.0.12".to_string())));
+        assert_eq!(page.probed, [OWN]);
+        assert_eq!(page.asked_latest, 1);
+        assert_eq!(state.own, own_probe(1_000_000, false));
+        assert_eq!(state.latest.as_deref(), Some("0.0.12"));
+    }
+
+    /// Inside the day both answers are reused, whichever way the probe went,
+    /// so a run of builds makes no request between them.
+    #[test]
+    fn a_probe_answer_inside_its_day_is_reused() {
+        let now = 1_000_000 + INTERVAL_SECS - 1;
+        let mut page = FakePage::new(Ok("0.0.14".to_string())).publishing(Probe::Missing);
+        let mut state = State {
+            own: own_probe(1_000_000, true),
+            ..State::default()
+        };
+        assert_eq!(
+            run(None, &mut state, now, &mut page),
+            Ok(Answer::Own(OWN.to_string()))
+        );
+        assert_eq!(page.requests(), 0);
+
+        let mut state = State {
+            own: own_probe(1_000_000, false),
+            ..remembered(1_000_000, "0.0.12")
+        };
+        let mut page = FakePage::new(Ok("0.0.14".to_string())).publishing(Probe::Published);
+        assert_eq!(
+            run(None, &mut state, now, &mut page),
+            Ok(Answer::Remembered("0.0.12".to_string()))
+        );
+        assert_eq!(page.requests(), 0);
+    }
+
+    /// Past the day a "missing" is asked again, because the release may have
+    /// been published since.
+    #[test]
+    fn a_probe_answer_older_than_a_day_is_asked_again() {
+        let mut state = State {
+            own: own_probe(1_000_000, false),
+            ..State::default()
+        };
+        let now = 1_000_000 + INTERVAL_SECS;
+        let mut page = FakePage::new(Ok("0.0.12".to_string())).publishing(Probe::Published);
+        assert_eq!(
+            run(None, &mut state, now, &mut page),
+            Ok(Answer::Own(OWN.to_string()))
+        );
+        assert_eq!(state.own, own_probe(now, true));
+    }
+
+    /// The remembered probe belongs to one version: a build of another one
+    /// asks about its own.
+    #[test]
+    fn a_probe_answer_for_another_version_is_not_reused() {
+        let mut state = State {
+            own: Some(OwnProbe {
+                version: "0.0.12".to_string(),
+                checked_at: 1_000_000,
+                published: true,
+            }),
+            ..State::default()
+        };
+        let mut page = FakePage::new(Ok("0.0.12".to_string()));
+        let answer = run(None, &mut state, 1_000_000, &mut page);
+        assert_eq!(answer, Ok(Answer::Asked("0.0.12".to_string())));
+        assert_eq!(page.probed, [OWN]);
+    }
+
+    /// Offline, a release that was published stays published; a version
+    /// never seen published moves on to the newest-release answer.
+    #[test]
+    fn an_unreachable_probe_keeps_a_published_answer() {
+        let now = INTERVAL_SECS * 30;
+        let mut state = State {
+            own: own_probe(0, true),
+            ..State::default()
+        };
+        let mut page = FakePage::new(Err(Unresolved::Unreachable)).publishing(Probe::Unreachable);
+        assert_eq!(
+            run(None, &mut state, now, &mut page),
+            Ok(Answer::Own(OWN.to_string()))
+        );
+        assert_eq!(state.own, own_probe(0, true), "nothing new was learned");
+
+        let mut state = remembered(0, "0.0.12");
+        let mut page = FakePage::new(Err(Unresolved::Unreachable)).publishing(Probe::Unreachable);
+        assert_eq!(
+            run(None, &mut state, now, &mut page),
+            Ok(Answer::Stale("0.0.12".to_string()))
+        );
+        assert_eq!(state.own, None);
+    }
+
     /// A copy that was not installed asks the page, and the answer is one the
     /// caller should write down.
     #[test]
     fn a_source_build_asks_the_page() {
-        let asked = std::cell::Cell::new(0);
-        let answer = decide(
-            None,
-            &State::default(),
-            1_000_000,
-            page(Ok("0.0.3".to_string()), &asked),
-        );
+        let mut page = FakePage::new(Ok("0.0.3".to_string()));
+        let mut state = State::default();
+        let answer = run(None, &mut state, 1_000_000, &mut page);
         assert_eq!(answer, Ok(Answer::Asked("0.0.3".to_string())));
-        assert_eq!(asked.get(), 1);
+        assert_eq!(page.asked_latest, 1);
+        assert_eq!(state.checked_at, 1_000_000);
     }
 
     /// Inside the day, the answer from the last request is reused, so a run of
     /// builds makes one request between them.
     #[test]
     fn an_answer_inside_its_day_is_reused() {
-        let asked = std::cell::Cell::new(0);
-        let answer = decide(
-            None,
-            &remembered(1_000_000, "0.0.3"),
-            1_000_000 + INTERVAL_SECS - 1,
-            page(Ok("0.0.4".to_string()), &asked),
-        );
+        let mut page = FakePage::new(Ok("0.0.4".to_string()));
+        let mut state = State {
+            own: own_probe(1_000_000, false),
+            ..remembered(1_000_000, "0.0.3")
+        };
+        let answer = run(None, &mut state, 1_000_000 + INTERVAL_SECS - 1, &mut page);
         assert_eq!(answer, Ok(Answer::Remembered("0.0.3".to_string())));
-        assert_eq!(asked.get(), 0);
+        assert_eq!(page.requests(), 0);
     }
 
     /// Once the day is up the page is asked again, and its answer wins over
     /// the remembered one.
     #[test]
     fn an_answer_older_than_a_day_is_asked_again() {
-        let asked = std::cell::Cell::new(0);
-        let answer = decide(
+        let mut page = FakePage::new(Ok("0.0.4".to_string()));
+        let answer = run(
             None,
-            &remembered(1_000_000, "0.0.3"),
+            &mut remembered(1_000_000, "0.0.3"),
             1_000_000 + INTERVAL_SECS,
-            page(Ok("0.0.4".to_string()), &asked),
+            &mut page,
         );
         assert_eq!(answer, Ok(Answer::Asked("0.0.4".to_string())));
-        assert_eq!(asked.get(), 1);
+        assert_eq!(page.asked_latest, 1);
     }
 
     /// Offline with an answer already on disk: the last answer the page gave
     /// stands, because it is the page's and not this binary's own version.
     #[test]
     fn an_unreachable_page_falls_back_to_the_last_answer() {
-        let asked = std::cell::Cell::new(0);
-        let answer = decide(
+        let mut page = FakePage::new(Err(Unresolved::Unreachable)).publishing(Probe::Unreachable);
+        let answer = run(
             None,
-            &remembered(0, "0.0.3"),
+            &mut remembered(0, "0.0.3"),
             INTERVAL_SECS * 30,
-            page(Err(Unresolved::Unreachable), &asked),
+            &mut page,
         );
         assert_eq!(answer, Ok(Answer::Stale("0.0.3".to_string())));
-        assert_eq!(asked.get(), 1);
+        assert_eq!(page.asked_latest, 1);
     }
 
     /// Offline with nothing on disk: no answer, and the message says the page
     /// could not be reached rather than naming a release.
     #[test]
     fn an_unreachable_page_with_nothing_remembered_fails() {
-        let asked = std::cell::Cell::new(0);
-        let answer = decide(
-            None,
-            &State::default(),
-            1_000_000,
-            page(Err(Unresolved::Unreachable), &asked),
-        );
+        let mut page = FakePage::new(Err(Unresolved::Unreachable)).publishing(Probe::Unreachable);
+        let answer = run(None, &mut State::default(), 1_000_000, &mut page);
         assert_eq!(answer, Err(Unresolved::Unreachable));
     }
 
@@ -687,14 +1096,35 @@ mod tests {
     /// it said.
     #[test]
     fn a_repository_with_no_releases_answers_nothing() {
-        let asked = std::cell::Cell::new(0);
-        let answer = decide(
+        let mut page = FakePage::new(Err(Unresolved::NoReleases));
+        let answer = run(
             None,
-            &remembered(0, "0.0.3"),
+            &mut remembered(0, "0.0.3"),
             INTERVAL_SECS * 30,
-            page(Err(Unresolved::NoReleases), &asked),
+            &mut page,
         );
         assert_eq!(answer, Err(Unresolved::NoReleases));
+    }
+
+    /// GitHub redirects a published asset to its storage and answers 404 for
+    /// one that is not there; anything else, or nothing, is not an answer.
+    #[test]
+    fn a_probe_reads_the_status_line() {
+        let published = "HTTP/2 302 \r\n\
+                         location: https://release-assets.githubusercontent.com/x\r\n";
+        assert_eq!(probe_from_headers(published), Probe::Published);
+        assert_eq!(probe_from_headers("HTTP/2 404 \r\n"), Probe::Missing);
+        assert_eq!(
+            probe_from_headers("  HTTP/1.1 404 Not Found\n"),
+            Probe::Missing,
+            "wget's indented server response"
+        );
+        assert_eq!(probe_from_headers("HTTP/2 503 \r\n"), Probe::Unreachable);
+        assert_eq!(probe_from_headers(""), Probe::Unreachable);
+        // A proxy's own answer comes first; the last status line is the
+        // release page's.
+        let proxied = "HTTP/1.1 200 Connection established\r\n\r\nHTTP/2 404 \r\n";
+        assert_eq!(probe_from_headers(proxied), Probe::Missing);
     }
 
     /// A copy built by cargo is not an installed one: the search walks up from
@@ -739,9 +1169,33 @@ mod tests {
             read_state_at(&path),
             State {
                 checked_at: 42,
-                latest: None
+                latest: None,
+                own: None,
             }
         );
+
+        // The probe's answer survives too, and the update check's own write
+        // of the newest release leaves it in place.
+        let full = State {
+            own: own_probe(7, true),
+            ..remembered(5, "0.2.0")
+        };
+        write_full_state_at(&path, &full);
+        assert_eq!(read_state_at(&path), full);
+        write_state_at(&path, 9, Some("0.3.0"));
+        assert_eq!(
+            read_state_at(&path),
+            State {
+                own: own_probe(7, true),
+                ..remembered(9, "0.3.0")
+            }
+        );
+        let missing = State {
+            own: own_probe(8, false),
+            ..State::default()
+        };
+        write_full_state_at(&path, &missing);
+        assert_eq!(read_state_at(&path), missing);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

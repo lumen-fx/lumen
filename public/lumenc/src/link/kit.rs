@@ -218,6 +218,17 @@ pub(crate) fn open(
             describe(kind == KitKind::SharedEngine),
         ));
     }
+    // The static executable reads the artifact linked into it, so a kit whose
+    // engine reads another format would build a program that cannot start.
+    // An engine kit is held to this build by its build id instead (see
+    // `crate::link::engine`).
+    if kind == KitKind::Static {
+        crate::package::runtime_format::check(
+            crate::package::runtime_format::Runtime::LinkKit,
+            manifest.artifact_format,
+            &kit,
+        )?;
+    }
     Ok((kit, manifest))
 }
 
@@ -888,6 +899,7 @@ mod tests {
             capabilities: Vec::new(),
             artifact: Artifact { kind: artifact },
             build_id: None,
+            artifact_format: Some(lumen_ir::artifact::FORMAT_VERSION),
         }
     }
 

@@ -34,7 +34,13 @@ fn scratch(name: &str) -> PathBuf {
 fn runtime_dir(scratch: &Path) -> PathBuf {
     let dir = scratch.join("lib");
     std::fs::create_dir_all(&dir).expect("create the runtime directory");
-    std::fs::write(dir.join("lumen-web.wasm"), b"\0asm\x01\0\0\0").expect("write the wasm stub");
+    // An empty module carrying the section that says which artifact format
+    // it reads, which `lumenc web` checks before writing a site.
+    let mut wasm = b"\0asm\x01\0\0\0".to_vec();
+    wasm.extend(lumen_ir::format_marker::wasm_section(
+        lumen_ir::artifact::FORMAT_VERSION,
+    ));
+    std::fs::write(dir.join("lumen-web.wasm"), wasm).expect("write the wasm stub");
     std::fs::write(dir.join("lumen-web.js"), b"export function boot() {}\n")
         .expect("write the module stub");
     dir
@@ -333,6 +339,62 @@ fn a_static_site_is_the_same_pages_with_nothing_to_run_them() {
     );
     assert!(index.contains(r#"href="/settings.html""#), "{index}");
     assert!(!index.contains("<script"), "{index}");
+}
+
+/// A runtime from another release reads another artifact format, so a site
+/// built with it would never start. The build stops before writing anything
+/// and says what each side reads and how to pair them, for a runtime named by
+/// `--lib-dir` as much as for a downloaded one; a runtime from before the
+/// format marker is refused the same way.
+#[test]
+fn a_runtime_in_another_format_stops_the_build() {
+    let format = lumen_ir::artifact::FORMAT_VERSION;
+    let mut older = b"\0asm\x01\0\0\0".to_vec();
+    older.extend(lumen_ir::format_marker::wasm_section(format - 1));
+    let unmarked = b"\0asm\x01\0\0\0".to_vec();
+    for (case, wasm, says) in [
+        (
+            "older",
+            older,
+            format!("reads artifact format {}", format - 1),
+        ),
+        (
+            "unmarked",
+            unmarked,
+            "carries no artifact format marker".to_string(),
+        ),
+    ] {
+        let scratch = scratch(&format!("mismatch-{case}"));
+        let lib = runtime_dir(&scratch);
+        std::fs::write(lib.join("lumen-web.wasm"), wasm).expect("write the runtime");
+        let out = scratch.join("site");
+        let output = Command::new(env!("CARGO_BIN_EXE_lumenc"))
+            .arg("web")
+            .arg(repo().join("apps/pages-demo"))
+            .arg("--out")
+            .arg(&out)
+            .arg("--lib-dir")
+            .arg(&lib)
+            .output()
+            .expect("running lumenc web");
+        let printed = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(output.status.code(), Some(1), "{case}: {printed}");
+        for needle in [
+            format!("writes artifact format {format}"),
+            says,
+            lib.join("lumen-web.wasm").display().to_string(),
+            "--lib-dir".to_string(),
+            "LUMEN_LIB_DIR".to_string(),
+            "install.sh --version".to_string(),
+        ] {
+            assert!(printed.contains(&needle), "{case}: {needle:?} in {printed}");
+        }
+        assert!(!out.exists(), "{case}: the build wrote {:?}", files(&out));
+    }
 }
 
 #[test]

@@ -213,7 +213,9 @@ It does not build the runtime library, the launcher, or the `lumen-crash`
 helper that `lumenc package` assembles an app folder from. Build them from a
 Lumen checkout of the same version with `cargo build --release -p lumen -p
 lumen-launcher -p lumen-crash`, and point `LUMEN_LIB_DIR` (or `lumenc package
---lib-dir`) at `target/release`.
+--lib-dir`) at `target/release`. The files `lumenc web` and
+`lumenc package --target` download come from the release matching the
+installed `lumenc` version.
 
 A source install does not carry the app templates, because cargo keeps only the
 binary it installed. `lumenc new` wants a release install, or a clone of the
@@ -274,7 +276,8 @@ Three things to expect from a nightly:
 - `lumenc web`, `lumenc package --target`, and `lumenc package --static`
   download their extra files (the browser runtime, other platforms' launchers,
   the link kits) from the nightly prerelease, so they pair with the nightly
-  compiler. They are cached until you reinstall. A link kit only matches the
+  compiler, whether you installed the nightly or unpacked its zip. They are
+  cached until you reinstall or unpack a newer zip. A link kit only matches the
   nightly it was published with, so after a new night has gone up, reinstall
   with `--force` before packaging, or point `LUMEN_LINK_KIT_DIR` at a kit you
   recorded from your build.

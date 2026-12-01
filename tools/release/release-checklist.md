@@ -366,10 +366,12 @@ and the next click releases exactly that version.
 
 That is safe because nothing turns a version number into a download
 address. Every version-keyed lookup asks the releases page what exists:
-`lumenc` resolves the release its toolchain files come from through
-`releases/latest` (or through its install receipt), and the update check
-compares against `releases/latest`. A number with no tag behind it resolves
-to nothing and says so.
+`lumenc` resolves the release its toolchain files come from through its
+install receipt, the release tag the release workflow built it with, a
+question to the releases page about its own version's `sha256sums.txt`, or
+`releases/latest`, in that order; the update check compares against
+`releases/latest`. A number with no tag behind it finds nothing and falls
+through to the newest release.
 
 The commit is pushed over SSH with the write deploy key in
 `REPIN_DEPLOY_KEY`, and `ci` runs against it on `main` like any other
@@ -807,7 +809,9 @@ through those same GUIDs. Giving the nightly its own product identity means new
 fixed GUIDs, a second entry in Installed apps, and two products appending to
 `PATH`; that is a packaging decision, not something the nightly needs. The
 portable zip carries no receipt, so a nightly unpacked from it never claims to
-be installed and never checks for updates.
+be installed and never checks for updates. Its `lumenc` is built with the
+`nightly` release tag, so it still downloads runtime files from the nightly
+prerelease rather than from a numbered release.
 
 The nightly also pushes the server image, tagged `nightly` and nothing else.
 It never moves `latest` and never pushes a `v` tag, for the same reason the

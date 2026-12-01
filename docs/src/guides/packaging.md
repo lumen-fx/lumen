@@ -141,11 +141,14 @@ assembly rather than compilation, so any host can produce any of them; an SDK
 app is compiled, and [what that needs](#cross-packaging-an-sdk-app) is below.
 
 The runtime library and the launcher for the other platform come from a
-published Lumen release: the one you installed, or the newest one if this
-`lumenc` was not installed from a release. They are downloaded once, kept in a
-cache keyed by that release, and checked against the checksums published with
-it. If you already have those two files, point at them instead and nothing is
-downloaded:
+published Lumen release: the one you installed, the one this `lumenc` was
+built for, or the newest one when neither is published
+([the CLI reference](../reference/cli.md#which-release-toolchain-files-come-from)
+has the order). They are downloaded once, kept in a cache keyed by that
+release, and checked against the checksums published with it. A runtime
+library that cannot read the apps this `lumenc` compiles stops the build
+before anything is written. If you already have those two files, point at
+them instead and nothing is downloaded:
 
 ```sh
 lumenc package myapp --target windows-x86_64 --lib-dir /path/to/files

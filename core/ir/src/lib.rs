@@ -26,6 +26,8 @@
 //! - [`values`] - shared attribute/property value parsers.
 //! - [`css_vars`] - the `var(--name [, fallback])` resolver.
 //! - [`artifact`] - the AOT compiled-app container (`lumenc build` output).
+//! - [`format_marker`] - the artifact format a runtime reads, as its own
+//!   files carry it.
 //!
 //! `lumenc` re-exports every module here so existing `lumenc::...` paths stay
 //! valid.
@@ -38,6 +40,7 @@ pub mod animation;
 pub mod artifact;
 pub mod css;
 pub mod css_vars;
+pub mod format_marker;
 pub mod fragment;
 pub mod interpolate;
 pub mod layout_ir;

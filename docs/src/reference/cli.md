@@ -375,7 +375,10 @@ none of them has both files, `lumen-web.tar.gz` is downloaded from
 checked against the `sha256sums.txt` published with it, and unpacked into the
 cache. It is one pair of files for every platform, so the cache holds it under
 the release alone. A `--lib-dir` missing either file is answered rather than
-fetched, since it already said which copy to use.
+fetched, since it already said which copy to use. A runtime that reads a
+different compiled-app format than this `lumenc` writes exits 1 before anything
+is written; see
+[Which release toolchain files come from](#which-release-toolchain-files-come-from).
 
 A warning does not stop the build. The build warns when an asset lives outside
 the app directory, when a link names no page, when a script is in a language
@@ -534,7 +537,9 @@ a `--target` other than this machine's platform (the link runs through the
 tools installed here), or a runtime module from a `path` or `version` source
 (only the toolchain's own `bundled` modules are in the kit; on Linux and macOS,
 package without `--static` and it is staged beside the executable). A candela
-package or a portable plugin from either source packages. A module the kit does not carry exits 1
+package or a portable plugin from either source packages. A link kit whose
+manifest records a different compiled-app format than this `lumenc` writes, or
+none, exits 1 before anything is written. A module the kit does not carry exits 1
 naming what it does carry, and so does a `[capabilities]` key the kit does
 not carry. The executable holds the optional subsystems the app's sources
 show it uses plus whatever `[capabilities]` asks for, and none of the rest;
@@ -576,7 +581,9 @@ checked against the `sha256sums.txt` published with it, and unpacked into the
 cache; a release that publishes no checksum for the archive, or no launcher in
 it, exits 1 rather than installing anything. When nothing can be found and
 nothing can be fetched, the error names every directory it looked in and why
-the download could not happen.
+the download could not happen. Another platform's runtime library that reads a
+different compiled-app format than this `lumenc` writes exits 1 before
+anything is written, wherever it was found.
 
 Windows and Linux packages carry the compiled app appended to the executable. A
 macOS package built on macOS links it in as a Mach-O section, which needs `cc`
@@ -926,20 +933,40 @@ and link kit (`lumen-linkkit-<target>.tar.gz`), and the browser runtime. Which r
 never from the version `lumenc --version` prints. A version number on its own says
 what a copy of `lumenc` is, and a copy can be newer than anything published.
 
-Two things answer, in this order:
+Four things answer, in this order:
 
 1. An installed toolchain uses the release it was installed from, which its
    install receipt records. That is also what holds an `install.sh --version`
    pin in place: a pinned toolchain keeps downloading the files published with
    the version it was pinned to.
-2. Any other copy, such as a build from source or an unpacked portable zip,
-   uses the newest published release. `<repo>/releases/latest` redirects to it.
-   The answer is remembered for a day under the user cache directory, so
-   repeated builds make one request and a machine that goes offline keeps
-   building.
+2. A `lumenc` from a published archive, such as an unpacked portable zip, uses
+   the release it was built for. The release recorded this in the binary, so a
+   nightly zip uses the `nightly` prerelease, never a numbered release that
+   later carries the same version.
+3. Any other copy, such as a build from source or `cargo install lumenc`, asks
+   whether the release matching its own version is published (a request for
+   that release's `sha256sums.txt`) and uses it when it is.
+4. Otherwise the copy uses the newest published release.
+   `<repo>/releases/latest` redirects to it.
 
-When a copy resolves to a release it is not, the build says which release the
-files come from.
+The answers to 3 and 4 are remembered for a day under the user cache directory,
+so repeated builds make no new request and a machine that goes offline keeps
+building. When a copy resolves to a release it is not, the build says which
+release the files come from.
+
+Before writing anything, `web`, `package --target <other>`, and
+`package --static` check that the runtime they found reads the compiled-app
+format this `lumenc` writes. Every runtime records the format it reads: the
+browser runtime and the runtime library in their own files, a link kit in its
+manifest. A runtime that reads another format, or records none because it
+predates the check, stops the build with an error that names both formats.
+This applies to files from `--lib-dir` and `LUMEN_LIB_DIR` as much as to
+downloads. To fix it, pass `--lib-dir` at a directory holding the runtime
+built with this `lumenc`, set `LUMEN_LIB_DIR` to one (or `LUMEN_LINK_KIT_DIR`
+for a link kit), or install a toolchain whose `lumenc` and runtime come from
+one release with `install.sh --version <version>`. A build from source ahead of
+the newest release hits this whenever the format changed since that release;
+build the runtime from the same tree and pass `--lib-dir`.
 
 Downloads are cached per release and per component under the platform cache
 directory (`~/.cache/lumen/toolchain/<release>/<component>` on Linux), so
