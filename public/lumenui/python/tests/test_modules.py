@@ -12,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import lumen  # noqa: E402
-from lumen import canvas, fs  # noqa: E402
+from lumen import canvas, storage  # noqa: E402
 
 
 class GeneratedModuleTests(unittest.TestCase):
@@ -20,7 +20,7 @@ class GeneratedModuleTests(unittest.TestCase):
         params = list(inspect.signature(canvas.fill_rect).parameters)
         self.assertEqual(params[0], "id")
         self.assertEqual(len(params), 5)
-        self.assertEqual(list(inspect.signature(fs.exists).parameters), ["path"])
+        self.assertEqual(list(inspect.signature(storage.get_item).parameters), ["key"])
 
     def test_call_is_public(self) -> None:
         self.assertIs(lumen.call, canvas.call)
