@@ -47,6 +47,9 @@ needs a network connection. To work offline, set `CANDELA_LIB_PATH` to a
 candela `libs/` directory that holds them. A package now carries only the
 native libraries its scripts import; one that imports none ships none.
 
+Until a page provides `std/http` (lumen-fx/lumen#659), `lumenc check` warns
+about it rather than failing, and `lumenc web` fails on an app that imports it.
+
 Before:
 
 ```rust

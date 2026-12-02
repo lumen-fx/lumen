@@ -133,6 +133,13 @@ for an app that declares such a module for its web build, since
 [`lumenc web`](#web) refuses it; [`[dependencies]`](lumen-toml.md#dependencies)
 describes both.
 
+A page does not yet provide the functions candela's own standard library calls
+in a browser, such as the ones behind `std/http`
+([#659](https://github.com/lumen-fx/lumen/issues/659)). Where those are the web
+check's only failure, the check prints a warning naming them and the issue
+instead of failing, so a desktop app that imports `std/http` passes.
+[`lumenc web`](#web) still fails on such an app.
+
 The desktop check compiles the scripts in full, so it needs the
 [native libraries](scripting-candela.md#native-libraries) the scripts import,
 and downloads them the way `run` does.
@@ -288,6 +295,10 @@ lumenc web <app_dir> [--out <dir>] [--base <path>] [--locale <tag>]...
 Emits the app as a site. Compiles it exactly as `build` does, then writes the
 stylesheet, every file the markup points at, and one HTML document per page
 with the markup already in it. Prints how many pages it wrote and where.
+
+A script that calls a function no page provides fails the build here rather
+than in the browser: each script is checked against the functions the web
+build declares before it compiles.
 
 `--render` says where a document comes from:
 

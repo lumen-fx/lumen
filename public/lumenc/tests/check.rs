@@ -414,3 +414,68 @@ fn main() {}
     let _ = std::fs::remove_dir_all(&dir);
     assert!(report.expect("animations::animate is declared").has_script);
 }
+
+/// A desktop app that imports `std/http` checks clean, with a warning that
+/// its web build cannot run it, and `lumenc web` refuses it.
+///
+/// candela's standard library calls functions a page does not bind until
+/// lumen-fx/lumen#659 lands. The check is for every target, so without the
+/// warning no app importing `std/http` could pass it. #659 turns this into a
+/// clean check with no warning and a web build that succeeds.
+#[test]
+fn an_unbound_std_function_warns_on_check_and_fails_the_web_build() {
+    let dir = std::env::temp_dir().join(format!("lumenc_check_std_http_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(dir.join("lumen.toml"), "[mcp]\nport = 0\n").unwrap();
+    std::fs::write(
+        dir.join("src/main.lmn"),
+        r#"<root><label bind-text="status" text="waiting"/><script src="main.cdl"/></root>"#,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("src/main.cdl"),
+        r#"import "lumen.cdl";
+import "std/http";
+
+fn on_start() {
+    http::download("https://example.com/pack.bin", lumen::data_dir() + "/pack.bin") fn(e) {
+        match e {
+            Received(_, _) => {}
+            Saved(path) => lumen::signal_set("status", path),
+            Failed(why) => lumen::signal_set("status", why),
+        }
+    };
+}
+
+fn main() {}
+"#,
+    )
+    .unwrap();
+
+    let lumenc = env!("CARGO_BIN_EXE_lumenc");
+    let check = std::process::Command::new(lumenc)
+        .arg("check")
+        .arg(&dir)
+        .output()
+        .expect("run lumenc check");
+    let web = std::process::Command::new(lumenc)
+        .arg("web")
+        .arg(&dir)
+        .arg("--out")
+        .arg(dir.join("site"))
+        .output()
+        .expect("run lumenc web");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    let stderr = String::from_utf8_lossy(&check.stderr);
+    assert!(check.status.success(), "check passes: {stderr}");
+    assert!(
+        stderr.contains("warning") && stderr.contains("lumen-fx/lumen#659"),
+        "check warns and names the issue: {stderr}"
+    );
+    assert!(stderr.contains("candela_http_"), "{stderr}");
+    let web_err = String::from_utf8_lossy(&web.stderr);
+    assert!(!web.status.success(), "the web build fails: {web_err}");
+    assert!(web_err.contains("candela_http_"), "{web_err}");
+}
