@@ -116,6 +116,16 @@ The candela standard library travels too, in a `libs/` folder beside the
 executable. Scripts read it as they compile, so `import "std/..."` resolves
 in the folder the same way it does under `lumenc run`.
 
+Some of those modules (`std/http`, `std/process`, `std/archive`, and others)
+call a native library. The package carries the native libraries your scripts
+import and no others, built for the package's target, with candela's
+`LICENSE`, `NOTICE` and `THIRD-PARTY-LICENSE` beside them in `libs/`. They come
+from the candela release Lumen was built against and are downloaded the first
+time a package needs them, so packaging an app that imports one needs a
+network connection once per target; see
+[native libraries](../reference/scripting-candela.md#native-libraries) for
+where they come from and how to supply them offline.
+
 `lumen-crash`, the helper that writes a [crash report](#when-the-app-crashes)
 when the app dies, travels beside the executable too.
 
@@ -186,8 +196,9 @@ should carry or leave out regardless. The renderer follows
 [`[render] backend`](../reference/lumen-toml.md#render): `cpu` or `gpu` links
 that one renderer and none of the other, which is the way to keep a small app
 small, and `auto` links both so the app starts on a machine without a GPU. The
-candela standard library still travels in `libs/`, because scripts read it off
-disk as they compile whatever links the engine, and `lumen-crash` and the
+candela standard library still travels in `libs/`, with the native libraries
+your scripts import, because scripts read it off disk as they compile whatever
+links the engine, and `lumen-crash` and the
 three license files travel beside the executable as they do in a folder
 package. Copy the executable, `libs/`, `lumen-crash`, the license files, and
 the app's files, and that is the whole app.

@@ -1,6 +1,11 @@
 //! Assembling a shippable app, and the registry client + release channel
 //! that back it.
 
+/// The native libraries behind candela's standard library: fetched from the
+/// candela release the compiler was pinned at, installed where a compile opens
+/// them, and shipped in a package when the app imports them.
+#[cfg(all(feature = "runtime-parse", feature = "dev-run", feature = "package"))]
+pub(crate) mod candela_natives;
 /// `lumenc package` - assemble a shippable app folder from the launcher stub,
 /// the app's compiled artifact, the shared runtime library, and the app's own
 /// files. Gated with the compile path it uses (`runtime-parse` + `dev-run`)

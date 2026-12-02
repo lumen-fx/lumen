@@ -47,6 +47,7 @@ use lumen_runtime::modules::{DependenciesCfg, ModuleSource, library_spellings};
 use crate::app_kind::AppKind;
 use crate::link::engine::{Engine, EngineJob};
 use crate::link::kit::{CapabilityChoice, KitKind};
+use crate::package::candela_natives::{self, Natives};
 use crate::package::release::{self, Release};
 
 /// Conventional extension for a compiled-app artifact, matching
@@ -288,6 +289,16 @@ impl Target {
             name: "linux-x86_64",
             os: Os::Linux,
         })
+    }
+
+    /// The extension a shared library has on this target, which is what
+    /// candela adds to a `dylib` path that names none.
+    pub(crate) fn dylib_extension(self) -> &'static str {
+        match self.os {
+            Os::Windows => "dll",
+            Os::Macos => "dylib",
+            Os::Linux => "so",
+        }
     }
 
     /// File name of the launcher stub for this target.
@@ -780,7 +791,7 @@ fn package_static(
     // What links in is what ships with the toolchain; everything else the
     // app declares was cleared by `dependency_refusal` as something that
     // travels beside the executable, or needs nothing at all.
-    let mut compiled = compile_for_desktop(src, lib_dir)?;
+    let (mut compiled, natives) = compile_for_desktop(src, lib_dir)?;
     // The script hosts the program names link in with the declared bundled
     // modules: a module compiled into the executable is the one it runs on.
     let hosts = WithHosts::new(declared, compiled_hosts(&compiled));
@@ -822,7 +833,7 @@ fn package_static(
     let toolchain_dirs: Vec<PathBuf> = std::iter::once(kit.clone())
         .chain(search_dirs(lib_dir, true))
         .collect();
-    stage_toolchain_files(&toolchain_dirs, lib_dir, target, out)?;
+    stage_toolchain_files(&toolchain_dirs, lib_dir, target, &natives, out)?;
     let plugins = stage_modules(
         src,
         out,
@@ -963,7 +974,11 @@ fn package_sdk(
             Some(shipped.engine),
         )
     };
-    stage_toolchain_files(&library_dirs, lib_dir, target, out)?;
+    // The app compiles its scripts when it starts, so the native libraries
+    // they import travel as they do for a compiled markup app.
+    let libs = candela_natives::candela_libs().map(|(libs, _)| libs);
+    let natives = Natives::imported_by(src, &[], libs.as_deref());
+    stage_toolchain_files(&library_dirs, lib_dir, target, &natives, out)?;
 
     // The freezer's own scratch directories sit under the output so they never
     // touch the app; the package itself has no use for them.
@@ -1192,13 +1207,13 @@ fn copy_shared_std(out: &Path, target: Target, toolchain: &Toolchain) -> Result<
 }
 
 /// Copy the script standard library into the package, from the first of
-/// `dirs` that holds one.
+/// `dirs` that holds one, and the native libraries `natives` names beside it.
 ///
-/// It travels whole rather than as a file list: the C-backed modules sit in
-/// subdirectories under the names their `dylib` blocks record, so the shape of
-/// the tree is what its contents are found by. It travels whatever links the
-/// engine, too - a static executable and a folder of shared libraries both
-/// carry the compiler that reads it.
+/// The modules travel whole, whatever links the engine: a static executable
+/// and a folder of shared libraries both carry the compiler that reads them.
+/// The native libraries do not travel with them. They come from candela's
+/// release for the package's target, and only the ones the app's scripts
+/// import (see [`candela_natives`]).
 ///
 /// A directory set without one is a hand-assembled `--lib-dir`, or a release
 /// older than the tree, rather than an installation. That reports instead of
@@ -1208,7 +1223,13 @@ fn copy_shared_std(out: &Path, target: Target, toolchain: &Toolchain) -> Result<
 /// An empty tree counts as none. The download cache makes the root of every
 /// subtree it was asked for, so a release that carried no library leaves one
 /// behind, and a directory with nothing in it has nothing to copy either way.
-fn stage_script_library(dirs: &[PathBuf], out: &Path) -> Result<(), String> {
+fn stage_script_library(
+    dirs: &[PathBuf],
+    natives: &Natives,
+    target: Target,
+    out: &Path,
+) -> Result<(), String> {
+    candela_natives::stage_for_package(natives, target, out)?;
     let Some(from) = dirs
         .iter()
         .map(|dir| dir.join(SCRIPT_LIBRARY_DIR))
@@ -1221,12 +1242,39 @@ fn stage_script_library(dirs: &[PathBuf], out: &Path) -> Result<(), String> {
         );
         return Ok(());
     };
-    copy_tree(&from, &out.join(SCRIPT_LIBRARY_DIR))
+    copy_tree_except(&from, &out.join(SCRIPT_LIBRARY_DIR), NATIVE_LIBRARY_DIR)
+}
+
+/// The directory in the script library tree the native libraries sit in,
+/// which [`stage_script_library`] fills from the app's imports rather than
+/// copying.
+const NATIVE_LIBRARY_DIR: &str = "std_src";
+
+/// [`copy_tree`], leaving out the entry named `skip` at the top of `from`.
+fn copy_tree_except(from: &Path, to: &Path, skip: &str) -> Result<(), String> {
+    let entries = std::fs::read_dir(from).map_err(|e| format!("read {}: {e}", from.display()))?;
+    std::fs::create_dir_all(to).map_err(|e| format!("create {}: {e}", to.display()))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("read {}: {e}", from.display()))?;
+        if entry.file_name() == skip {
+            continue;
+        }
+        let source = entry.path();
+        let dest = to.join(entry.file_name());
+        if source.is_dir() {
+            copy_tree(&source, &dest)?;
+        } else {
+            std::fs::copy(&source, &dest)
+                .map_err(|e| format!("copy {} -> {}: {e}", source.display(), dest.display()))?;
+        }
+    }
+    Ok(())
 }
 
 /// Stage what every desktop package carries beside its executable, whichever
-/// path built it: the script standard library, the crash helper, and the
-/// license files, each taken from the first of `dirs` that holds it.
+/// path built it: the script standard library with the native libraries in
+/// `natives`, the crash helper, and the license files, each taken from the
+/// first of `dirs` that holds it.
 ///
 /// Every packaging path goes through here rather than staging these on its
 /// own, so a path cannot ship the engine and leave its license text behind.
@@ -1234,9 +1282,10 @@ fn stage_toolchain_files(
     dirs: &[PathBuf],
     lib_dir: Option<&Path>,
     target: Target,
+    natives: &Natives,
     out: &Path,
 ) -> Result<(), String> {
-    stage_script_library(dirs, out)?;
+    stage_script_library(dirs, natives, target, out)?;
     stage_crash_helper(dirs, lib_dir, target, out)?;
     stage_license_files(dirs, lib_dir, out, "lumenc package")
 }
@@ -2081,10 +2130,13 @@ fn is_executable_file(path: &Path) -> bool {
 /// halves looked up under `lib_dir` first, the way the rest of the package
 /// finds its files, and every module without one read the way a run reads it.
 /// What the script compiler warned about is printed to stderr, one line each.
+///
+/// Returned beside the compiled app: the candela native libraries its scripts
+/// import, which the package ships.
 fn compile_for_desktop(
     src: &Path,
     lib_dir: Option<&Path>,
-) -> Result<lumen_ir::artifact::CompiledApp, String> {
+) -> Result<(lumen_ir::artifact::CompiledApp, Natives), String> {
     let deps = crate::addons::compile_deps(src, BuildTarget::Desktop, lib_dir)?;
     let mut warnings = Vec::new();
     let compiled =
@@ -2092,7 +2144,8 @@ fn compile_for_desktop(
     for warning in &warnings {
         eprintln!("lumenc package: warning: {warning}");
     }
-    Ok(compiled)
+    let natives = crate::script_natives(src, &deps);
+    Ok((compiled, natives))
 }
 
 /// Compile the app, gather the toolchain files, and write the folder.
@@ -2109,7 +2162,7 @@ fn package(
     declared: &Declared<'_>,
     cfg: &crate::LumenToml,
 ) -> Result<String, String> {
-    let mut compiled = compile_for_desktop(src, lib_dir)?;
+    let (mut compiled, natives) = compile_for_desktop(src, lib_dir)?;
 
     let toolchain = locate_toolchain(target, lib_dir)?;
 
@@ -2156,7 +2209,13 @@ fn package(
         }
     }
 
-    stage_toolchain_files(std::slice::from_ref(&toolchain.dir), lib_dir, target, out)?;
+    stage_toolchain_files(
+        std::slice::from_ref(&toolchain.dir),
+        lib_dir,
+        target,
+        &natives,
+        out,
+    )?;
     let modules = shipped.modules;
 
     let copied = copy_app_files(src, out, CopyRules::markup())?;
@@ -2529,6 +2588,17 @@ fn release_note(from: &Release, current: &str) -> Option<String> {
 /// from (its version, or `nightly`) and by `component` (a target name, or the
 /// web runtime) so an upgrade never reuses the old ones.
 fn cache_dir_for(version: &str, component: &str) -> Option<PathBuf> {
+    Some(
+        cache_root()?
+            .join("toolchain")
+            .join(version)
+            .join(component),
+    )
+}
+
+/// The directory everything `lumenc` downloads is cached under: `lumen` in
+/// the platform cache directory.
+pub(crate) fn cache_root() -> Option<PathBuf> {
     let base = if cfg!(target_os = "windows") {
         std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
     } else if cfg!(target_os = "macos") {
@@ -2538,12 +2608,7 @@ fn cache_dir_for(version: &str, component: &str) -> Option<PathBuf> {
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
     }?;
-    Some(
-        base.join("lumen")
-            .join("toolchain")
-            .join(version)
-            .join(component),
-    )
+    Some(base.join("lumen"))
 }
 
 /// Copy a file and make it executable on Unix, since a copy keeps the source
@@ -3908,8 +3973,13 @@ mod tests {
         );
 
         let package = tmp.join("package");
-        stage_script_library(std::slice::from_ref(&tmp), &package)
-            .expect("a package without the library is still a package");
+        stage_script_library(
+            std::slice::from_ref(&tmp),
+            &Natives::default(),
+            Target::host(),
+            &package,
+        )
+        .expect("a package without the library is still a package");
         assert!(
             !package.join(SCRIPT_LIBRARY_DIR).exists(),
             "an empty tree is not copied into the folder"

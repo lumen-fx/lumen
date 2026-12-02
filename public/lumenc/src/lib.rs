@@ -167,6 +167,7 @@ pub fn with_default_compiler_plugins(mut opts: RunOptions) -> Result<RunOptions,
     lumen_modules::register_module_tags(&deps.compile.tags);
     opts.resolved_modules = addons::resolved_modules(resolved);
     opts.import_roots = deps.compile.import_roots.clone();
+    prepare_script_natives(&opts.dir, &deps).map_err(RunError::Script)?;
     if opts.compiler_plugins.is_none() && opts.artifact.is_none() && opts.artifact_bytes.is_none() {
         let chain = plugin_host::compiler_plugins_for(&opts.dir, false, &resolved.compiler_plugins)
             .map_err(RunError::Plugin)?;
@@ -182,6 +183,35 @@ pub fn with_default_compiler_plugins(mut opts: RunOptions) -> Result<RunOptions,
 #[cfg(all(not(feature = "runtime-parse"), feature = "dev-run"))]
 pub fn with_default_compiler_plugins(opts: RunOptions) -> Result<RunOptions, RunError> {
     Ok(opts)
+}
+
+/// Put the candela native libraries the app's scripts import where a compile
+/// on this machine opens them, fetching them from candela's release when they
+/// are missing. See [`package::candela_natives`].
+#[cfg(all(feature = "runtime-parse", feature = "dev-run"))]
+fn prepare_script_natives(dir: &std::path::Path, deps: &addons::TargetDeps) -> Result<(), String> {
+    package::candela_natives::prepare_for_compile(dir, &script_roots(deps))
+}
+
+/// The candela native libraries the app's scripts import, for a package to
+/// ship.
+#[cfg(all(feature = "runtime-parse", feature = "dev-run"))]
+pub(crate) fn script_natives(
+    dir: &std::path::Path,
+    deps: &addons::TargetDeps,
+) -> package::candela_natives::Natives {
+    let libs = package::candela_natives::candela_libs().map(|(libs, _)| libs);
+    package::candela_natives::Natives::imported_by(dir, &script_roots(deps), libs.as_deref())
+}
+
+/// The directories of the script libraries an app depends on.
+#[cfg(all(feature = "runtime-parse", feature = "dev-run"))]
+fn script_roots(deps: &addons::TargetDeps) -> Vec<std::path::PathBuf> {
+    deps.compile
+        .import_roots
+        .iter()
+        .map(|(_, dir)| dir.clone())
+        .collect()
 }
 
 /// Every `version` source the app in `dir` declares for a build for any of
@@ -309,6 +339,14 @@ pub fn check_app(dir: &std::path::Path) -> Result<CheckReport, RunError> {
     let plugins = plugin_host::compiler_plugins_for(dir, true, &resolved.compiler_plugins)
         .map_err(RunError::Plugin)?;
     let deps = addons::every_target(dir).map_err(RunError::Plugin)?;
+    // The desktop leg compiles the scripts in full, which opens the native
+    // libraries they import.
+    let roots: Vec<std::path::PathBuf> = resolved
+        .candela_roots
+        .iter()
+        .map(|(_, root)| root.clone())
+        .collect();
+    package::candela_natives::prepare_for_compile(dir, &roots).map_err(RunError::Script)?;
     lumen_runtime::check_app(dir, &parse::source_parser::LumencParser, &*plugins, &deps)
 }
 
@@ -358,6 +396,9 @@ pub fn compile_app_with(
 ) -> Result<lumen_ir::artifact::CompiledApp, RunError> {
     let plugins = plugin_host::compiler_plugins_for(dir, false, &deps.resolved.compiler_plugins)
         .map_err(RunError::Plugin)?;
+    if deps.compile.target == lumen_modules::Target::Desktop {
+        prepare_script_natives(dir, deps).map_err(RunError::Script)?;
+    }
     lumen_runtime::compile_app_with_skin(
         dir,
         &parse::source_parser::LumencParser,

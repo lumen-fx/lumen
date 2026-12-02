@@ -57,7 +57,17 @@ const NATIVE_MODULES: [(&str, &[&str]); 3] = [
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
 
-    let source = match candela_libs() {
+    let package = candela_package();
+    // The release whose prebuilt native libraries match the compiler linked
+    // here. Always set, so the library compiles; empty when the graph could
+    // not be read, which `lumenc` reports when it needs the answer.
+    let release = package
+        .as_ref()
+        .map(|p| p.release.clone())
+        .unwrap_or_default();
+    println!("cargo::rustc-env=LUMEN_CANDELA_RELEASE={release}");
+
+    let source = match package.and_then(|p| p.libs) {
         Ok(source) => source,
         Err(why) => {
             warn(&library_not_staged(&why));
@@ -86,19 +96,27 @@ fn main() {
     }
 }
 
-/// The `libs/` tree in the candela package this crate compiles against.
+/// What the build reads off the candela package it compiles against.
+struct CandelaPackage {
+    /// The release tag the package was pinned at (see [`release_of`]).
+    release: String,
+    /// Its `libs/` tree, or why there is none.
+    libs: Result<PathBuf, String>,
+}
+
+/// The candela package this crate compiles against.
 ///
 /// It is a dependency's own source directory, which cargo does not name in the
 /// environment, so the resolved graph is what answers. The first ask is
 /// offline, because everything it reads is normally on disk already and an
 /// offline ask reaches for nothing; a build that has yet to unpack a source it
 /// only holds compressed answers the second.
-fn candela_libs() -> Result<PathBuf, String> {
+fn candela_package() -> Result<CandelaPackage, String> {
     let metadata = match resolved_graph(&["--offline"]) {
         Ok(metadata) => metadata,
         Err(offline) => resolved_graph(&[]).map_err(|e| format!("{offline}, and then {e}"))?,
     };
-    let manifest = metadata
+    let package = metadata
         .get("packages")
         .and_then(|p| p.as_array())
         .and_then(|packages| {
@@ -106,20 +124,41 @@ fn candela_libs() -> Result<PathBuf, String> {
                 .iter()
                 .find(|p| p.get("name").and_then(|n| n.as_str()) == Some("candela-lang"))
         })
-        .and_then(|p| p.get("manifest_path"))
-        .and_then(|p| p.as_str())
         .ok_or("the resolved graph carries no candela package")?;
+    let text = |key: &str| package.get(key).and_then(|v| v.as_str());
+    let release = release_of(text("source"), text("version").unwrap_or_default());
+    let manifest = text("manifest_path").ok_or("the candela package names no manifest")?;
     let libs = Path::new(manifest)
         .parent()
-        .ok_or("the candela manifest has no directory")?
-        .join("libs");
-    if !libs.is_dir() {
-        return Err(format!(
-            "the candela source at {} carries no standard library",
-            libs.display()
-        ));
+        .ok_or_else(|| "the candela manifest has no directory".to_string())
+        .map(|dir| dir.join("libs"))
+        .and_then(|libs| {
+            if libs.is_dir() {
+                Ok(libs)
+            } else {
+                Err(format!(
+                    "the candela source at {} carries no standard library",
+                    libs.display()
+                ))
+            }
+        });
+    Ok(CandelaPackage { release, libs })
+}
+
+/// The candela release a package was pinned at: the tag a git source names
+/// (`git+https://...?tag=v0.3.1#<sha>`), and otherwise the tag candela
+/// publishes its version under, which is what a registry or path source
+/// carries.
+fn release_of(source: Option<&str>, version: &str) -> String {
+    let tag = source
+        .and_then(|s| s.split_once("?tag="))
+        .map(|(_, rest)| rest.split(['#', '&']).next().unwrap_or_default())
+        .filter(|tag| !tag.is_empty());
+    match tag {
+        Some(tag) => tag.to_string(),
+        None if version.is_empty() => String::new(),
+        None => format!("v{version}"),
     }
-    Ok(libs)
 }
 
 /// The packages cargo resolved for this build, as `cargo metadata` reports
