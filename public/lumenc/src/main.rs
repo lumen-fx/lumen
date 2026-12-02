@@ -851,6 +851,9 @@ write lumen.lock. Exits non-zero on the first failure.
     }
     match lumenc::check_app(&PathBuf::from(&dir)) {
         Ok(report) => {
+            for warning in &report.warnings {
+                eprintln!("lumenc check: warning: {warning}");
+            }
             println!(
                 "{dir}: ok ({} elements, script: {})",
                 report.element_count,

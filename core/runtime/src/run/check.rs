@@ -4,12 +4,15 @@ use lumen_modules::language::{Form, LanguageTable, ScriptGrouping};
 use lumen_script::{ScriptCompile, ScriptLanguages};
 
 /// Summary returned by [`check_app`].
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct CheckReport {
     /// Number of elements parsed (including root).
     pub element_count: usize,
     /// Whether the markup contained a non-empty `<script>` block.
     pub has_script: bool,
+    /// What the check let through but the author should hear about, one line
+    /// each.
+    pub warnings: Vec<String>,
 }
 
 /// What a compile takes from outside the app directory: the target it builds
@@ -355,6 +358,15 @@ pub fn compile_app_with_skin(
             fns: &stubs,
             preludes: &deps.modules.preludes,
         };
+        // A page binds a program's `host` functions only once it loads, so a
+        // function no page provides would build into a site that fails in the
+        // browser. The check binds them against what the target declares, and
+        // a web build runs it first to fail here instead.
+        if deps.target == lumen_modules::Target::Web
+            && let Some(check) = registered.get(&language).and_then(|l| l.check)
+        {
+            check(&source, &against).map_err(RunError::Script)?;
+        }
         let (image, raised) = compile(&source, &against).map_err(RunError::Script)?;
         warnings.extend(raised);
         scripts.push(lumen_ir::artifact::CompiledScript {
@@ -587,6 +599,7 @@ pub fn check_app(
     // same grouping `build_app` runs: one language's checker false-fails on
     // another's syntax, so a mixed app checked as one blob could never pass.
     let uri = entry_path.display().to_string();
+    let mut warnings = Vec::new();
     for script in grouped_script_sources(&ir, dir, grouping)? {
         let (language, source) = (script.language, script.source);
         let Some(check) = registered.get(&language).and_then(|l| l.check) else {
@@ -599,7 +612,7 @@ pub fn check_app(
                 )
             )));
         };
-        check_per_target(
+        warnings.extend(check_per_target(
             check,
             &source,
             &uri,
@@ -607,11 +620,12 @@ pub fn check_app(
             &layout.lib_dir,
             targets,
             (dir, &cfg),
-        )?;
+        )?);
     }
     Ok(CheckReport {
         element_count: count_elements(&ir.root),
         has_script,
+        warnings,
     })
 }
 
@@ -648,7 +662,9 @@ fn misplaced_element(
 ///
 /// Where every target rejects the program the same way, the error is the
 /// checker's own, as it is for an app with no target-specific code. Where
-/// they disagree, the error names the target whose build it breaks.
+/// they disagree, the error names the target whose build it breaks. A
+/// program every target accepts answers what the check let through with a
+/// warning.
 #[cfg(feature = "runtime-parse")]
 fn check_per_target(
     check: lumen_script::language::CheckFn,
@@ -658,8 +674,9 @@ fn check_per_target(
     lib_dir: &Path,
     targets: &[CompileDeps],
     (dir, cfg): (&Path, &crate::config::LumenToml),
-) -> Result<(), RunError> {
+) -> Result<Vec<String>, RunError> {
     let mut failures = Vec::new();
+    let mut warnings = Vec::new();
     for deps in targets {
         let stubs = declared_fns(deps, dir, cfg)?;
         let against = ScriptCompile {
@@ -672,11 +689,14 @@ fn check_per_target(
             preludes: &deps.modules.preludes,
         };
         if let Err(e) = check(source, &against) {
-            failures.push((deps.target, e));
+            match unbound_in_a_page(deps.target, &e) {
+                Some(warning) => warnings.push(warning),
+                None => failures.push((deps.target, e)),
+            }
         }
     }
     let Some((target, first)) = failures.first() else {
-        return Ok(());
+        return Ok(warnings);
     };
     let agree = failures.len() == targets.len() && failures.iter().all(|(_, e)| e == first);
     Err(RunError::Script(if agree {
@@ -684,6 +704,36 @@ fn check_per_target(
     } else {
         format!("{first} (in the {target} build)")
     }))
+}
+
+/// The warning for a web compile that failed only because candela's standard
+/// library calls functions a page does not bind yet, or `None` for any other
+/// failure.
+///
+/// Until lumen-fx/lumen#659 binds them, an app importing `std/http` (say)
+/// would fail every check for a web build it may never make. The check
+/// passes with this warning instead, and the web build itself still fails on
+/// the app (see [`compile_app_with_skin`]). #659 deletes this function and its
+/// one caller.
+#[cfg(feature = "runtime-parse")]
+fn unbound_in_a_page(target: lumen_modules::Target, error: &str) -> Option<String> {
+    if target != lumen_modules::Target::Web {
+        return None;
+    }
+    let (_, rest) = error.split_once("registered for `")?;
+    let (names, _) = rest.split_once("` (declared in")?;
+    let names: Vec<&str> = names.split("`, `").collect();
+    let std_only = names.iter().all(|name| {
+        name.rsplit_once("::")
+            .is_some_and(|(_, f)| f.starts_with("candela_"))
+    });
+    std_only.then(|| {
+        format!(
+            "the web build cannot run this app yet: candela's standard library calls `{}`, \
+             which a page does not provide until lumen-fx/lumen#659, so `lumenc web` fails on it",
+            names.join("`, `")
+        )
+    })
 }
 
 #[cfg(feature = "runtime-parse")]
