@@ -40,6 +40,13 @@ A call's result arrives in the closure you pass it, on the app's tick, instead
 of in a global `on_*` handler named by a tag, and options are named arguments.
 A relative path still resolves against the app directory.
 
+`std/http`, `std/process` and `std/archive` call native libraries, which
+`lumenc` downloads from the matching candela release the first time an app
+imports one, so the first `run`, `check`, `build` or `package` of such an app
+needs a network connection. To work offline, set `CANDELA_LIB_PATH` to a
+candela `libs/` directory that holds them. A package now carries only the
+native libraries its scripts import; one that imports none ships none.
+
 Before:
 
 ```rust

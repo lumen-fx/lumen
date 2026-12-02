@@ -148,6 +148,30 @@ in a browser too, and a seeded `std/random` draws the same sequence there. A
 `dylib` block of the app's own names a library the browser cannot open, and an
 image that carries one does not load there.
 
+### Native libraries
+
+Several modules call a native library on the desktop: `std/http` and
+`std/websocket` (`net`), `std/process`, `std/archive`, `std/regex`,
+`std/toml`, and the C-backed `std/math`, `std/random` and `std/time`. candela
+publishes these libraries with each release, one archive per desktop target,
+and they only work with the compiler from that release. So `lumenc` takes them
+from the candela release Lumen was built against, never from a newer one.
+
+When `lumenc run`, `check`, `build` or `package` compiles an app whose scripts
+import one of these modules, and the library is not yet in `libs/` beside
+`lumenc`, it downloads the release's `candela-std-natives-<target>.tar.gz`,
+checks it against the release's `sha256sums.txt`, keeps it in the download
+cache, and installs the libraries the app imports into that `libs/`. An app
+that imports none of them never triggers the download. `lumenc package` ships
+only the libraries the app's scripts import, for the package's target, with
+candela's license files.
+
+Offline, or when the release does not publish the archive, the command fails
+and names the archive and the library it needed. Set `CANDELA_LIB_PATH` to a
+candela `libs/` directory that already holds the libraries (an installed
+candela toolchain has one) and `lumenc` reads that tree instead and downloads
+nothing.
+
 ### Files, programs, downloads and archives
 
 Reading and writing files, starting other programs, downloading and unpacking

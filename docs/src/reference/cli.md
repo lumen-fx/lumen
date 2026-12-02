@@ -133,6 +133,10 @@ for an app that declares such a module for its web build, since
 [`lumenc web`](#web) refuses it; [`[dependencies]`](lumen-toml.md#dependencies)
 describes both.
 
+The desktop check compiles the scripts in full, so it needs the
+[native libraries](scripting-candela.md#native-libraries) the scripts import,
+and downloads them the way `run` does.
+
 Where the app's own script loads a native library with a `dylib "name" { ... }`
 block, the calls are checked against the signatures the block declares and the
 library is not opened. So an app whose library a
@@ -1069,6 +1073,7 @@ flags [above](#lumen-server).
 | `LUMEN_TRACE_FRAME_DIRTY` | Logs which source marked each frame dirty. |
 | `LUMEN_WORKSPACE_DIR` | Lumen source tree that `bundle --static` builds the trimmed runtime from. |
 | `LUMEN_LIB_DIR` | Directory searched for the shared Lumen library and the launcher stub, after the directory holding `lumenc`. |
+| `CANDELA_LIB_PATH` | candela `libs/` directory scripts read the standard library and its [native libraries](scripting-candela.md#native-libraries) from, instead of the one beside `lumenc`. With it set, nothing is downloaded. |
 | `LUMEN_LINK_KIT_DIR` | Link kit `package --static` replays, instead of the one published for the target. |
 | `LUMEN_ENGINE_KIT_DIR` | Engine kit `package` replays to link an app's engine, instead of the one published for the target. |
 | `LUMEN_GH_REPO` | Repository, as `owner/name`, whose releases toolchain downloads and the update check read. Defaults to `lumen-fx/lumen`. |
