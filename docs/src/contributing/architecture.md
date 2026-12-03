@@ -40,7 +40,8 @@ core/              the engine kernel and its direct extensions: core, ir,
 backends/          swappable capability implementations
 os/                one desktop capability per crate
 capabilities/      the registration marks a static link selects
-dev/               tools that never ship inside an app
+dev/               developer tools: the language server, the devtools
+                   overlay, MCP introspection and its stdio bridge
 web/               the web target: emitter, browser runtime, SSR, prerender,
                    the web-only backends
 public/            author-facing crates: lumenc, the plugin and module SDKs,

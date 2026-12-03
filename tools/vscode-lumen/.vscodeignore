@@ -14,4 +14,3 @@ node_modules/**
 tsconfig.json
 .gitignore
 **/*.ts
-DESIGN.md
