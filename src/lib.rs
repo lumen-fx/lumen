@@ -678,18 +678,29 @@ pub unsafe extern "C" fn lumen_app_new(dir: *const c_char) -> *mut LumenApp {
                 "lumen_app_new: app directory {s:?} contains neither lumen.toml nor src/main.lmn"
             ));
         }
-        // The app's registry packages and the `[[plugins]]` chain over them
-        // resolve as eagerly as the directory above and fail the same way: a
-        // bad declaration is a bad app directory, and surfacing it here beats
-        // surfacing it after a window opened.
+        // The `[[plugins]]` chain loads as eagerly as the directory above and
+        // fails the same way: a bad declaration is a bad app directory, and
+        // surfacing it here beats surfacing it after a window opened.
+        //
+        // The library resolves nothing in the registry. `lumenc` does that
+        // when it runs, builds or packages an app, and a compiled app carries
+        // what it resolved, so a shipped app never reaches the network for
+        // it. A plugin the registry would have to supply is refused here.
         #[cfg(feature = "embed-parser")]
         let compiler_plugins = {
-            let resolved =
-                lumenc::registry_packages(&path, lumen_runtime::modules::Target::Desktop)
-                    .map_err(|e| e.to_string())?;
+            lumenc::plugin_host::refuse_registry_plugins(
+                &path,
+                "liblumen does not resolve the registry; compile the app with `lumenc build` \
+                 and load the artifact with lumen_app_new_from_lmna, or use a `path` source",
+            )
+            .map_err(|e| format!("lumen_app_new: {e}"))?;
             Some(
-                lumenc::plugin_host::compiler_plugins_for(&path, false, &resolved.compiler_plugins)
-                    .map_err(|e| e.to_string())?,
+                lumenc::plugin_host::compiler_plugins_for(
+                    &path,
+                    false,
+                    &std::collections::BTreeMap::new(),
+                )
+                .map_err(|e| e.to_string())?,
             )
         };
         #[cfg(not(feature = "embed-parser"))]

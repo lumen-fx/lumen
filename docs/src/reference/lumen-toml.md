@@ -643,7 +643,10 @@ process, the same trust model as a build script.
 A `version` source resolves to a prebuilt, per-platform cdylib the registry
 publishes, downloaded before the compile that needs it and pinned in
 [`lumen.lock`](#lumenlock). `lumenc add markdown --plugin` writes the entry
-and resolves it in one step.
+and resolves it in one step. The C library resolves nothing in the registry,
+so an app it loads from source (`lumen_app_new`) takes `path` plugins only;
+compile an app with a `version` plugin with `lumenc build` and load the
+artifact instead.
 
 Unlike `[[hooks]]`, plugins also run under `lumenc check`, so the tree being
 validated is the tree a build produces; emit outputs are discarded there,
