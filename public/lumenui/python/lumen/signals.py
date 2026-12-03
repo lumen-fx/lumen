@@ -1,62 +1,41 @@
-"""Typed reactive signal handles - the effortless surface.
+"""Signals: the named, typed values markup binds to.
 
-:class:`Signal` is a typed handle over one named Lumen signal. Construct
-it with a name and (optionally) an initial value; read and write it with
-:attr:`~Signal.value` / :meth:`~Signal.get` / :meth:`~Signal.set` (or the
-``+=`` / ``-=`` operators for numeric signals). Subscribe to changes with
-:meth:`~Signal.watch`, which fires on the Lumen tick thread every time the
-value commits - a real ABI subscription (``lumen_signal_watch``), not a
-polling loop.
+``signal(name, initial)`` reaches the signal ``name``, the same cell a
+script's ``signal<int>("count")`` reaches and ``bind-text="count"`` shows.
+``initial`` fixes the type and is written once; pass a type instead
+(``signal("query", str)``) to reach a signal without writing it::
 
-    import lumen
+    from lumen import signal
 
-    count = lumen.Signal("count", 0)          # inferred int64
-    count += 1                                 # typed, syncs to the runtime
+    count = signal("count", 0)
+    count.set(count.get() + 1)
+    count.update(lambda n: n + 1)
+    count.watch(lambda n: print("count is", n))
 
-    @count.watch
-    def _(new_value):
-        print("count is now", new_value)
-
-Supported value types: ``int`` (int64), ``float`` (float64), ``bool``,
-``str``, :class:`Color` (RGBA), and ``list`` (array signals for ``<for>``
-markup, rows are ``dict``s). Watches only fire while an app is running
-(``App.run`` / ``App.run_headless``) - that is when ticks happen.
+Types: ``int``, ``float``, ``bool``, ``str``, :class:`Color`, and ``list``
+for the array signals ``<for>`` renders (a list of ``dict`` rows, each field
+written as text). Reads and writes work from any thread, before and during
+the run; a read sees the last write, from Python or from the app.
 """
 
 from __future__ import annotations
 
 import ctypes
-from typing import Callable, Generic, TypeVar
+from collections.abc import Callable
+from typing import Generic, TypeVar
 
-from . import _ffi
-from ._lib import _raise_for_status, get_library
-from .raw import Signal as _raw
+from . import _callbacks, _ffi
+from ._lib import check, get_library, read_string, take_value
 
-__all__ = ["Signal", "Color", "computed"]
+__all__ = ["Signal", "Watch", "Color", "signal"]
 
 T = TypeVar("T")
 
-# Sentinel distinct from ``None`` (a valid absent-initial marker; ``None``
-# is not itself a storable signal value here).
-_UNSET = object()
-
-# ctypes callback objects handed to ``lumen_signal_watch`` must stay
-# referenced for as long as the app can still deliver changes. Watches
-# have no unsubscribe in the ABI, so this process-lifetime anchor is the
-# right scope.
-_WATCH_KEEPALIVE: list = []
-
 
 class Color(tuple):
-    """An RGBA color, four ints in ``0..=255``. A thin ``tuple`` subclass so
-    ``Color(255, 128, 0, 255)`` behaves like ``(255, 128, 0, 255)`` while
-    still being recognised as a color-typed signal value.
-
-    Construct it component-wise (``Color(255, 128, 0)``), from a CSS-style
-    hex string (``Color("#ff8000")`` / ``Color("#ff8000ff")`` / short
-    ``Color("#f80")``), or via :meth:`from_hex`. The named channels are
-    exposed as :attr:`r` / :attr:`g` / :attr:`b` / :attr:`a`.
-    """
+    """An RGBA color, four ints in ``0..=255``: ``Color(255, 128, 0)``, or
+    CSS hex with ``Color("#ff8000")``. A ``tuple`` with named channels
+    :attr:`r`, :attr:`g`, :attr:`b`, :attr:`a`."""
 
     __slots__ = ()
 
@@ -66,13 +45,10 @@ class Color(tuple):
         g: int | None = None,
         b: int | None = None,
         a: int = 255,
-    ) -> "Color":
-        # ``Color("#ff8000")`` convenience: a lone string is parsed as hex.
+    ) -> Color:
         if isinstance(r, str):
             if g is not None or b is not None:
-                raise TypeError(
-                    "Color(hex): pass only the hex string, no other channels"
-                )
+                raise TypeError("Color(hex): pass only the hex string, no other channels")
             return cls.from_hex(r)
         if g is None or b is None:
             raise TypeError("Color(r, g, b[, a]): r, g and b are all required")
@@ -80,290 +56,222 @@ class Color(tuple):
 
     @property
     def r(self) -> int:
-        """Red channel, ``0..=255``."""
         return self[0]
 
     @property
     def g(self) -> int:
-        """Green channel, ``0..=255``."""
         return self[1]
 
     @property
     def b(self) -> int:
-        """Blue channel, ``0..=255``."""
         return self[2]
 
     @property
     def a(self) -> int:
-        """Alpha channel, ``0..=255`` (opaque by default)."""
         return self[3]
 
     @classmethod
-    def from_hex(cls, value: str) -> "Color":
-        """Parse a CSS-style hex color. Accepts ``#rgb``, ``#rgba``,
-        ``#rrggbb`` and ``#rrggbbaa`` (the leading ``#`` is optional).
-        Short forms are expanded per CSS (``#f80`` -> ``#ff8800``)."""
+    def from_hex(cls, value: str) -> Color:
+        """Parse ``#rgb``, ``#rgba``, ``#rrggbb`` or ``#rrggbbaa`` (the
+        ``#`` is optional; short forms expand as in CSS)."""
 
         s = value.strip().lstrip("#")
-        if len(s) in (3, 4):  # short form: expand each nibble
+        if len(s) in (3, 4):
             s = "".join(ch * 2 for ch in s)
         if len(s) == 6:
             s += "ff"
         if len(s) != 8:
-            raise ValueError(
-                f"Color.from_hex: {value!r} is not #rgb / #rgba / #rrggbb / "
-                "#rrggbbaa"
-            )
+            raise ValueError(f"Color.from_hex: {value!r} is not #rgb / #rgba / #rrggbb / #rrggbbaa")
         try:
             r, g, b, alpha = (int(s[i : i + 2], 16) for i in (0, 2, 4, 6))
         except ValueError:
-            raise ValueError(
-                f"Color.from_hex: {value!r} has non-hex digits"
-            ) from None
+            raise ValueError(f"Color.from_hex: {value!r} has non-hex digits") from None
         return super().__new__(cls, (r, g, b, alpha))
 
     def to_hex(self) -> str:
-        """Render as ``#rrggbbaa`` (lower-case, always 8 digits)."""
+        """``#rrggbbaa``, lower-case."""
+
         return "#{:02x}{:02x}{:02x}{:02x}".format(*self)
 
     @classmethod
-    def _from_packed(cls, v: int) -> "Color":
-        """Decode the ``0xRRGGBBAA`` int the watch ABI delivers for a color
-        signal (see ``LumenWatchFn`` in ``lumen.h``)."""
-
+    def _from_packed(cls, v: int) -> Color:
         return cls((v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF)
 
     def __repr__(self) -> str:
         return f"Color(r={self[0]}, g={self[1]}, b={self[2]}, a={self[3]})"
 
 
-def _kind_of(type_hint: object, initial: object) -> str:
-    """Resolve a signal's storage kind from an explicit type hint (a type
-    object or its ``str`` name, tolerating ``from __future__ import
-    annotations``) and/or an initial value. ``bool`` is checked before
-    ``int`` because ``bool`` subclasses ``int`` in Python.
-    """
+_KINDS: dict[object, str] = {
+    bool: "bool",
+    int: "int",
+    float: "float",
+    str: "str",
+    Color: "color",
+    list: "list",
+}
 
-    def from_type(t: object) -> str | None:
-        if t is bool or t == "bool":
-            return "bool"
-        if t is int or t == "int":
-            return "int"
-        if t is float or t == "float":
-            return "float"
-        if t is str or t == "str":
-            return "str"
-        if t is Color or t == "Color":
-            return "color"
-        if t is list or t == "list" or getattr(t, "__origin__", None) is list:
-            return "list"
-        return None
 
-    if type_hint is not None:
-        kind = from_type(type_hint)
-        if kind is not None:
-            return kind
-    if initial is not _UNSET and initial is not None:
-        if isinstance(initial, Color):
-            return "color"
-        if isinstance(initial, bool):
-            return "bool"
-        if isinstance(initial, int):
-            return "int"
-        if isinstance(initial, float):
-            return "float"
-        if isinstance(initial, str):
-            return "str"
-        if isinstance(initial, (list, tuple)):
-            return "list"
-    raise TypeError(
-        "Signal: cannot infer type; pass an initial value or "
-        "type=<int|float|bool|str|Color|list>"
-    )
+def _kind_of(initial: object) -> str:
+    """The kind a type, or a value's type, names. ``bool`` before ``int``,
+    since ``bool`` is an ``int`` in Python."""
+
+    if isinstance(initial, type):
+        kind = _KINDS.get(initial)
+    elif isinstance(initial, bool):
+        kind = "bool"
+    elif isinstance(initial, Color):
+        kind = "color"
+    elif isinstance(initial, (list, tuple)):
+        kind = "list"
+    else:
+        kind = _KINDS.get(type(initial))
+    if kind is None:
+        raise TypeError(
+            f"signal: {initial!r} is not an int, float, bool, str, Color or list, "
+            "nor one of those types"
+        )
+    return kind
+
+
+class Watch:
+    """A running :meth:`Signal.watch`. :meth:`unwatch` stops it; dropping the
+    object does not."""
+
+    __slots__ = ("_token",)
+
+    def __init__(self, token: int) -> None:
+        self._token = int(token)
+
+    def unwatch(self) -> None:
+        """Stop calling the watcher. Safe from inside it, and twice."""
+
+        if self._token:
+            check(get_library().lumen_signal_unwatch(self._token), "watch.unwatch")
+            self._token = 0
 
 
 class Signal(Generic[T]):
-    """A typed handle over one named Lumen signal.
+    """A handle on one named signal of a fixed type. Get one with
+    :func:`signal`."""
 
-    Args:
-        name: The signal name markup binds against (``bind-text="name"`` /
-            ``<for>``) and the runtime keys on.
-        initial: Optional initial value; when given, it is pushed to the
-            runtime immediately and its Python type infers the signal kind.
-        type: Explicit kind override (``int`` / ``float`` / ``bool`` /
-            ``str`` / :class:`Color` / ``list``), needed when no ``initial``
-            is supplied or to widen an ``int`` literal to ``float``.
-    """
+    __slots__ = ("name", "_kind")
 
-    def __init__(
-        self,
-        name: str,
-        initial: object = _UNSET,
-        *,
-        type: object = None,
-    ) -> None:
+    def __init__(self, name: str, kind: str) -> None:
         self.name = name
-        self._kind = _kind_of(type, initial)
-        # For array (``list``) signals the Python list is the source of
-        # truth - the read-back ABI is row/field-scoped and lossy, so we
-        # keep the structured value here and push it whole on write.
-        self._local_list: list | None = [] if self._kind == "list" else None
-        if initial is not _UNSET:
-            self.set(initial)
-
-    # -- read / write --------------------------------------------------
-
-    def get(self) -> T:
-        """Read the current value, typed."""
-
-        k = self._kind
-        if k == "int":
-            return _raw.get_int64(self.name)  # type: ignore[return-value]
-        if k == "float":
-            return _raw.get_float64(self.name)  # type: ignore[return-value]
-        if k == "bool":
-            return _raw.get_bool(self.name)  # type: ignore[return-value]
-        if k == "str":
-            return _raw.get_str(self.name)  # type: ignore[return-value]
-        if k == "color":
-            return Color(*_raw.get_color(self.name))  # type: ignore[return-value]
-        # list: the Python-side structured value is authoritative.
-        return list(self._local_list or [])  # type: ignore[return-value]
-
-    def set(self, value: T) -> None:
-        """Write ``value`` to the runtime, typed."""
-
-        k = self._kind
-        if k == "int":
-            _raw.set_int64(self.name, int(value))  # type: ignore[arg-type]
-        elif k == "float":
-            _raw.set_float64(self.name, float(value))  # type: ignore[arg-type]
-        elif k == "bool":
-            _raw.set_bool(self.name, bool(value))
-        elif k == "str":
-            _raw.set_str(self.name, str(value))
-        elif k == "color":
-            _raw.set_color(self.name, tuple(value))  # type: ignore[arg-type]
-        else:  # list
-            rows = [dict(r) for r in value]  # type: ignore[union-attr]
-            self._local_list = rows
-            _raw.set_array(self.name, rows)
-
-    @property
-    def value(self) -> T:
-        """The current value. ``signal.value`` reads, ``signal.value = x``
-        writes - sugar over :meth:`get` / :meth:`set`."""
-
-        return self.get()
-
-    @value.setter
-    def value(self, new_value: T) -> None:
-        self.set(new_value)
-
-    # -- numeric convenience operators --------------------------------
-
-    def __iadd__(self, delta: object) -> "Signal[T]":
-        self.set(self.get() + delta)  # type: ignore[operator]
-        return self
-
-    def __isub__(self, delta: object) -> "Signal[T]":
-        self.set(self.get() - delta)  # type: ignore[operator]
-        return self
-
-    # -- subscription --------------------------------------------------
-
-    def watch(self, fn: Callable[[T], object]) -> Callable[[T], object]:
-        """Call ``fn(new_value)`` every time this signal's value commits,
-        on the Lumen tick thread. Usable as a plain call (``sig.watch(fn)``)
-        or a decorator (``@sig.watch``). Returns ``fn`` so decorator use
-        keeps the name bound.
-
-        Fires only while an app is running (``App.run`` /
-        ``App.run_headless``); a freshly-registered watch also fires once
-        with the current value on the first tick it is observed. Keep a slow
-        handler off this thread - it stalls the event loop.
-        """
-
-        kind = self._kind
-
-        def on_change(_name: str, raw_value: object) -> None:
-            if kind == "color" and isinstance(raw_value, int):
-                fn(Color._from_packed(raw_value))  # type: ignore[arg-type]
-            else:
-                fn(raw_value)  # type: ignore[arg-type]
-
-        lib = get_library()
-        cb = _ffi.make_watch_callback(on_change)
-        _WATCH_KEEPALIVE.append(cb)
-        status = lib.lumen_signal_watch(
-            self.name.encode("utf-8"), ctypes.cast(cb, ctypes.c_void_p), None
-        )
-        _raise_for_status(lib, status, f"lumen_signal_watch({self.name!r})")
-        return fn
+        self._kind = kind
 
     def __repr__(self) -> str:
-        return f"Signal(name={self.name!r}, kind={self._kind!r})"
+        return f"Signal({self.name!r}, {self._kind})"
+
+    def get(self) -> T:
+        """The current value. Raises :class:`~lumen.errors.LumenBadArgError`
+        when the signal holds no value of this type."""
+
+        lib = get_library()
+        name = self.name.encode("utf-8")
+        op = f"signal({self.name!r}).get"
+        kind = self._kind
+        if kind == "int":
+            i = ctypes.c_int64(0)
+            check(lib.lumen_signal_get_int64(name, ctypes.byref(i)), op)
+            return i.value  # type: ignore[return-value]
+        if kind == "float":
+            f = ctypes.c_double(0.0)
+            check(lib.lumen_signal_get_float64(name, ctypes.byref(f)), op)
+            return f.value  # type: ignore[return-value]
+        if kind == "bool":
+            b = ctypes.c_bool(False)
+            check(lib.lumen_signal_get_bool(name, ctypes.byref(b)), op)
+            return b.value  # type: ignore[return-value]
+        if kind == "str":
+            return read_string(lib.lumen_signal_get_str, op, name)  # type: ignore[return-value]
+        if kind == "color":
+            rgba = (ctypes.c_uint8 * 4)()
+            check(lib.lumen_signal_get_color(name, rgba), op)
+            return Color(*rgba)  # type: ignore[return-value]
+        out = _ffi.LumenValue()
+        check(lib.lumen_signal_get_array(name, ctypes.byref(out)), op)
+        return take_value(out)  # type: ignore[return-value]
+
+    def set(self, value: T) -> None:
+        """Write ``value``. Markup bound to the signal shows it on the next
+        tick; :meth:`get` reads it back at once."""
+
+        lib = get_library()
+        name = self.name.encode("utf-8")
+        op = f"signal({self.name!r}).set"
+        kind = self._kind
+        if kind == "int":
+            status = lib.lumen_signal_set_int64(name, int(value))  # type: ignore[call-overload]
+        elif kind == "float":
+            status = lib.lumen_signal_set_float64(name, float(value))  # type: ignore[arg-type]
+        elif kind == "bool":
+            status = lib.lumen_signal_set_bool(name, bool(value))
+        elif kind == "str":
+            status = lib.lumen_signal_set_str(name, str(value).encode("utf-8"))
+        elif kind == "color":
+            color = value if isinstance(value, Color) else Color(*value)  # type: ignore[misc]
+            status = lib.lumen_signal_set_color(name, (ctypes.c_uint8 * 4)(*color))
+        else:
+            rows = [{str(k): str(v) for k, v in dict(row).items()} for row in value]  # type: ignore[union-attr]
+            keepalive: list = []
+            array = _ffi.to_lumen_value(rows, keepalive)
+            status = lib.lumen_signal_set_array(name, ctypes.byref(array))
+        check(status, op)
+
+    def update(self, fn: Callable[[T], T]) -> None:
+        """Write ``fn(current)``: ``count.update(lambda n: n + 1)``."""
+
+        self.set(fn(self.get()))
+
+    def watch(self, fn: Callable[[T], object]) -> Watch:
+        """Call ``fn(value)`` on the app's tick thread each time the signal's
+        value changes, and once with the value it has when the app first
+        observes it. Fires only while the app runs."""
+
+        decode = _decoder(self._kind)
+        key = _callbacks.hold((fn, decode))
+        token = get_library().lumen_signal_watch(
+            self.name.encode("utf-8"), _WATCH_TRAMPOLINE, key, _callbacks.FREE
+        )
+        if token == 0:
+            check(_ffi.LumenStatus.ERR_BAD_ARG, f"signal({self.name!r}).watch")
+        return Watch(token)
 
 
-def _bind_computed(
-    target: "Signal[object] | str",
-    fn: Callable[[], object],
-    deps: "tuple[Signal[object], ...]",
-) -> "Signal[object]":
-    initial = fn()
-    if isinstance(target, Signal):
-        sig = target
-        sig.set(initial)
-    else:
-        sig = Signal(target, initial)
+def signal(name: str, initial: object) -> Signal:
+    """The signal ``name``, typed by ``initial``. A value is written as the
+    signal's starting value; a type (``int``, ``float``, ``bool``, ``str``,
+    ``Color``, ``list``) reaches the signal without writing it."""
 
-    def recompute(_new_value: object) -> None:
-        sig.set(fn())
-
-    for dep in deps:
-        dep.watch(recompute)
-    return sig
+    kind = _kind_of(initial)
+    handle: Signal = Signal(name, kind)
+    if not isinstance(initial, type):
+        handle.set(initial)
+    return handle
 
 
-def computed(
-    target: "Signal[object] | str",
-    fn: "Callable[[], object] | Signal[object] | None" = None,
-    *deps: "Signal[object]",
-):
-    """Derive ``target`` from a function, recomputing whenever any
-    dependency changes - sugar over :meth:`Signal.watch`.
+def _decoder(kind: str) -> Callable[[object], object]:
+    """Turn the value a watch delivers into the signal's own type."""
 
-    ``target`` is the derived signal (a :class:`Signal`, or a name to wrap
-    in one inferred from the function's first result). Two call styles:
+    if kind == "color":
+        return lambda v: Color._from_packed(v) if isinstance(v, int) else v
+    if kind == "float":
+        return lambda v: float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
+    return lambda v: v
 
-    Direct - pass the function then the dependency signals::
 
-        count = lumen.Signal("count", 0)
-        computed("label", lambda: f"{count.value} clicks", count)
+@_ffi.LumenWatchFnRaw
+def _on_change(_name, value_ptr, user_data) -> None:
+    entry = _callbacks.lookup(user_data)
+    if entry is None:
+        return
+    fn, decode = entry  # type: ignore[misc]
+    try:
+        value = _ffi.from_lumen_value(value_ptr[0]) if value_ptr else None
+        fn(decode(value))
+    except Exception:
+        _callbacks.report(f"the watcher {fn!r}")
 
-    Decorator - pass only the dependency signals; decorate the function::
 
-        count = lumen.Signal("count", 0)
-
-        @computed("label", count)
-        def label():
-            return f"{count.value} clicks"
-
-    The direct form returns the derived :class:`Signal`; the decorator
-    form returns the (undecorated) function so its name stays bound.
-    """
-
-    # Decorator form: `computed(target, *deps)` where every trailing
-    # argument is a Signal (or there are none) -> return a decorator.
-    # A plain callable in the `fn` slot (a lambda/def, *not* a Signal,
-    # which is not callable) selects the direct form.
-    if fn is None or isinstance(fn, Signal):
-        dep_signals = tuple(d for d in (fn, *deps) if d is not None)
-
-        def decorator(func: Callable[[], object]) -> Callable[[], object]:
-            _bind_computed(target, func, dep_signals)  # type: ignore[arg-type]
-            return func
-
-        return decorator
-
-    return _bind_computed(target, fn, deps)
+_WATCH_TRAMPOLINE = ctypes.cast(_on_change, ctypes.c_void_p)

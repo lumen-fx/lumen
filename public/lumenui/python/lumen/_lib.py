@@ -1,9 +1,6 @@
-"""Shared library handle + status-raising helper.
-
-Split out of :mod:`lumen.api` so the typed-signal layer
-(:mod:`lumen.signals`, :mod:`lumen.raw`) can reuse them without importing
-the :class:`~lumen.api.App` class (and without a circular import).
-"""
+"""The process-wide library handle and the helpers every module shares:
+raising for a status, the string-out convention, and adopting values Lumen
+wrote."""
 
 from __future__ import annotations
 
@@ -16,10 +13,8 @@ _LIB: ctypes.CDLL | None = None
 
 
 def get_library() -> ctypes.CDLL:
-    """Return the process-wide loaded ``liblumen``, loading it (and
-    checking its ABI version) on first use. See
-    :func:`lumen._ffi.load_library`.
-    """
+    """The loaded ``liblumen``, loaded and version-checked on first use. See
+    :func:`lumen._ffi.load_library` for where it is looked for."""
 
     global _LIB
     if _LIB is None:
@@ -27,22 +22,45 @@ def get_library() -> ctypes.CDLL:
     return _LIB
 
 
-def _raise_for_status(lib: ctypes.CDLL, status: int, op: str) -> None:
-    """Raise the right :class:`~lumen.errors.LumenError` subclass for a
-    non-OK status, using ``lumen_last_error()`` for detail and falling back
-    to ``lumen_status_message()`` if no thread-local/global detail was
-    recorded.
-    """
+def last_error(lib: ctypes.CDLL) -> str | None:
+    """The message the last failing call recorded, or ``None``."""
+
+    ptr = lib.lumen_last_error()
+    return ptr.decode("utf-8", errors="replace") if ptr else None
+
+
+def check(status: int, op: str) -> None:
+    """Raise the :class:`~lumen.errors.LumenError` subclass for a non-OK
+    status, with the message the failing call recorded."""
 
     if status == _ffi.LumenStatus.OK:
         return
-    detail_ptr = lib.lumen_last_error()
-    detail = detail_ptr.decode("utf-8", errors="replace") if detail_ptr else None
-    canonical_ptr = lib.lumen_status_message(status)
-    canonical = (
-        canonical_ptr.decode("utf-8", errors="replace")
-        if canonical_ptr
-        else "unknown status"
-    )
-    message = f"{op}: {detail}" if detail else f"{op}: {canonical}"
-    raise status_to_exception(status, message)
+    lib = get_library()
+    detail = last_error(lib)
+    if detail is None:
+        canonical = lib.lumen_status_message(status)
+        detail = canonical.decode("utf-8", errors="replace") if canonical else "failed"
+    raise status_to_exception(status, f"{op}: {detail}")
+
+
+def read_string(cfunc, op: str, *lead) -> str:
+    """Call a ``(..., buf, buf_len, out_len)`` getter twice, sizing then
+    filling, and return the text. Raises on any status but OK."""
+
+    out_len = ctypes.c_size_t(0)
+    status = cfunc(*lead, None, 0, ctypes.byref(out_len))
+    if status == _ffi.LumenStatus.ERR_BUFFER_TOO_SMALL:
+        buf = ctypes.create_string_buffer(out_len.value)
+        check(cfunc(*lead, buf, out_len.value, ctypes.byref(out_len)), op)
+        return buf.value.decode("utf-8", errors="replace")
+    check(status, op)
+    return ""
+
+
+def take_value(value: _ffi.LumenValue) -> object:
+    """Copy a value Lumen wrote into plain Python, then release Lumen's."""
+
+    try:
+        return _ffi.from_lumen_value(value)
+    finally:
+        get_library().lumen_value_free(ctypes.byref(value))
