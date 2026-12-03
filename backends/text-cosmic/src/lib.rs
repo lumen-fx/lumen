@@ -9,6 +9,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod cache_root;
 pub mod font_cache;
 pub mod font_db;
 

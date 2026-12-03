@@ -22,6 +22,7 @@
 //! once, checked against the release's `sha256sums.txt`, and kept in the
 //! user cache directory.
 
+mod cache_root;
 mod engine;
 mod fetch;
 
