@@ -3,5 +3,5 @@ entry = "main.lmn"
 id    = "dev.lumen.examples.cpp-counter"
 
 [window]
-title = "Lumen - C++ Counter"
-size  = [480, 280]
+title = "Lumen - C++ counter"
+size  = [420, 240]

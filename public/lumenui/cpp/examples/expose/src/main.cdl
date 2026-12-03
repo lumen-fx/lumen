@@ -1,0 +1,13 @@
+import "lumen.cdl";
+
+// `greet` is the C++ function main.cpp exposes with app.expose("greet", ...).
+host "native" {
+    any greet(...);
+}
+
+fn on_start() {
+    let msg = native::greet("Lumen") as string;
+    lumen::signal_set("greeting", msg);
+}
+
+fn main() {}

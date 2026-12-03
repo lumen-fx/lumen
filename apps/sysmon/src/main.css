@@ -99,9 +99,9 @@
 /* Rolling CPU/MEM trend: 16 static bars per strip (main.lmn), one per
    sampled tick, instead of a block-glyph history string - so it
    renders the same regardless of installed font. main.cpp resolves
-   each bar by id and sets its `height` inline style directly every
-   tick (lumen::dom::Node::set_style); the height here is only the
-   pre-first-sample default. */
+   each bar by id and sets its `height` inline style on every sample
+   (node.style().set); the height here is only the default before the
+   first sample. */
 .histo-hero {
   height: 48px;
   width: 100%;

@@ -1,0 +1,5 @@
+.app   { background: #14161c; color: #e6e8ee; }
+.h1    { font-size: 20; font-weight: 700; }
+.item  { padding: 8 12; background: #2a2f3a; border-radius: 6; }
+.done  { color: #6b7080; background: #1d2028; }
+.hint  { font-size: 12; color: #8a90a2; }

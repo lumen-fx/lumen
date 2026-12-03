@@ -1,0 +1,7 @@
+[app]
+entry = "main.lmn"
+id    = "dev.lumen.examples.cpp-todo"
+
+[window]
+title = "Lumen - C++ todo"
+size  = [420, 320]

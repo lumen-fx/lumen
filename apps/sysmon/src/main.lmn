@@ -26,9 +26,9 @@
                width="240px" height="18px" text-align="end" />
       </row>
       <label class="metric cpu" bind-text="cpu_label" height="130px" text="-%" />
-      <!-- Static bars, spawned once. main.cpp resolves each by id
-           (lumen::dom::get_by_id) and repaints its height every tick
-           via Node::set_style - a live property mutation, not a
+      <!-- Static bars, spawned once. main.cpp finds each by id
+           (lumen::document::get_by_id) and sets its height on every
+           sample through node.style(), a property change rather than a
            respawn, so these 16 tiles live for the app's lifetime. -->
       <row class="histo-hero histo-cpu" gap="2" align="end" justify="center">
         <tile class="histo-bar" id="cpu-bar-0" />

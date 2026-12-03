@@ -1,0 +1,7 @@
+<root class="app">
+  <column class="shell" gap="16" padding="32">
+    <label class="h1" text="C++ counter" />
+    <label id="label" class="count" text="0 clicks" />
+    <button id="bump" class="btn" text="+1" />
+  </column>
+</root>
