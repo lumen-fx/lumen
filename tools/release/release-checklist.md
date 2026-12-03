@@ -11,7 +11,7 @@ the workflow generates them rather than anyone typing them.
 
 | Asset                          | Built by                              |
 | ------------------------------- | -------------------------------------- |
-| `lumen-linux-x86_64.tar.gz`    | GitHub Actions, `ubuntu-latest`        |
+| `lumen-linux-x86_64.tar.gz`    | GitHub Actions, `ubuntu-24.04`         |
 | `lumen-linux-aarch64.tar.gz`   | GitHub Actions, `ubuntu-24.04-arm`     |
 | `lumen-macos-aarch64.tar.gz`   | GitHub Actions, `macos-latest`         |
 | `lumen-macos-x86_64.tar.gz`    | GitHub Actions, `macos-26-intel`       |
@@ -227,6 +227,9 @@ The tag push starts `release.yml` again, this time as the release itself:
      the archive that the operating system does not own; launching the binary
      is not enough on its own here, because a path into the build tree still
      resolves on the machine that has the build tree;
+   - on Linux, reads the glibc symbol versions every shipped ELF file needs
+     and fails if any is above the 2.36 floor. The runners carry a newer
+     glibc, and a binary takes the versions of the one it was linked against;
    - on Windows, also stages an install receipt and builds
      `lumen-windows-<arch>.msi` from `tools/release/msi/lumen.wxs`. The
      receipt is staged after the zip is closed, so only the MSI carries one: a
