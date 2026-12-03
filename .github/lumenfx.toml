@@ -39,7 +39,6 @@ allow = ["A-*", "C-*", "O-*"]
 "core/launcher/**" = "A-Runtime"
 "src/**" = "A-Runtime"
 "dev/mcp/**" = "A-MCP"
-"dev/mcp-server/**" = "A-MCP"
 "capabilities/mcp/**" = "A-MCP"
 "core/plugin-abi/**" = "A-FFI"
 "public/lumenui/**" = "A-FFI"
