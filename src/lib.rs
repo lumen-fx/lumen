@@ -505,8 +505,10 @@ pub type LumenCloseFn = unsafe extern "C" fn(user_data: *mut c_void) -> c_int;
 /// [`LumenValue`] mirrors the stored [`PropertyValue`]:
 /// `Bool`->`LUMEN_BOOL`, `I64`->`LUMEN_INT`, `F64`->`LUMEN_FLOAT`,
 /// `Str`->`LUMEN_STRING`, and `Color`->`LUMEN_INT` packed big-endian
-/// `0xRRGGBBAA` (unpack channels with `(v>>24)&0xff` ... `v&0xff`). Other
-/// variants (`Vec2`, `Custom`) arrive as `LUMEN_NIL`.
+/// `0xRRGGBBAA` (unpack channels with `(v>>24)&0xff` ... `v&0xff`). An
+/// array signal arrives as a `LUMEN_ARRAY` of `LUMEN_MAP` rows, the shape
+/// [`lumen_signal_get_array`] returns (ABI 0.21). Other variants (`Vec2`,
+/// `Custom`) arrive as `LUMEN_NIL`.
 ///
 /// Fires on the Lumen tick thread (same Send/Sync `user_data` contract as
 /// [`lumen_app_expose`]). Delivery is per-tick coalesced: several mid-tick
@@ -963,6 +965,38 @@ struct Watcher {
     token: LumenWatchToken,
     cb: LumenWatchFn,
     release: Release,
+}
+
+/// What a watcher was last handed: a scalar cell or an array's rows.
+#[derive(Clone)]
+enum Watched {
+    Scalar(PropertyValue),
+    Rows(Vec<HashMap<String, String>>),
+}
+
+impl Watched {
+    fn same(&self, other: &Watched) -> bool {
+        match (self, other) {
+            (Watched::Scalar(a), Watched::Scalar(b)) => a.eq_value(b),
+            (Watched::Rows(a), Watched::Rows(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+
+/// Array-signal rows as the array of maps the C side reads.
+fn rows_to_script(rows: Vec<HashMap<String, String>>) -> ScriptValue {
+    ScriptValue::Array(
+        rows.into_iter()
+            .map(|row| {
+                ScriptValue::Map(
+                    row.into_iter()
+                        .map(|(k, v)| (k, ScriptValue::Str(v)))
+                        .collect(),
+                )
+            })
+            .collect(),
+    )
 }
 
 /// Process-wide signal-change subscription registry (ABI 0.4). Keyed on
@@ -1585,23 +1619,22 @@ fn build_run_options(app: LumenApp) -> RunOptions {
     }
 
     // Signal-change subscription dispatch (ABI 0.4). One late-tick system
-    // reads the committed `PropertyStore` and keeps, per watcher, the value it
-    // last delivered, so a change is any committed value that differs from
-    // that watcher's previous delivery and a watcher added later still gets
-    // the current value once. Writes made mid-tick collapse to the final
-    // value. Always installed; it returns early when nothing is registered.
+    // reads the committed `PropertyStore` (scalars) and `ArraySignals`
+    // (arrays) and keeps, per watcher, what it last delivered, so a change is
+    // any committed value that differs from that watcher's previous delivery
+    // and a watcher added later still gets the current value once. Writes
+    // made mid-tick collapse to the final value. Always installed; it returns
+    // early when nothing is registered.
     opts = opts.with_app_hook(move |app| {
-        use lumen_core::prelude::{PropertyKey, PropertyStore, PropertyValue, Res, TickStage};
-        let mut last: HashMap<LumenWatchToken, PropertyValue> = HashMap::new();
+        use lumen_core::prelude::{PropertyKey, PropertyStore, Res, TickStage};
+        use lumen_core::signals::ArraySignals;
+        let mut last: HashMap<LumenWatchToken, Watched> = HashMap::new();
         app.add_systems(
             TickStage::A11ySync,
-            move |store: Option<Res<PropertyStore>>| {
-                let Some(store) = store else {
-                    return;
-                };
+            move |store: Option<Res<PropertyStore>>, arrays: Option<Res<ArraySignals>>| {
                 // Cloned out from under the registry lock, so a watcher that
                 // watches or unwatches from its callback cannot deadlock.
-                let mut fires: Vec<(CString, PropertyValue, Arc<Watcher>)> = Vec::new();
+                let mut fires: Vec<(CString, Watched, Arc<Watcher>)> = Vec::new();
                 {
                     let reg = signal_watchers().lock().unwrap_or_else(|e| e.into_inner());
                     if reg.is_empty() {
@@ -1613,27 +1646,36 @@ fn build_run_options(app: LumenApp) -> RunOptions {
                     last.retain(|token, _| live.contains(token));
                     for (name, watchers) in reg.iter() {
                         let key = PropertyKey::Global(Arc::<str>::from(name.as_str()));
-                        let Some(value) = store.get(&key) else {
-                            continue;
+                        let current = match store.as_deref().and_then(|s| s.get(&key)) {
+                            Some(value) => Watched::Scalar(value.clone()),
+                            None => match arrays.as_deref().and_then(|a| a.get(name)) {
+                                Some(rows) => Watched::Rows(rows.to_vec()),
+                                None => continue,
+                            },
                         };
                         let Ok(cname) = CString::new(name.as_str()) else {
                             continue;
                         };
                         for w in watchers {
-                            let changed =
-                                last.get(&w.token).is_none_or(|prev| !prev.eq_value(value));
-                            if changed {
-                                last.insert(w.token, value.clone());
-                                fires.push((cname.clone(), value.clone(), Arc::clone(w)));
+                            if last.get(&w.token).is_none_or(|prev| !prev.same(&current)) {
+                                last.insert(w.token, current.clone());
+                                fires.push((cname.clone(), current.clone(), Arc::clone(w)));
                             }
                         }
                     }
                 }
                 for (cname, value, w) in fires {
                     let mut keep: Option<CString> = None;
-                    let lv = property_to_lumen(&value, &mut keep);
+                    let mut lv = match &value {
+                        Watched::Scalar(v) => property_to_lumen(v, &mut keep),
+                        Watched::Rows(rows) => owned_lumen_value(&rows_to_script(rows.clone())),
+                    };
                     // SAFETY: the embedder registered this pair together.
                     unsafe { (w.cb)(cname.as_ptr(), &lv, w.release.user_data.as_ptr()) };
+                    if matches!(value, Watched::Rows(_)) {
+                        // SAFETY: built by `owned_lumen_value` just above.
+                        unsafe { lumen_value_free(&mut lv) };
+                    }
                 }
             },
         );
@@ -2063,19 +2105,8 @@ pub unsafe extern "C" fn lumen_signal_get_array(
             set_last_error(format!("lumen_signal_get_array: no array signal {n:?}"));
             return LumenStatus::ErrBadArg;
         };
-        let value = ScriptValue::Array(
-            rows.into_iter()
-                .map(|row| {
-                    ScriptValue::Map(
-                        row.into_iter()
-                            .map(|(k, v)| (k, ScriptValue::Str(v)))
-                            .collect(),
-                    )
-                })
-                .collect(),
-        );
         // SAFETY: checked non-null; the caller hands writable storage.
-        unsafe { out.write(owned_lumen_value(&value)) };
+        unsafe { out.write(owned_lumen_value(&rows_to_script(rows))) };
         LumenStatus::Ok
     })
 }
@@ -5389,7 +5420,18 @@ mod tests {
             "released after the call"
         );
 
-        // An array written inside the app reaches the read-back cache.
+        // An array written inside the app reaches the read-back cache and
+        // the watchers on its name.
+        static ROWS_SEEN: AtomicUsize = AtomicUsize::new(usize::MAX);
+        extern "C" fn rows_watch(_name: *const c_char, value: *const LumenValue, _ud: *mut c_void) {
+            let v = unsafe { &*value };
+            assert_eq!(v.kind, LumenKind::Array);
+            ROWS_SEEN.store(unsafe { v.as_.array.len }, Ordering::SeqCst);
+        }
+        let rows_name = CString::new("ffi_app_rows").unwrap();
+        let watch = unsafe {
+            lumen_signal_watch(rows_name.as_ptr(), Some(rows_watch), ptr::null_mut(), None)
+        };
         let mut row = HashMap::new();
         row.insert("title".to_string(), "milk".to_string());
         ecs.world
@@ -5413,6 +5455,12 @@ mod tests {
         assert!(
             matches!(&rows[..], [ScriptValue::Map(m)] if m.get("title") == Some(&ScriptValue::Str("milk".into())))
         );
+        assert_eq!(
+            ROWS_SEEN.load(Ordering::SeqCst),
+            1,
+            "the array watcher fired"
+        );
+        assert_eq!(lumen_signal_unwatch(watch), LumenStatus::Ok);
         drop(ecs);
         let _ = std::fs::remove_dir_all(&dir);
     }
