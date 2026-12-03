@@ -1,48 +1,35 @@
-"""Python SDK for the Lumen UI framework, built on ``ctypes`` over the
-``lumen`` C ABI. Stdlib-only -- no compiled extension, no ``cffi``,
-no build step of its own; it just needs ``liblumen`` built once
-(``cargo build -p lumen``) and loadable at import time.
+"""Python SDK for the Lumen UI framework, over the ``liblumen`` C ABI with
+``ctypes``. Stdlib only; it needs the Lumen toolchain installed (or a built
+checkout) for the shared library.
 
-Typical usage::
+A Python app reads like a page script::
 
-    import lumen
+    from lumen import App, document, signal, window
 
-    class Counter(lumen.Model):     # fields ARE typed signals
-        count: int = 0
-        label: str = "0 clicks"
+    app = App()                      # the lumen.toml beside this script
+    count = signal("count", 0)
 
-    app = lumen.App("path/to/app", title="Counter")
-    state = Counter(app)
+    @app.ready
+    def start():
+        document.get_by_id("bump").on("click", lambda ev: count.update(lambda n: n + 1))
+        label = document.query("#label")
+        count.watch(lambda n: label.set_text(f"{n} clicks"))
 
-    @app.on_click("bump")
-    def bump(_):
-        state.count += 1            # typed, autocompleted, syncs to runtime
-        state.label = f"{state.count} clicks"
+    app.run()
 
-    app.run()                       # blocks until the window closes
-
-The surface, from most to least abstract:
-
-* :class:`Model` / :class:`Field` - declarative reactive state.
-* :class:`Signal` (typed handle), :func:`computed`, :class:`Color`.
-* :mod:`lumen.raw` - the thin ``lumen_signal_*`` layer under all of the
-  above; reach for it only when you need a raw C call.
-
-See ``lumen.errors`` for the exception hierarchy every ``lumen_*`` call
-can raise, and the package README for install/run instructions.
+Errors raise :class:`LumenError` subclasses (:mod:`lumen.errors`).
 """
 
-from . import dom, raw, window
+from . import document, dom, errors, history, window
 from ._version import __version__
-from .api import App, call, get_library
+from .api import App, call
 from .dom import Event, Listener, Node
-from .model import Field, Model
-from .signals import Color, Signal, computed
 from .errors import (
     LumenAbiVersionError,
     LumenAssetError,
     LumenBadArgError,
     LumenBadPathError,
+    LumenBufferTooSmallError,
     LumenCssError,
     LumenError,
     LumenInternalError,
@@ -56,22 +43,25 @@ from .errors import (
     LumenScriptError,
     LumenWindowError,
 )
+from .signals import Color, Signal, Watch, signal
+from .window import Timer
 
 __all__ = [
     "App",
     "call",
-    "Model",
-    "Field",
-    "Signal",
-    "Color",
-    "computed",
-    "raw",
-    "dom",
+    "document",
     "window",
+    "history",
+    "dom",
+    "errors",
+    "signal",
+    "Signal",
+    "Watch",
+    "Color",
     "Node",
     "Event",
     "Listener",
-    "get_library",
+    "Timer",
     "LumenError",
     "LumenBadPathError",
     "LumenBadArgError",
@@ -86,6 +76,7 @@ __all__ = [
     "LumenInvalidHandleError",
     "LumenInvalidValueError",
     "LumenPanicError",
+    "LumenBufferTooSmallError",
     "LumenLibraryNotFoundError",
     "LumenAbiVersionError",
     "__version__",

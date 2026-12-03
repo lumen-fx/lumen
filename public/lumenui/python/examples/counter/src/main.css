@@ -1,0 +1,6 @@
+.app { background: #12141c; }
+.shell { width: 100%; height: 100%; color: #e7e9ee; }
+.h1 { font-size: 22px; color: #f4f6fb; }
+.count { font-size: 18px; color: #7aa2f7; }
+.btn { width: 96px; height: 44px; border-radius: 10px; background: #7aa2f7; color: #0d0d14; }
+.btn-danger { width: 96px; height: 44px; border-radius: 10px; background: #f7768e; color: #0d0d14; }

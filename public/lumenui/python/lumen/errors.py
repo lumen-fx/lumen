@@ -11,11 +11,10 @@ catch the base class.
 
 Two extra exceptions exist that have no ``LumenStatus`` counterpart:
 
-* :class:`LumenLibraryNotFoundError` - raised by ``_ffi.py`` when the
-  shared library can't be located at all.
-* :class:`LumenAbiVersionError` - raised by ``_ffi.py`` when the loaded
-  library's ``lumen_abi_version()`` is incompatible with the version
-  this SDK was written against.
+* :class:`LumenLibraryNotFoundError` - the shared library could not be
+  found.
+* :class:`LumenAbiVersionError` - the library found speaks another ABI
+  version than this SDK.
 """
 
 from __future__ import annotations
@@ -81,7 +80,7 @@ class LumenRuntimeError(LumenError):
 
 
 class LumenInternalError(LumenError):
-    """LUMEN_ERR_INTERNAL (4) - a Rust panic was caught at the FFI boundary."""
+    """LUMEN_ERR_INTERNAL (4) - an internal error."""
 
     status = 4
 
@@ -111,7 +110,8 @@ class LumenWindowError(LumenError):
 
 
 class LumenScriptError(LumenError):
-    """LUMEN_ERR_SCRIPT (9) - Rhai script compile / runtime failure."""
+    """LUMEN_ERR_SCRIPT (9) - a script failed to compile or run, or a script
+    function reported a failure."""
 
     status = 9
 
@@ -123,8 +123,8 @@ class LumenIoError(LumenError):
 
 
 class LumenInvalidHandleError(LumenError):
-    """LUMEN_ERR_INVALID_HANDLE (11) - a handle doesn't belong to a live
-    ``LumenApp`` (use-after-free / use-after-run)."""
+    """LUMEN_ERR_INVALID_HANDLE (11) - a handle names nothing live: an app
+    that already ran, a window that closed."""
 
     status = 11
 
@@ -137,17 +137,15 @@ class LumenInvalidValueError(LumenError):
 
 
 class LumenPanicError(LumenError):
-    """LUMEN_ERR_PANIC (13) - a Rust panic crossed the FFI boundary. Same
-    numeric code as the legacy ``ErrInternal``; kept as an alias."""
+    """LUMEN_ERR_PANIC (13) - the runtime failed internally during the call;
+    the call had no effect."""
 
     status = 13
 
 
 class LumenBufferTooSmallError(LumenError):
-    """LUMEN_ERR_BUFFER_TOO_SMALL (14) - a caller-provided output buffer
-    was too small. The associated size out-parameter is set to the
-    required capacity (byte length + 1 for the trailing NUL). Added in
-    ABI 0.3 for the string / array read-back getters."""
+    """LUMEN_ERR_BUFFER_TOO_SMALL (14) - an output buffer was too small. The
+    SDK sizes its buffers itself, so this surfaces only from raw calls."""
 
     status = 14
 

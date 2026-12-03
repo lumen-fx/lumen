@@ -1,6 +1,5 @@
 [app]
-entry = "main.lmn"
-id    = "dev.lumen.examples.python-todo"
+id = "dev.lumen.examples.python-todo"
 
 [window]
 title = "Lumen - Python Todo"

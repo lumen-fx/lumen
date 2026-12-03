@@ -1,0 +1,13 @@
+<root class="app">
+  <column class="shell" gap="16" padding="28">
+    <label class="h1" text="Python todo" />
+    <label id="summary" class="summary" text="" />
+    <row gap="8">
+      <button id="add" class="btn" text="Add item" />
+    </row>
+    <scroll class="list" grow="1" min-height="0">
+      <column id="todos" gap="4" />
+    </scroll>
+    <label class="hint" text="Click an item to mark it done; done items are swept away every second." />
+  </column>
+</root>
