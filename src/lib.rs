@@ -682,25 +682,18 @@ pub unsafe extern "C" fn lumen_app_new(dir: *const c_char) -> *mut LumenApp {
         // fails the same way: a bad declaration is a bad app directory, and
         // surfacing it here beats surfacing it after a window opened.
         //
-        // The library resolves nothing in the registry. `lumenc` does that
-        // when it runs, builds or packages an app, and a compiled app carries
-        // what it resolved, so a shipped app never reaches the network for
-        // it. A plugin the registry would have to supply is refused here.
+        // The library resolves nothing in the registry. `lumenc package`
+        // resolves the app's registry plugins and stages them in the package,
+        // and they load from there, so a shipped app never reaches the
+        // network for them. A registry plugin with no staged copy is refused
+        // here, naming it.
         #[cfg(feature = "embed-parser")]
         let compiler_plugins = {
-            lumenc::plugin_host::refuse_registry_plugins(
-                &path,
-                "liblumen does not resolve the registry; compile the app with `lumenc build` \
-                 and load the artifact with lumen_app_new_from_lmna, or use a `path` source",
-            )
-            .map_err(|e| format!("lumen_app_new: {e}"))?;
+            let staged = lumenc::plugin_host::staged_registry_plugins(&path)
+                .map_err(|e| format!("lumen_app_new: {e}"))?;
             Some(
-                lumenc::plugin_host::compiler_plugins_for(
-                    &path,
-                    false,
-                    &std::collections::BTreeMap::new(),
-                )
-                .map_err(|e| e.to_string())?,
+                lumenc::plugin_host::compiler_plugins_for(&path, false, &staged)
+                    .map_err(|e| e.to_string())?,
             )
         };
         #[cfg(not(feature = "embed-parser"))]

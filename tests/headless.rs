@@ -906,8 +906,9 @@ fn app_new_rejects_a_bad_plugin_declaration() {
 }
 
 /// The library resolves nothing in the registry, so a `[[plugins]]` entry
-/// only the registry can supply is refused at construction, naming the
-/// plugin, rather than sending a run from source to the network.
+/// only the registry can supply, with no copy `lumenc package` staged beside
+/// the app, is refused at construction, naming the plugin and the fix, rather
+/// than sending a run from source to the network.
 #[test]
 fn app_new_refuses_a_registry_plugin() {
     let _guard = isolate();
@@ -922,7 +923,8 @@ fn app_new_refuses_a_registry_plugin() {
     assert!(app.is_null());
     let error = last_error();
     assert!(
-        error.contains("plugin 'markdown' comes from the registry"),
+        error.contains("plugin 'markdown' comes from the registry")
+            && error.contains("lumenc package"),
         "{error}"
     );
 }

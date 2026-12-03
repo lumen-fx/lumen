@@ -962,6 +962,12 @@ fn package_sdk(
     let libs = candela_natives::candela_libs().map(|(libs, _)| libs);
     let natives = Natives::imported_by(src, &[], libs.as_deref());
     stage_toolchain_files(&library_dirs, lib_dir, target, &natives, out)?;
+    // A C++ or Python app compiles its markup when it starts, so the
+    // compiler plugins the registry supplied travel with it. A Rust app's
+    // build already ran them into the UI its executable carries.
+    if kind != AppKind::Rust {
+        stage_compiler_plugins(src, out, target, declared.resolved)?;
+    }
 
     // The freezer's own scratch directories sit under the output so they never
     // touch the app; the package itself has no use for them.
@@ -1658,6 +1664,46 @@ fn stage_modules(
         staged += 1;
     }
     Ok(staged)
+}
+
+/// Stage the libraries of the app's registry compiler plugins into
+/// `<out>/plugins/`, each under the platform file name the runtime probes
+/// that directory for ([`crate::plugin_host::staged_registry_plugins`]).
+///
+/// `lpm` resolved them for the target being packaged, the same resolution
+/// `lumenc run` uses, so the library staged here is that target's build and
+/// the packaged app loads it with no network and no `lpm`. A `path` plugin is
+/// not staged: it is the app's own file, and travels with the app's files
+/// when it lives under the app directory.
+fn stage_compiler_plugins(
+    src: &Path,
+    out: &Path,
+    target: Target,
+    resolved: &crate::package::lpm::Resolved,
+) -> Result<(), String> {
+    let plugin_dir = out.join(crate::plugin_host::STAGED_PLUGIN_DIR);
+    for cfg in crate::plugin_host::read_plugin_cfgs(src)? {
+        let lumenc_plugin::PluginSource::Version(req) = &cfg.source else {
+            continue;
+        };
+        let Some(file) = resolved.compiler_plugins.get(&cfg.name) else {
+            return Err(format!(
+                "plugin '{}': version \"{req}\" was not resolved for {}",
+                cfg.name,
+                target.name()
+            ));
+        };
+        let staged_name = module_file_names(&cfg.name, target)
+            .into_iter()
+            .next()
+            .expect("a name always has at least one spelling");
+        std::fs::create_dir_all(&plugin_dir)
+            .map_err(|e| format!("create {}: {e}", plugin_dir.display()))?;
+        let dest = plugin_dir.join(staged_name);
+        std::fs::copy(file, &dest)
+            .map_err(|e| format!("copy {} -> {}: {e}", file.display(), dest.display()))?;
+    }
+    Ok(())
 }
 
 /// The candidate file names of module `name` on `target`, staged spelling

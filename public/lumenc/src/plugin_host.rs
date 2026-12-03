@@ -6,7 +6,8 @@
 //! declarations. The runtime never links the loader; every path that
 //! compiles from source gets its chain from here.
 
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 #[cfg(feature = "dev-run")]
 use std::sync::Arc;
 
@@ -60,7 +61,7 @@ impl CompilerPlugins for InstalledCompilerPlugins {
 pub fn compiler_plugins_for(
     dir: &Path,
     check_only: bool,
-    resolved: &std::collections::BTreeMap<String, std::path::PathBuf>,
+    resolved: &BTreeMap<String, PathBuf>,
 ) -> Result<Arc<dyn CompilerPlugins>, String> {
     let cfgs = read_plugin_cfgs(dir)?;
     if cfgs.is_empty() {
@@ -86,6 +87,55 @@ pub fn refuse_registry_plugins(dir: &Path, why: &str) -> Result<(), String> {
         )),
         None => Ok(()),
     }
+}
+
+/// The directory of a package that holds the compiler plugins `lumenc
+/// package` staged for an app that compiles its markup when it starts (a C++
+/// or Python app), beside the executable the way `modules/` holds its runtime
+/// modules.
+pub const STAGED_PLUGIN_DIR: &str = "plugins";
+
+/// The library each `version` source in the app's `[[plugins]]` resolves to
+/// in a packaged app: the copy `lumenc package` staged into
+/// [`STAGED_PLUGIN_DIR`] under one of the library directories the runtime
+/// searches ([`lumen_modules::lib_dirs`]), keyed by plugin name. Nothing here
+/// asks the registry.
+///
+/// A `version` plugin with no staged copy is the error, naming the plugin and
+/// every path probed: the app was not packaged, or was packaged before it
+/// declared the plugin. `path` sources are not looked at; the loader probes
+/// those beside the app.
+pub fn staged_registry_plugins(dir: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
+    let mut staged = BTreeMap::new();
+    let lib_dirs = lumen_modules::lib_dirs(None);
+    for cfg in read_plugin_cfgs(dir)? {
+        if !matches!(cfg.source, lumenc_plugin::PluginSource::Version(_)) {
+            continue;
+        }
+        let probed: Vec<PathBuf> = lib_dirs
+            .iter()
+            .flat_map(|lib_dir| {
+                lumen_modules::library_spellings(&cfg.name)
+                    .into_iter()
+                    .map(move |name| lib_dir.join(STAGED_PLUGIN_DIR).join(name))
+            })
+            .collect();
+        let Some(hit) = probed.iter().find(|candidate| candidate.is_file()) else {
+            return Err(format!(
+                "plugin '{}' comes from the registry, and no staged copy of it sits beside \
+                 this app; package the app with `lumenc package`, which stages its registry \
+                 plugins, or use a `path` source.\nProbed:\n{}",
+                cfg.name,
+                probed
+                    .iter()
+                    .map(|p| format!("  {}", p.display()))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            ));
+        };
+        staged.insert(cfg.name, hit.clone());
+    }
+    Ok(staged)
 }
 
 /// The `[[plugins]]` declarations of `<dir>/lumen.toml`. A missing or

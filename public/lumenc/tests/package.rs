@@ -4,6 +4,8 @@
 //! The packaged executable is started headless, never windowed, so this runs
 //! anywhere the rest of the suite does.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -880,4 +882,157 @@ fn cross_packaging_a_cpp_app_needs_a_toolchain_file() {
     );
 
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A C++ app compiles its markup when it starts, so a compiler plugin it
+/// takes from the registry has to travel with it. `lumenc package` resolves
+/// the plugin through `lpm` (a stand-in here) and stages it in the package's
+/// `plugins/`; the packaged app then loads it from there and runs it over the
+/// markup, with no `lpm` to reach and no toolchain to fall back on.
+///
+/// The fixture plugin writes a generated file when it runs, which is what says
+/// the chain loaded. The app is a few lines of C++ over the C ABI, linked
+/// against the built runtime library and finding the package's copy through
+/// its `$ORIGIN` run path.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_packaged_cpp_app_loads_its_staged_registry_plugin() {
+    if !toolchain_present() {
+        eprintln!(
+            "skipping: no {} / {} / {} in {} (build the workspace to get them)",
+            stub_name(),
+            lib_name(),
+            crash_helper_name(),
+            build_dir().display()
+        );
+        return;
+    }
+    for tool in ["cmake", "c++"] {
+        if Command::new(tool).arg("--version").output().is_err() {
+            eprintln!("skipping: {tool} is not installed, and a C++ app is built with it");
+            return;
+        }
+    }
+
+    let root = scratch("cpp-plugin");
+    let app = root.join("demo");
+    std::fs::create_dir_all(app.join("src")).expect("create src dir");
+    std::fs::write(
+        app.join("CMakeLists.txt"),
+        format!(
+            "cmake_minimum_required(VERSION 3.20)\n\
+             project(demo LANGUAGES CXX)\n\
+             add_executable(demo src/main.cpp)\n\
+             target_link_directories(demo PRIVATE \"{}\")\n\
+             target_link_libraries(demo PRIVATE lumen)\n\
+             set_target_properties(demo PROPERTIES BUILD_RPATH \"\\$ORIGIN\")\n",
+            build_dir().display()
+        ),
+    )
+    .expect("write CMakeLists.txt");
+    std::fs::write(
+        app.join("src").join("main.cpp"),
+        "#include <cstdint>\n\
+         #include <cstdio>\n\
+         extern \"C\" {\n\
+         struct LumenApp;\n\
+         LumenApp* lumen_app_new(const char* dir);\n\
+         uint32_t lumen_app_run_headless(LumenApp* app, uint32_t ticks);\n\
+         const char* lumen_last_error();\n\
+         }\n\
+         int main(int argc, char** argv) {\n\
+             if (argc < 2) return 2;\n\
+             LumenApp* app = lumen_app_new(argv[1]);\n\
+             if (!app) { std::fprintf(stderr, \"lumen_app_new: %s\\n\", lumen_last_error()); return 1; }\n\
+             if (lumen_app_run_headless(app, 3) != 0) {\n\
+                 std::fprintf(stderr, \"run: %s\\n\", lumen_last_error());\n\
+                 return 1;\n\
+             }\n\
+             std::puts(\"cpp app ran\");\n\
+             return 0;\n\
+         }\n",
+    )
+    .expect("write main.cpp");
+    std::fs::write(
+        app.join("src").join("main.lmn"),
+        "<root>\n  <label text=\"FROM_PLUGIN_MARKUP\"/>\n</root>\n",
+    )
+    .expect("write markup");
+    std::fs::write(
+        app.join("lumen.toml"),
+        "[mcp]\nport = 0\n\n[[plugins]]\nname = \"lumenc-plugin-fixture\"\nversion = \"1\"\n\
+         [plugins.config]\nemit_path = \"ran.txt\"\n",
+    )
+    .expect("write config");
+
+    // The registry package: the fixture cdylib under the name the by-name
+    // probe looks for, which is what the stand-in `lpm` answers with.
+    let package = root.join("registry").join("lumenc-plugin-fixture");
+    std::fs::create_dir_all(&package).expect("create package dir");
+    let spelled = "liblumenc-plugin-fixture.so";
+    std::fs::copy(
+        lumenc_plugin::testing::fixture_cdylib(),
+        package.join(spelled),
+    )
+    .expect("copy the fixture plugin");
+    let answer = common::stub_answer(
+        &root.join("lpm.json"),
+        &common::lumen_package(
+            "lumenc-plugin-fixture",
+            "1.0.0",
+            lumenc::package::lpm::host_target(),
+            &package,
+            spelled,
+        ),
+    );
+
+    let out = root.join("out");
+    let result = Command::new(env!("CARGO_BIN_EXE_lumenc"))
+        .arg("package")
+        .args([
+            app.to_str().expect("utf-8 path"),
+            out.to_str().expect("utf-8 path"),
+            "--name",
+            "demo",
+        ])
+        .env("LUMEN_LIB_DIR", build_dir())
+        .env("LPM_BIN", common::lpm_stub())
+        .env("LPM_STUB_JSON", &answer)
+        .output()
+        .expect("run lumenc package");
+    assert!(
+        result.status.success(),
+        "package failed: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert!(
+        out.join("plugins").join(spelled).is_file(),
+        "the registry plugin is staged into plugins/"
+    );
+    let generated = out.join(".lumen/generated/lumenc-plugin-fixture/ran.txt");
+    assert!(
+        !generated.exists(),
+        "nothing ran the plugin while packaging"
+    );
+
+    // The package alone: no `lpm` to ask, no toolchain directory to search,
+    // started from somewhere that is neither the package nor the source.
+    let run = Command::new(out.join("demo"))
+        .arg(&out)
+        .current_dir(&root)
+        .env("LPM_BIN", root.join("no-such-lpm"))
+        .env_remove("LUMEN_LIB_DIR")
+        .output()
+        .expect("start the packaged app");
+    let output = format!(
+        "{}{}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert!(run.status.success(), "the packaged app failed: {output}");
+    assert!(output.contains("cpp app ran"), "{output}");
+    assert!(
+        generated.is_file(),
+        "the staged plugin did not run over the markup: {output}"
+    );
 }
