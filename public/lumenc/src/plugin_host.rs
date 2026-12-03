@@ -72,6 +72,22 @@ pub fn compiler_plugins_for(
     Ok(Arc::new(InstalledCompilerPlugins(set)))
 }
 
+/// Refuse the app in `dir` when one of its `[[plugins]]` comes from the
+/// registry, for a caller that resolves nothing there. `why` finishes the
+/// message: what the caller lacks and what to do instead.
+pub fn refuse_registry_plugins(dir: &Path, why: &str) -> Result<(), String> {
+    match read_plugin_cfgs(dir)?
+        .iter()
+        .find(|c| matches!(c.source, lumenc_plugin::PluginSource::Version(_)))
+    {
+        Some(cfg) => Err(format!(
+            "plugin '{}' comes from the registry, and {why}",
+            cfg.name
+        )),
+        None => Ok(()),
+    }
+}
+
 /// The `[[plugins]]` declarations of `<dir>/lumen.toml`. A missing or
 /// unreadable file is an empty set (matching `LumenToml::load_or_default`'s
 /// leniency); a present array with a malformed entry is an error naming it.

@@ -905,6 +905,28 @@ fn app_new_rejects_a_bad_plugin_declaration() {
     );
 }
 
+/// The library resolves nothing in the registry, so a `[[plugins]]` entry
+/// only the registry can supply is refused at construction, naming the
+/// plugin, rather than sending a run from source to the network.
+#[test]
+fn app_new_refuses_a_registry_plugin() {
+    let _guard = isolate();
+    let dir = write_fixture("registry_plugin_decl");
+    std::fs::write(
+        dir.join("lumen.toml"),
+        "[mcp]\nport = 0\n\n[[plugins]]\nname = \"markdown\"\nversion = \"1.2\"\n",
+    )
+    .unwrap();
+    let c_dir = CString::new(dir.to_str().unwrap()).unwrap();
+    let app = unsafe { lumen_app_new(c_dir.as_ptr()) };
+    assert!(app.is_null());
+    let error = last_error();
+    assert!(
+        error.contains("plugin 'markdown' comes from the registry"),
+        "{error}"
+    );
+}
+
 // -- The app's own window (ABI 0.16) ---------------------------------------
 
 /// What the window test's callbacks saw, in call order.
