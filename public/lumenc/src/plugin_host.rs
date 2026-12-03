@@ -100,7 +100,7 @@ pub const STAGED_PLUGIN_DIR: &str = "plugins";
 /// keyed by plugin name. Nothing here asks the registry.
 ///
 /// The directories searched, in order ([`registry_plugin_dirs`]): each entry
-/// of [`PLUGIN_DIR_ENV`](crate::app_kind::PLUGIN_DIR_ENV), which `lumenc run`
+/// of [`PLUGIN_DIR_ENV`](lumen_modules::PLUGIN_DIR_ENV), which `lumenc run`
 /// points at the plugins it resolved through `lpm`, then the copy `lumenc
 /// package` staged into [`STAGED_PLUGIN_DIR`] under each library directory
 /// the runtime searches ([`lumen_modules::lib_dirs`]).
@@ -110,7 +110,7 @@ pub const STAGED_PLUGIN_DIR: &str = "plugins";
 /// those beside the app.
 pub fn registry_plugin_libraries(dir: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
     let search = registry_plugin_dirs(
-        std::env::var_os(crate::app_kind::PLUGIN_DIR_ENV).as_deref(),
+        std::env::var_os(lumen_modules::PLUGIN_DIR_ENV).as_deref(),
         &lumen_modules::lib_dirs(None),
     );
     let mut found = BTreeMap::new();
@@ -146,7 +146,7 @@ pub fn registry_plugin_libraries(dir: &Path) -> Result<BTreeMap<String, PathBuf>
 }
 
 /// The directories a registry plugin is looked for in, in order: each entry
-/// of `env` (the value of [`PLUGIN_DIR_ENV`](crate::app_kind::PLUGIN_DIR_ENV),
+/// of `env` (the value of [`PLUGIN_DIR_ENV`](lumen_modules::PLUGIN_DIR_ENV),
 /// a list in the platform's `PATH` syntax), then [`STAGED_PLUGIN_DIR`] under
 /// each of `lib_dirs`. Empty entries in the list are skipped.
 pub fn registry_plugin_dirs(env: Option<&std::ffi::OsStr>, lib_dirs: &[PathBuf]) -> Vec<PathBuf> {
