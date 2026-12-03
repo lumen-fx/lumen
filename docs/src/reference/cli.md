@@ -1083,6 +1083,7 @@ flags [above](#lumen-server).
 | `LUMEN_GPU_INIT_DEADLINE_MS` | GPU init deadline in milliseconds; defaults to 5000. Exceeding it prints a diagnostic on stderr naming the likely cause. |
 | `LUMEN_TRACE_FRAME_DIRTY` | Logs which source marked each frame dirty. |
 | `LUMEN_WORKSPACE_DIR` | Lumen source tree that `bundle --static` builds the trimmed runtime from. |
+| `LUMEN_TEMPLATES_DIR` | Directory holding the `lumenc new` templates, used instead of the copy beside `lumenc`. |
 | `LUMEN_LIB_DIR` | Directory searched for the shared Lumen library and the launcher stub, after the directory holding `lumenc`. |
 | `CANDELA_LIB_PATH` | candela `libs/` directory scripts read the standard library and its [native libraries](scripting-candela.md#native-libraries) from, instead of the one beside `lumenc`. With it set, nothing is downloaded. |
 | `LUMEN_LINK_KIT_DIR` | Link kit `package --static` replays, instead of the one published for the target. |

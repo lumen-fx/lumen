@@ -99,7 +99,8 @@ lumen-lua = { workspace = true, optional = true }
 lumen-rhai = { workspace = true, optional = true }
 
 # `lumenc web` - the static-site emitter and the HTML contract it writes
-# against. OPTIONAL behind the default-on `web` feature; both are small and
+# against. OPTIONAL behind the default-on `web` feature (`package` takes the
+# contract too, for the runtime file names); both are small and
 # pull nothing heavier than serde, but a thin compiler library that emits no
 # site drops them.
 lumen-html = { workspace = true, optional = true }
@@ -301,9 +302,18 @@ web = [
 # `lumenc package` - assemble a shippable app folder (launcher stub + the
 # app's compiled artifact + liblumen + the app's files). ON by default. The
 # deps it pulls are for `--target`, which fetches another platform's toolchain
-# files from the release channel; a thin compiler library omits the whole
-# subcommand with `--no-default-features`.
-package = ["dep:ureq", "dep:sha2", "dep:tar", "dep:flate2", "dep:zip", "dep:object"]
+# files from the release channel, plus the browser contract that names the web
+# runtime files the same channel serves; a thin compiler library omits the
+# whole subcommand with `--no-default-features`.
+package = [
+    "dep:ureq",
+    "dep:sha2",
+    "dep:tar",
+    "dep:flate2",
+    "dep:zip",
+    "dep:object",
+    "dep:lumen-html",
+]
 # `lumenc bundle` - pack an app dir into a `.lpak` archive via lumen-assets.
 # ON by default. Pulls lumen-assets (and its hard vello/wgpu dep), so a thin
 # compiler library omits it with `--no-default-features`.

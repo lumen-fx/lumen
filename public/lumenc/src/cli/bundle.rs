@@ -224,15 +224,8 @@ fn cmd_bundle_static(src_path: &std::path::Path, out_path: &std::path::Path) -> 
     }
 
     // Report the produced artifact + size, and copy it beside the app.
-    let lib_name = if cfg!(target_os = "windows") {
-        "lumen.dll"
-    } else if cfg!(target_os = "macos") {
-        "liblumen.dylib"
-    } else {
-        "liblumen.so"
-    };
-    let target_dir = std::env::var_os("CARGO_TARGET_DIR")
-        .map(PathBuf::from)
+    let lib_name = crate::package::platform::Os::host().c_library();
+    let target_dir = lumen_runtime::app_kind::cargo_target_dir(&workspace_dir)
         .unwrap_or_else(|| workspace_dir.join("target"));
     let built = target_dir.join("release").join(lib_name);
     if let Ok(meta) = std::fs::metadata(&built) {

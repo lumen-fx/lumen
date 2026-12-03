@@ -75,36 +75,19 @@ pub enum LoaderError {
 /// crate is `lumen`, so the produced file is `liblumen.{so,dylib}` /
 /// `lumen.dll`: the same name the C++ / Python SDKs load.
 fn soname() -> &'static str {
-    #[cfg(target_os = "windows")]
-    {
-        "lumen.dll"
-    }
-    #[cfg(target_os = "macos")]
-    {
-        "liblumen.dylib"
-    }
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-    {
-        "liblumen.so"
-    }
+    crate::package::platform::Os::host().c_library()
 }
 
-/// Ordered candidate paths to probe for liblumen.
+/// Ordered candidate paths to probe for liblumen: each directory every
+/// library search reads ([`lumen_modules::lib_dirs`]), then the bare soname,
+/// which the platform's default search (LD_LIBRARY_PATH / DYLD_* / the DLL
+/// search path) resolves.
 fn candidates() -> Vec<PathBuf> {
     let name = soname();
-    let mut out: Vec<PathBuf> = Vec::new();
-    // 1. Next to the lumenc executable.
-    if let Ok(exe) = std::env::current_exe()
-        && let Some(dir) = exe.parent()
-    {
-        out.push(dir.join(name));
-    }
-    // 2. $LUMEN_LIB_DIR override (a directory).
-    if let Some(dir) = std::env::var_os("LUMEN_LIB_DIR") {
-        out.push(Path::new(&dir).join(name));
-    }
-    // 3. Bare soname: the platform default search (LD_LIBRARY_PATH / DYLD_* /
-    //    the DLL search path) resolves it.
+    let mut out: Vec<PathBuf> = lumen_modules::lib_dirs(None)
+        .into_iter()
+        .map(|dir| dir.join(name))
+        .collect();
     out.push(PathBuf::from(name));
     out
 }

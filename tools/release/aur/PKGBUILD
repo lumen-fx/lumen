@@ -6,7 +6,7 @@
 # Layout is load-bearing, not taste. lumenc dlopens the runtime library from
 # the directory holding its own executable, and `lumenc package` looks for the
 # launcher stub in that same directory (public/lumenc/src/link/loader.rs,
-# public/lumenc/src/package/package.rs). All three files therefore live together in
+# public/lumenc/src/package/cli.rs). All three files therefore live together in
 # /usr/lib/lumen, and /usr/bin/lumenc is a symlink into it: Linux resolves
 # /proc/self/exe through the symlink, so the running lumenc still sees
 # /usr/lib/lumen as its own directory.

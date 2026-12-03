@@ -80,7 +80,7 @@
 
       <!--
         The stub `lumenc package` copies to make an app executable. It sits
-        beside lumenc.exe because that is where public/lumenc/src/package/package.rs
+        beside lumenc.exe because that is where public/lumenc/src/package/cli.rs
         looks for it, the same directory rule the library above follows.
         Nobody runs it directly: on its own it carries no app.
       -->

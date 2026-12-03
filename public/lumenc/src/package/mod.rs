@@ -24,6 +24,8 @@ pub mod library;
 /// resolves nothing.
 #[cfg(all(feature = "runtime-parse", feature = "dev-run"))]
 pub mod lpm;
+/// The file names Lumen's shared libraries take on each operating system.
+pub(crate) mod platform;
 /// Which published release this toolchain draws its files from. Every download
 /// location and cache directory is keyed by the answer.
 pub mod release;

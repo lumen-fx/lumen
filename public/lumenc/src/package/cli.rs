@@ -48,6 +48,7 @@ use crate::app_kind::AppKind;
 use crate::link::engine::{Engine, EngineJob};
 use crate::link::kit::{CapabilityChoice, KitKind};
 use crate::package::candela_natives::{self, Natives};
+use crate::package::platform::Os;
 use crate::package::release::{self, Release};
 
 /// Conventional extension for a compiled-app artifact, matching
@@ -80,7 +81,7 @@ const SCRIPT_LIBRARY_DIR: &str = "libs";
 /// default: `dist/<name>` for a package, its `.zip` beside it, and
 /// `dist/web` for a site. Nothing in it is part of the app, so a package
 /// never copies it, wherever that package is written.
-const OUTPUT_ROOT: &str = "dist";
+pub(crate) const OUTPUT_ROOT: &str = "dist";
 
 /// The license files a package carries, under the names the release archives
 /// and the repository root both use.
@@ -93,9 +94,10 @@ const LICENSE_FILES: [&str; 3] = ["LICENSE", "NOTICE", "THIRD-PARTY-LICENSES"];
 
 /// The prebuilt wasm runtime a web build serves, and the module that
 /// instantiates it, under the names the release channel and a workspace build
-/// both produce.
-const WEB_WASM: &str = "lumen-web.wasm";
-const WEB_JS: &str = "lumen-web.js";
+/// both produce: the names the browser contract gives them before a build
+/// hashes them.
+const WEB_WASM: &str = lumen_html::DEFAULT_WASM_FILE;
+const WEB_JS: &str = lumen_html::DEFAULT_JS_FILE;
 
 /// Cache key for the web runtime, in the slot a target name takes: it is the
 /// same pair on every platform, so it is filed under the component rather
@@ -222,15 +224,6 @@ pub struct Target {
     os: Os,
 }
 
-/// The operating system a target runs on. Everything platform-specific about
-/// packaging follows from this, not from the architecture.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Os {
-    Linux,
-    Macos,
-    Windows,
-}
-
 impl Target {
     /// Every target the release channel publishes toolchain files for.
     const ALL: [Target; 6] = [
@@ -319,11 +312,7 @@ impl Target {
 
     /// File name of the shared Lumen runtime library for this target.
     fn lib_name(self) -> &'static str {
-        match self.os {
-            Os::Windows => "lumen.dll",
-            Os::Macos => "liblumen.dylib",
-            Os::Linux => "liblumen.so",
-        }
+        self.os.c_library()
     }
 
     /// File name the packaged app executable gets.
@@ -338,13 +327,7 @@ impl Target {
     /// Distinct from [`Self::lib_name`], which is the C library an app opens:
     /// the two are different crate targets and cannot share a file name.
     fn linked_engine_name(self) -> &'static str {
-        match self.os {
-            Os::Macos => "liblumen_engine.dylib",
-            // Windows has the engine inside the C library and never asks,
-            // but the name is the one cargo would write.
-            Os::Windows => "lumen_engine.dll",
-            Os::Linux => "liblumen_engine.so",
-        }
+        self.os.engine_library()
     }
 
     /// The Rust target triple for this platform, for an SDK app whose own
@@ -1178,11 +1161,8 @@ fn say_full(engine: &Engine) {
 /// Returns the copy's path.
 fn copy_shared_std(out: &Path, target: Target, toolchain: &Toolchain) -> Result<PathBuf, String> {
     let engine = target.linked_engine_name();
-    let (prefix, ext) = match target.os {
-        Os::Macos => ("libstd-", "dylib"),
-        _ => ("libstd-", "so"),
-    };
-    let std_lib = find_shared_std(&toolchain.dir, prefix, ext).or_else(|| {
+    let (prefix, ext) = target.os.std_library_affixes();
+    let std_lib = find_shared_std(&toolchain.dir, &prefix, ext).or_else(|| {
         // Host-target only: see the doc comment - asking the local rustc for
         // a libstd to pair with another release's engine defers the failure
         // to the packaged app's first start.
@@ -1686,11 +1666,7 @@ fn stage_modules(
 /// archives spell a hyphenated module. [`library_spellings`] answers for the
 /// platform the code runs on; a cross-target package needs the target's.
 fn module_file_names(name: &str, target: Target) -> Vec<String> {
-    let (prefix, suffix) = match target.os {
-        Os::Windows => ("", ".dll"),
-        Os::Macos => ("lib", ".dylib"),
-        Os::Linux => ("lib", ".so"),
-    };
+    let (prefix, suffix) = target.os.library_affixes();
     let mut names = vec![format!("{prefix}{name}{suffix}")];
     if name.contains('-') {
         names.push(format!("{prefix}{}{suffix}", name.replace('-', "_")));
@@ -1825,11 +1801,7 @@ fn resolve_module_path(src: &Path, declared: &str, name: &str) -> Result<PathBuf
 /// `target`, asking `rustc` where its own target libraries live rather than
 /// guessing at a sysroot layout.
 fn local_shared_std(target: Target) -> Result<Option<PathBuf>, String> {
-    let (prefix, ext) = match target.os {
-        Os::Windows => ("std-", "dll"),
-        Os::Macos => ("libstd-", "dylib"),
-        Os::Linux => ("libstd-", "so"),
-    };
+    let (prefix, ext) = target.os.std_library_affixes();
     let mut command = std::process::Command::new("rustc");
     command.arg("--print").arg("target-libdir");
     if target != Target::host() {
@@ -1847,7 +1819,7 @@ fn local_shared_std(target: Target) -> Result<Option<PathBuf>, String> {
         ));
     }
     let dir = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim().to_string());
-    Ok(find_shared_std(&dir, prefix, ext))
+    Ok(find_shared_std(&dir, &prefix, ext))
 }
 
 /// The shared standard library in `dir`, if it holds one.
@@ -1919,8 +1891,10 @@ fn build_rust_app(src: &Path, target: Target) -> Result<PathBuf, String> {
 }
 
 /// The release binary at the layout a single-crate cargo project uses:
-/// `target/release/<package name>`, or `target/<triple>/release/<name>` when
-/// cross-compiling, with the package name read from the manifest.
+/// `<target dir>/release/<package name>`, or
+/// `<target dir>/<triple>/release/<name>` when cross-compiling, with the
+/// package name read from the manifest and the target directory the one cargo
+/// builds the project into.
 fn conventional_cargo_executable(src: &Path, cross: Option<&str>) -> Option<PathBuf> {
     let manifest = std::fs::read_to_string(src.join("Cargo.toml")).ok()?;
     let value = toml::from_str::<toml::Value>(&manifest).ok()?;
@@ -1934,7 +1908,8 @@ fn conventional_cargo_executable(src: &Path, cross: Option<&str>) -> Option<Path
     } else {
         name.to_string()
     };
-    let mut candidate = src.join("target");
+    let mut candidate =
+        crate::app_kind::cargo_target_dir(src).unwrap_or_else(|| src.join("target"));
     if let Some(triple) = cross {
         candidate.push(triple);
     }
@@ -2435,37 +2410,21 @@ fn web_archive_members<'a>(wanted: &'a [String], licenses: &'a [String]) -> Memb
 }
 
 /// The directories a toolchain artifact is looked for in before the download
-/// cache, in order: the `--lib-dir` flag, the directory holding the running
-/// `lumenc`, then `LUMEN_LIB_DIR`. The last two are skipped when `installed`
-/// is false, which is another platform's files: an installation carries its
-/// own platform's, never a second one's.
+/// cache, in the order [`lumen_modules::lib_dirs`] gives every library search:
+/// the `--lib-dir` flag, then this installation (the directory holding the
+/// running `lumenc` and its engine), then `LUMEN_LIB_DIR`. Only the flag is
+/// searched when `installed` is false, which is another platform's files: an
+/// installation carries its own platform's, never a second one's.
 ///
 /// The cache comes after all of these and is not in the list, because naming
 /// it means resolving which release this toolchain uses, and a build that
 /// finds its files here should not need the network to say so.
 pub(crate) fn search_dirs(lib_dir: Option<&Path>, installed: bool) -> Vec<PathBuf> {
-    let exe_dir = installed
-        .then(|| std::env::current_exe().ok())
-        .flatten()
-        .and_then(|exe| exe.parent().map(Path::to_path_buf));
-    let env_dir = installed
-        .then(|| std::env::var_os("LUMEN_LIB_DIR"))
-        .flatten()
-        .map(PathBuf::from);
-    ordered_dirs(lib_dir, exe_dir, env_dir)
-}
-
-/// The search order itself, with the two directories [`search_dirs`] reads
-/// from the process environment passed in.
-fn ordered_dirs(
-    lib_dir: Option<&Path>,
-    exe_dir: Option<PathBuf>,
-    env_dir: Option<PathBuf>,
-) -> Vec<PathBuf> {
-    [lib_dir.map(Path::to_path_buf), exe_dir, env_dir]
-        .into_iter()
-        .flatten()
-        .collect()
+    if installed {
+        lumen_modules::lib_dirs(lib_dir)
+    } else {
+        lib_dir.map(Path::to_path_buf).into_iter().collect()
+    }
 }
 
 /// The first of `dirs` holding every one of `names`. A directory carrying
@@ -2589,26 +2548,11 @@ fn release_note(from: &Release, current: &str) -> Option<String> {
 /// web runtime) so an upgrade never reuses the old ones.
 fn cache_dir_for(version: &str, component: &str) -> Option<PathBuf> {
     Some(
-        cache_root()?
+        release::cache_root()?
             .join("toolchain")
             .join(version)
             .join(component),
     )
-}
-
-/// The directory everything `lumenc` downloads is cached under: `lumen` in
-/// the platform cache directory.
-pub(crate) fn cache_root() -> Option<PathBuf> {
-    let base = if cfg!(target_os = "windows") {
-        std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
-    } else if cfg!(target_os = "macos") {
-        std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library").join("Caches"))
-    } else {
-        std::env::var_os("XDG_CACHE_HOME")
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
-    }?;
-    Some(base.join("lumen"))
 }
 
 /// Copy a file and make it executable on Unix, since a copy keeps the source
@@ -3108,17 +3052,14 @@ fn no_modules_archive(from: &Release, target: Target, deps: &DependenciesCfg) ->
 /// library by its hashed-name shape. Empty for Windows, whose `liblumen`
 /// is always static.
 fn dynamic_runtime_patterns(target: Target) -> Vec<String> {
-    match target.os {
-        Os::Windows => Vec::new(),
-        Os::Macos => vec![
-            target.linked_engine_name().to_string(),
-            "libstd-*.dylib".to_string(),
-        ],
-        Os::Linux => vec![
-            target.linked_engine_name().to_string(),
-            "libstd-*.so".to_string(),
-        ],
+    if target.os == Os::Windows {
+        return Vec::new();
     }
+    let (prefix, ext) = target.os.std_library_affixes();
+    vec![
+        target.linked_engine_name().to_string(),
+        format!("{prefix}*{ext}"),
+    ]
 }
 
 /// Whether an archive member `name` answers for `pattern`: equality, or -
@@ -3578,28 +3519,6 @@ mod tests {
         assert_eq!(windows.stub_name(), "lumen-launcher.exe");
         let linux = Target::parse("linux-x86_64").expect("known target");
         assert_eq!(linux.exe_name("Notes"), "Notes");
-    }
-
-    /// The order every toolchain artifact is looked for in. A flag beats an
-    /// installation, and an installation beats an environment override. The
-    /// cache follows all three and is not in this list, because reaching it
-    /// means resolving a release and can mean a download.
-    #[test]
-    fn the_search_order_runs_flag_installation_environment() {
-        let dirs = ordered_dirs(
-            Some(Path::new("/flag")),
-            Some(PathBuf::from("/beside-lumenc")),
-            Some(PathBuf::from("/env")),
-        );
-        assert_eq!(
-            dirs,
-            vec![
-                PathBuf::from("/flag"),
-                PathBuf::from("/beside-lumenc"),
-                PathBuf::from("/env"),
-            ]
-        );
-        assert!(ordered_dirs(None, None, None).is_empty());
     }
 
     /// Another platform's files never come from this installation, so the

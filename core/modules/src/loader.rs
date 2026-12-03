@@ -727,23 +727,7 @@ fn resolve(dir: &Path, dep: &DepCfg, resolved: &ResolvedModules) -> Result<PathB
             // directories a packaged app stages into. The engine's directory
             // is what finds the toolchain's modules for an executable that
             // lives elsewhere, such as an SDK app.
-            if let Ok(exe) = std::env::current_exe()
-                && let Some(exe_dir) = exe.parent()
-            {
-                for f in library_spellings(&dep.name) {
-                    probed.push(exe_dir.join(f));
-                }
-            }
-            if let Some(engine_dir) = engine_dir() {
-                for f in library_spellings(&dep.name) {
-                    let path = engine_dir.join(f);
-                    if !probed.contains(&path) {
-                        probed.push(path);
-                    }
-                }
-            }
-            if let Some(lib_dir) = std::env::var_os("LUMEN_LIB_DIR") {
-                let lib_dir = PathBuf::from(lib_dir);
+            for lib_dir in crate::lib_dirs(None) {
                 for f in library_spellings(&dep.name) {
                     probed.push(lib_dir.join(f));
                 }

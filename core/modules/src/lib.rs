@@ -60,7 +60,7 @@
 //! that declares a module gets its elements with nothing more to write.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
@@ -140,6 +140,43 @@ impl ResolvedModules {
             })
             .collect()
     }
+}
+
+/// The directories Lumen's shared libraries, its runtime modules and the data
+/// that travels beside them are looked for in, in order: `explicit` (a
+/// `--lib-dir` flag), the directory of the running executable, the directory
+/// of the shared engine library (with the loader built in), then
+/// `$LUMEN_LIB_DIR`. Every search by directory reads this one order, so the
+/// compiler, the launcher and the runtime agree on where a library may sit.
+pub fn lib_dirs(explicit: Option<&Path>) -> Vec<PathBuf> {
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf));
+    #[cfg(feature = "loader")]
+    let engine_dir = engine_dir();
+    #[cfg(not(feature = "loader"))]
+    let engine_dir = None;
+    let env_dir = std::env::var_os("LUMEN_LIB_DIR")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from);
+    ordered_lib_dirs([
+        explicit.map(Path::to_path_buf),
+        exe_dir,
+        engine_dir,
+        env_dir,
+    ])
+}
+
+/// [`lib_dirs`]'s order over directories already read from the process, with
+/// a directory that two of them name kept at its first place.
+fn ordered_lib_dirs(dirs: [Option<PathBuf>; 4]) -> Vec<PathBuf> {
+    let mut ordered: Vec<PathBuf> = Vec::new();
+    for dir in dirs.into_iter().flatten() {
+        if !ordered.contains(&dir) {
+            ordered.push(dir);
+        }
+    }
+    ordered
 }
 
 // The candidate file names of a library, shared with every other loader that
@@ -489,6 +526,28 @@ impl DepCfg {
 
 #[cfg(test)]
 mod tests {
+
+    /// A flag beats the executable's directory, which beats the engine's,
+    /// which beats the environment; a directory two of them name is searched
+    /// once, at its first place.
+    #[test]
+    fn library_directories_run_flag_executable_engine_environment() {
+        let dirs = ordered_lib_dirs([
+            Some(PathBuf::from("/flag")),
+            Some(PathBuf::from("/beside-exe")),
+            Some(PathBuf::from("/beside-exe")),
+            Some(PathBuf::from("/env")),
+        ]);
+        assert_eq!(
+            dirs,
+            [
+                PathBuf::from("/flag"),
+                PathBuf::from("/beside-exe"),
+                PathBuf::from("/env"),
+            ]
+        );
+        assert!(ordered_lib_dirs([None, None, None, None]).is_empty());
+    }
     use super::*;
 
     fn parse(doc: &str) -> Result<DependenciesCfg, String> {

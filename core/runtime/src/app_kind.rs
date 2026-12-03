@@ -381,23 +381,73 @@ fn cpp_specs(dir: &Path, mode: Mode) -> Vec<CommandSpec> {
 }
 
 /// Python: `python3 <entry.py>` for Run; nothing to compile for Build.
-/// `LUMEN_LIBRARY_PATH` is seeded from `CARGO_TARGET_DIR` when set so the
-/// ctypes loader (`public/lumenui/python/lumen/_ffi.py`) finds `liblumen`;
-/// absent that, the loader's own search (cwd `target/`, workspace walk) still
-/// applies.
+/// `LUMEN_LIBRARY_PATH` is seeded with the cargo profile directory that holds
+/// a built `liblumen`, so the ctypes loader
+/// (`public/lumenui/python/lumen/_ffi.py`) finds it: the target directory is
+/// the one cargo builds the app's surrounding project into, else
+/// `CARGO_TARGET_DIR`, and the profile this `lumenc` was built with is tried
+/// before the other. Absent one, the loader's own search (cwd `target/`,
+/// workspace walk) still applies.
 fn python_specs(dir: &Path, mode: Mode) -> Result<Vec<CommandSpec>, String> {
     match mode {
         Mode::Build => Ok(Vec::new()),
         Mode::Run => {
             let entry = python_entry(dir)?;
             let mut spec = CommandSpec::new(python_program(), dir).arg(entry);
-            if let Ok(target) = std::env::var("CARGO_TARGET_DIR") {
-                let lib_dir = Path::new(&target).join("debug");
+            if let Some(lib_dir) = built_liblumen_dir(dir) {
                 spec = spec.envv("LUMEN_LIBRARY_PATH", lib_dir.to_string_lossy().to_string());
             }
             Ok(vec![spec])
         }
     }
+}
+
+/// The cargo profile directory holding a built `liblumen` for an app in
+/// `dir`, as [`python_specs`] describes.
+fn built_liblumen_dir(dir: &Path) -> Option<PathBuf> {
+    use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
+    let target = cargo_target_dir(dir)
+        .or_else(|| std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from))?;
+    let profiles = if cfg!(debug_assertions) {
+        ["debug", "release"]
+    } else {
+        ["release", "debug"]
+    };
+    let library = format!("{DLL_PREFIX}lumen{DLL_SUFFIX}");
+    profiles
+        .into_iter()
+        .map(|profile| target.join(profile))
+        .find(|lib_dir| lib_dir.join(&library).is_file())
+}
+
+/// The directory cargo builds the project around `dir` into, as
+/// `cargo metadata` reports it: that answer already honours
+/// `CARGO_TARGET_DIR` and a configured `build.target-dir`, which a guess at
+/// `target/` does not. `None` when `dir` is in no cargo project or cargo does
+/// not run.
+pub fn cargo_target_dir(dir: &Path) -> Option<PathBuf> {
+    #[derive(Deserialize)]
+    struct Metadata {
+        target_directory: PathBuf,
+    }
+    let output = Command::new("cargo")
+        .current_dir(dir)
+        .args([
+            "metadata",
+            "--no-deps",
+            "--format-version",
+            "1",
+            "--offline",
+        ])
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    serde_json::from_slice::<Metadata>(&output.stdout)
+        .ok()
+        .map(|metadata| metadata.target_directory)
 }
 
 /// The Python interpreter name (`python3` everywhere except Windows, where

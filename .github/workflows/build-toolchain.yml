@@ -25,7 +25,7 @@ name: build-toolchain
 #     search path) - never from a sibling lib/ directory. So the shared
 #     library goes in bin/, next to lumenc, or a normal `~/.lumen` install
 #     would put a lumenc on PATH that cannot find its own runtime.
-#   - public/lumenc/src/package/package.rs looks for the launcher stub in the same place
+#   - public/lumenc/src/package/cli.rs looks for the launcher stub in the same place
 #     it looks for liblumen, so `lumenc package` on an installed toolchain
 #     finds it without being told where it is. An archive without the stub
 #     leaves that command with nothing to build an app executable from.
@@ -66,7 +66,7 @@ name: build-toolchain
 # holding the browser runtime `lumenc web` copies beside the pages it emits.
 # WebAssembly is the same everywhere, so it is built once and downloaded by
 # every `lumenc` that emits a site, into a cache keyed on the version rather
-# than on a target. public/lumenc/src/package/package.rs looks for it under that
+# than on a target. public/lumenc/src/package/cli.rs looks for it under that
 # exact name, so a publish without it leaves `lumenc web` with nothing to give
 # a page to load.
 #
@@ -386,14 +386,19 @@ jobs:
         if: runner.os == 'Windows'
         run: cargo build --release -p lumen
 
+      # The standalone binaries below land beside lumenc in
+      # target/<triple>/release on Linux and macOS, so the packaging step
+      # copies every binary out of one directory: `triple` is set by the
+      # dynamic build above, and Windows, which has no such step, keeps
+      # everything in target/release.
       - name: Build the app launcher stub
-        run: cargo build --release -p lumen-launcher
+        shell: bash
+        run: cargo build --release ${triple:+--target "$triple"} -p lumen-launcher
 
       # The production server for sites `lumenc web --render ssr` builds. It is
-      # a standalone executable that loads no liblumen, so it gets neither the
-      # dynamic-engine flags of the Unix build above nor its --target
-      # directory: like the launcher stub, it links the Rust standard library
-      # statically and lands in target/release. It is not folded into the
+      # a standalone executable that loads no liblumen, so it gets none of the
+      # dynamic-engine flags of the Unix build above: like the launcher stub,
+      # it links the Rust standard library statically. It is not folded into the
       # launcher's invocation because one invocation unifies features across
       # its packages, and the stub must stay the thin shape its manifest
       # describes. Linux builds it in a container instead, further down; the
@@ -401,7 +406,8 @@ jobs:
       # container image.
       - name: Build the production server
         if: runner.os != 'Linux'
-        run: cargo build --release -p lumen-server
+        shell: bash
+        run: cargo build --release ${triple:+--target "$triple"} -p lumen-server
 
       # The language server the editor integrations start. It links lumenc's
       # parser front-end and nothing of the runtime, so it is a standalone
@@ -409,7 +415,8 @@ jobs:
       # reason: a shared invocation would unify its features with another
       # package's. The editor integrations look for it beside lumenc.
       - name: Build the language server
-        run: cargo build --release -p lumen-lsp
+        shell: bash
+        run: cargo build --release ${triple:+--target "$triple"} -p lumen-lsp
 
       # The crash helper every windowed Lumen app starts beside itself; it
       # writes the minidump and the report when the app dies. It links
@@ -417,7 +424,8 @@ jobs:
       # and `lumenc package` copies it from beside lumenc into every package.
       - name: Build the crash helper
         if: runner.os != 'Linux'
-        run: cargo build --release -p lumen-crash
+        shell: bash
+        run: cargo build --release ${triple:+--target "$triple"} -p lumen-crash
 
       # On Linux the server and the crash helper build in a Debian 12
       # container instead of on the runner. Both link the Rust standard
@@ -468,15 +476,18 @@ jobs:
         if: runner.os != 'Windows'
         run: |
           mkdir -p dist/bin
-          cp "target/$triple/release/lumenc" dist/bin/
-          cp "target/$triple/release/${{ matrix.libname }}" dist/bin/
-          cp target/release/lumen-launcher dist/bin/
+          built="target/$triple/release"
+          # The server and the crash helper come out of the Debian 12
+          # container on Linux, and out of the one directory everywhere else.
           case "$(uname -s)" in
             Linux) helpers=target/debian-12/release ;;
-            *)     helpers=target/release ;;
+            *)     helpers="$built" ;;
           esac
+          cp "$built/lumenc" dist/bin/
+          cp "$built/${{ matrix.libname }}" dist/bin/
+          cp "$built/lumen-launcher" dist/bin/
           cp "$helpers/lumen-server" dist/bin/
-          cp target/release/lumen-lsp dist/bin/
+          cp "$built/lumen-lsp" dist/bin/
           cp "$helpers/lumen-crash" dist/bin/
           # The shared engine the two binaries above link. cargo writes a
           # dependency's dylib into deps/ (unhashed - a shared library's file
@@ -1003,7 +1014,7 @@ jobs:
   #
   # The two files sit at the root of the archive. Nothing unpacks this one into
   # an install prefix: `lumenc` picks the members it wants out by name and
-  # ignores their directories (public/lumenc/src/package/package.rs), so a flat
+  # ignores their directories (public/lumenc/src/package/cli.rs), so a flat
   # archive is also what someone unpacking it by hand for `--lib-dir` ends up
   # wanting.
   web:
