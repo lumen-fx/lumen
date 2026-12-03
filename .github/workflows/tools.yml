@@ -1,8 +1,9 @@
 name: tools
 
 # Builds what ci.yml does not: the editor integrations under tools/, the
-# release shell scripts, and the Python and C++ SDKs. Nothing here publishes,
-# and nothing here needs liblumen.
+# release shell scripts, and the Python and C++ SDKs. Nothing here publishes.
+# The SDK jobs run against a liblumen the sdk-lib job builds once from the
+# same commit.
 
 on:
   push:
@@ -95,12 +96,12 @@ jobs:
           area release tools/release \
             "^tools/release/|^bucket/|^tools/setup-lumen/|^tools/fetch-templates\.sh$|^\.github/scripts/|^\.githooks/|$self"
           # the SDK version has to equal the workspace version, and the test
-          # that checks it reads the root manifest
+          # that checks it reads the root manifest; src/ and include/ are the
+          # C ABI both SDKs run against
           area python public/lumenui/python \
-            "^public/lumenui/python/|^Cargo\.toml$|$self"
-          # include/ is the C ABI header the C++ SDK wraps
+            "^public/lumenui/python/|^src/|^include/|^Cargo\.toml$|$self"
           area cpp public/lumenui/cpp \
-            "^public/lumenui/cpp/|^include/|$self"
+            "^public/lumenui/cpp/|^src/|^include/|^apps/sysmon/|$self"
 
   vscode:
     name: vscode extension
@@ -284,14 +285,45 @@ jobs:
           # Scoop rejects a bucket manifest that does not parse
           python3 -m json.tool bucket/lumen.json > /dev/null
 
+  # The C library both SDKs load, built once per run. The SDK jobs below
+  # run on `!cancelled()` rather than on this job's success, so a failed build
+  # turns them red through the missing artifact instead of skipping them.
+  sdk-lib:
+    name: sdk library
+    needs: changes
+    if: needs.changes.outputs.python == 'true' || needs.changes.outputs.cpp == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+      - name: Install pinned toolchain
+        run: |
+          rustup show active-toolchain
+          rustc --version
+      - name: Install Linux system dependencies
+        run: .github/scripts/linux-deps.sh
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: sdk-lib
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo build -p lumen
+      - uses: actions/upload-artifact@v4
+        with:
+          name: liblumen
+          path: target/debug/liblumen.so
+          if-no-files-found: error
+          retention-days: 1
+
   # Two literal jobs, not a matrix: a skipped matrix job never expands, so
   # its per-version required contexts would wait forever on unrelated PRs.
   python-sdk-310:
     name: python sdk (3.10)
-    needs: changes
-    if: needs.changes.outputs.python == 'true'
+    needs: [changes, sdk-lib]
+    if: ${{ !cancelled() && needs.changes.outputs.python == 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: public/lumenui/python
@@ -305,16 +337,42 @@ jobs:
         with:
           python-version: "3.10"
 
+      # The libraries liblumen links, and lavapipe for the click test's
+      # offscreen render.
+      - name: Install Linux system dependencies
+        working-directory: .
+        run: .github/scripts/linux-deps.sh
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: liblumen
+          path: ${{ runner.temp }}/liblumen
+
       - run: python -m compileall -q lumen examples tests
 
       - run: python -m unittest discover -s tests -v
+        env:
+          LUMEN_LIB_DIR: ${{ runner.temp }}/liblumen
+
+      # Every example runs headless, the way `lumenc run --headless` starts it.
+      - name: run the examples headless
+        env:
+          LUMEN_LIB_DIR: ${{ runner.temp }}/liblumen
+          LUMEN_HEADLESS: "1"
+          LUMEN_HEADLESS_TICKS: "30"
+        run: |
+          set -euo pipefail
+          for example in examples/*/; do
+            echo "$example"
+            (cd "$example" && PYTHONPATH="$GITHUB_WORKSPACE/public/lumenui/python" python main.py)
+          done
 
   python-sdk-313:
     name: python sdk (3.13)
-    needs: changes
-    if: needs.changes.outputs.python == 'true'
+    needs: [changes, sdk-lib]
+    if: ${{ !cancelled() && needs.changes.outputs.python == 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: public/lumenui/python
@@ -327,30 +385,59 @@ jobs:
         with:
           python-version: "3.13"
 
+      - name: Install Linux system dependencies
+        working-directory: .
+        run: .github/scripts/linux-deps.sh
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: liblumen
+          path: ${{ runner.temp }}/liblumen
+
       - run: python -m compileall -q lumen examples tests
 
       - run: python -m unittest discover -s tests -v
+        env:
+          LUMEN_LIB_DIR: ${{ runner.temp }}/liblumen
 
   cpp-sdk:
     name: cpp sdk
-    needs: changes
-    if: needs.changes.outputs.cpp == 'true'
+    needs: [changes, sdk-lib]
+    if: ${{ !cancelled() && needs.changes.outputs.cpp == 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           lfs: false
 
-      # syntax-only: linking would need liblumen. Include order matches the
-      # CMake interface target, SDK header first.
-      - name: compile examples
+      # The libraries liblumen links, and lavapipe for the offscreen render.
+      - name: Install Linux system dependencies
+        run: .github/scripts/linux-deps.sh
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: liblumen
+          path: ${{ runner.temp }}/liblumen
+
+      # Each example is an app of its own, built the way `lumenc run` builds
+      # a C++ app, then run headless; each checks its own result.
+      - name: build and run the examples headless
+        env:
+          LUMEN_LIB_DIR: ${{ runner.temp }}/liblumen
+          LUMEN_HEADLESS: "1"
+          LUMEN_HEADLESS_TICKS: "30"
         run: |
           set -euo pipefail
-          for example in public/lumenui/cpp/examples/*.cpp; do
-            echo "$example"
-            g++ -std=c++17 -fsyntax-only -Ipublic/lumenui/cpp/include -Iinclude \
-                -DLUMEN_APP_DIR='"."' "$example"
+          for dir in public/lumenui/cpp/examples/*/ apps/sysmon/; do
+            dir="${dir%/}"
+            name="$(basename "$dir")"
+            echo "$dir"
+            cmake -S "$dir" -B "$dir/build" -DCMAKE_CXX_FLAGS="-Wall -Wextra -Werror"
+            cmake --build "$dir/build"
+            "$dir/build/$name"
           done
 
-      - run: cmake -S public/lumenui/cpp -B "$RUNNER_TEMP/cpp-build"
+      # The installed package: every header and the CMake config.
+      - run: cmake -S public/lumenui/cpp -B "$RUNNER_TEMP/cpp-build" -DLUMEN_LIB_DIR="$RUNNER_TEMP/liblumen"
+      - run: cmake --install "$RUNNER_TEMP/cpp-build" --prefix "$RUNNER_TEMP/cpp-prefix"
