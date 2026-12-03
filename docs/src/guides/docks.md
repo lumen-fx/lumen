@@ -434,4 +434,6 @@ nothing there.
   [Rhai](../reference/scripting-rhai.md#docks-and-windows) and
   [Lua](../reference/scripting-lua.md#docks-and-windows).
 - [The module's config](../reference/lumen-toml.md#dependencies).
-- [Docks from Rust, C++ and Python](../reference/ffi.md#docks).
+- Docks from [Rust](rust.md#docks), and the `dock` wrappers in the
+  [Python](python.md#scripts-and-native-functions) and
+  [C++](cpp.md#scripts-and-native-functions) SDKs.

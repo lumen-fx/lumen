@@ -147,7 +147,7 @@ app and the producer's, for an engine with no other channel to it.
 A Rust app that links an engine in shows its frames without a second
 process: `Surfaces.loopback(id)` gives the renderer's own device, and the
 engine presents the textures it renders there. See
-[Surfaces](../reference/ffi.md#surfaces) in the Rust SDK reference.
+[Surfaces](rust.md#surfaces) in the Rust guide.
 
 ## Limits
 

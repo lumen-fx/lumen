@@ -197,7 +197,7 @@ pub fn cpp_header(module: &str, fns: &[ScriptFn]) -> String {
          // Do not edit: regenerate with its signatures instead.\n\
          //\n\
          // Each function makes one `lumen::call`, so it works in a running app that\n\
-         // carries `{module}`; see the C++ section of the FFI reference.\n\
+         // carries `{module}`; see the C++ guide.\n\
          #pragma once\n\n\
          #include <cstdint>\n\
          #include <string>\n\

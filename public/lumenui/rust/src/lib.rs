@@ -4,7 +4,7 @@
 //! app is described by its `lumen.toml`, its UI lives in `src/`, and the build
 //! compiles the UI into the executable; Rust code drives it with handlers on
 //! element ids, signals and the element tree, and with `bevy_ecs` systems
-//! where they fit. The [guide](https://docs.lumenfx.dev/reference/ffi/#rust-sdk)
+//! where they fit. The [guide](https://docs.lumenfx.dev/guides/rust/)
 //! shows how to write an app, and the
 //! [API reference](https://api.lumenfx.dev/lumenui_engine/) documents every
 //! item this crate re-exports.

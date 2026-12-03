@@ -1082,7 +1082,8 @@ Functions an embedder or a plugin registers appear as bare globals here, and one
 registered under a namespace of its own appears as a global table:
 `gpio.level(21)`. A function registered with declared parameter types raises on a
 call whose arguments do not match; an untyped one takes whatever it is passed.
-See [FFI and SDKs](ffi.md).
+See [Script functions](../guides/rust.md#script-functions) for Rust and
+[Exposed functions](c-abi.md#exposed-functions) for the C ABI.
 
 ## Reserved global
 

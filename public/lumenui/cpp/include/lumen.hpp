@@ -1729,7 +1729,7 @@ public:
     }
 
     /// Run the app until its window closes. Started with LUMEN_HEADLESS in
-    /// the environment (as `lumenc run --headless` does), it renders
+    /// the environment, it renders
     /// offscreen for LUMEN_HEADLESS_TICKS ticks instead of opening a
     /// window. Throws lumen::Error when the app fails.
     void run() { detail::check(lumen_app_run(take("App::run")), "App::run"); }
