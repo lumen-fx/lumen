@@ -218,7 +218,8 @@ typedef void (*LumenFreeFn)(void* user_data);
  * The LumenValue mirrors the stored value: bool -> LUMEN_BOOL, int64 ->
  * LUMEN_INT, double -> LUMEN_FLOAT, string -> LUMEN_STRING, and color ->
  * LUMEN_INT packed big-endian 0xRRGGBBAA (unpack with (v>>24)&0xff ...
- * v&0xff). Other stored kinds arrive as LUMEN_NIL. Fires on the Lumen tick
+ * v&0xff), and an array signal -> LUMEN_ARRAY of LUMEN_MAP rows (ABI
+ * 0.21). Other stored kinds arrive as LUMEN_NIL. Fires on the Lumen tick
  * thread; delivery is per-tick coalesced.
  */
 typedef void (*LumenWatchFn)(const char* name, const LumenValue* value,
