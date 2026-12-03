@@ -184,6 +184,9 @@ members = [
     "backends/*",
     "backends/window-winit/drag",
     "dev/*",
+    # The stdio bridge to an app's introspection port, nested in the crate
+    # whose protocol it speaks.
+    "dev/mcp/server",
     "os/*",
     "os/crash/helper",
     "os/crash/report",
