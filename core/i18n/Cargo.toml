@@ -28,14 +28,18 @@ fluent.workspace = true
 fluent-bundle.workspace = true
 unic-langid.workspace = true
 
-# ICU4X umbrella with `unstable` (currency + relative-time),
-# `sync` (Arc-backed DataPayloads so formatters are Send + Sync for
-# bevy_ecs Resource). Round-7 consolidation: replaces individual
-# icu_decimal / icu_datetime / icu_calendar / icu_locale_core /
-# icu_provider pins.
-icu.workspace = true
-# Decimal::try_from_f64 needs fixed_decimal's `ryu` feature; the
-# umbrella doesn't expose it.
+# The ICU4X components the formatters use (see the workspace pins): dates
+# and times, numbers, the locale tag, and the experimental currency and
+# relative-time formatters. `icu_provider` is named for its `sync` feature,
+# which makes the formatters Send + Sync for bevy_ecs `Resource`.
+icu_calendar.workspace = true
+icu_datetime.workspace = true
+icu_decimal.workspace = true
+icu_locale.workspace = true
+icu_experimental.workspace = true
+icu_provider.workspace = true
+# Decimal::try_from_f64 needs fixed_decimal's `ryu` feature, which
+# icu_decimal doesn't turn on.
 fixed_decimal.workspace = true
 
 # System locale detection. cosmic-text already pulls sys-locale transitively;
