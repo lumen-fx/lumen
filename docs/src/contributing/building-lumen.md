@@ -314,6 +314,12 @@ package an engine of its own. It is the same shape as the link kit, written by
 Rust's metadata object (`rmeta.o`) is left off the line along with
 `symbols.o`: nothing compiles against a relinked engine.
 
+A replay runs on the packaging machine's own `cc` and its default linker, not
+the one that recorded the line, so a linker flag added to the dynamic-engine
+build has to be one that linker accepts. On Linux the line carries
+`-z pack-relative-relocs`, which GNU ld reads from 2.38; an older one warns and
+links without it.
+
 To try the consumer against a kit you built, build the dynamic-engine step's
 command with `RUSTFLAGS` carrying `-Clinker=<path to link-recorder>` and
 `LUMEN_LINK_RECORD` / `LUMEN_LINK_STAGE` / `LUMEN_REAL_LINKER` set the way the

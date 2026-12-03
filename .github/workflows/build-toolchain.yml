@@ -317,34 +317,37 @@ jobs:
             Darwin) rpath='@loader_path' ;;
             *)      rpath='$ORIGIN' ;;
           esac
-          # Identical-code-folding merges functions that compile to the same
-          # bytes; "safe" only folds where address identity cannot be
-          # observed. lld and gold have it, ld64 has nothing like it, and GNU
-          # bfd ld - which is what `cc` reaches for on both Linux runners -
-          # rejects the option outright and fails the link. Which linker is
-          # behind `cc` is a property of the image, not of the platform, so
-          # the flag is offered to the one that is there and dropped when it
-          # says no.
-          icf=''
-          if [ "$(uname -s)" != Darwin ]; then
-            printf 'int main(void){return 0;}\n' > icf-probe.c
-            if cc -Wl,--icf=safe icf-probe.c -o icf-probe.out 2>/dev/null; then
-              icf='-C link-arg=-Wl,--icf=safe'
-            fi
-            rm -f icf-probe.c icf-probe.out
-          fi
-          echo "identical code folding: ${icf:-this linker does not offer it}"
           # The path remaps keep runner-specific cargo and checkout paths out
           # of the shipped binaries' panic strings: smaller .rodata, and the
           # bytes stop varying with the runner's home directory.
           remap="--remap-path-prefix=$HOME/.cargo=/cargo --remap-path-prefix=$PWD=/lumen"
+          # DT_RELR stores the relative relocations as a bitmap instead of
+          # one 24-byte entry each, which shrinks .rela.dyn to a fraction. The
+          # flag reaches the engine kit's recorded line too, so every engine
+          # `lumenc package` links for an app carries it. Binaries linked this
+          # way need glibc 2.36, which is the Linux floor anyway.
+          #
+          # The recorded line is replayed later by the `cc` of whoever
+          # packages an app, not by the linker that ran here: rustc links
+          # x86_64 through its own rust-lld, aarch64 through the runner's GNU
+          # ld, and the replay drops rustc's linker choice and takes the
+          # machine's default, normally GNU ld. So a flag on this line has to
+          # be one that linker accepts. GNU ld takes this one from 2.38, and
+          # an older one warns and links without it. Identical code folding
+          # (`--icf`) is left out for the same reason: GNU ld rejects it and
+          # the replayed link would fail, and it folds next to nothing in Rust
+          # code.
+          relr=''
+          if [ "$(uname -s)" = Linux ]; then
+            relr='-C link-arg=-Wl,-z,pack-relative-relocs'
+          fi
           cargo build --release -p link-recorder
           export LUMEN_REAL_LINKER="$(command -v cc)"
           export LUMEN_LINK_RECORD="$PWD/engine-record.jsonl"
           export LUMEN_LINK_STAGE="$PWD/engine-stage"
           rm -rf engine-stage engine-record.jsonl
           recorder="-Clinker=$PWD/target/release/link-recorder"
-          export RUSTFLAGS="-C prefer-dynamic -C link-arg=-Wl,-rpath,$rpath $icf $remap $recorder"
+          export RUSTFLAGS="-C prefer-dynamic -C link-arg=-Wl,-rpath,$rpath $relr $remap $recorder"
           # LTO cannot cross a dynamic-library boundary (rustc refuses
           # prefer-dynamic under LTO outright), so the dynamic shape trades
           # the release profile's fat LTO away. opt-level 3 recovers part of
