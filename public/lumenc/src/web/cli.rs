@@ -39,10 +39,13 @@ use lumen_web::{
     intrinsic_size,
 };
 
+use crate::package::cli::OUTPUT_ROOT;
+
 use super::serve::{self, Serve};
 
-/// Where a site is written when `lumen.toml` and `--out` both stay quiet.
-const DEFAULT_OUT_DIR: &str = "dist/web";
+/// Where a site is written, under the app's output root, when `lumen.toml`
+/// and `--out` both stay quiet.
+const DEFAULT_OUT_DIR: &str = "web";
 
 /// Directory inside the site that the app's own files are copied into.
 const ASSET_DIR: &str = "assets";
@@ -913,7 +916,7 @@ fn out_dir(options: &Options, cfg: &LumenToml, dir: &Path) -> PathBuf {
         .out
         .clone()
         .or_else(|| cfg.web.out_dir.as_ref().map(PathBuf::from))
-        .unwrap_or_else(|| PathBuf::from(DEFAULT_OUT_DIR));
+        .unwrap_or_else(|| Path::new(OUTPUT_ROOT).join(DEFAULT_OUT_DIR));
     if configured.is_absolute() || options.out.is_some() {
         configured
     } else {

@@ -87,10 +87,10 @@
 # tools/release/release-checklist.md documents producing the asset under this
 # scheme. The archive holds the tree to install: bin/ for lumenc, with the
 # liblumen shared library and the lumen-launcher app stub right next to it in
-# the same bin/ directory (see public/lumenc/src/link/loader.rs and
-# public/lumenc/src/package/package.rs: both look next to the running executable,
-# then an LUMEN_LIB_DIR override, then the platform loader's default search
-# path, and never in a sibling lib/ directory), plus the three trees lumenc
+# the same bin/ directory (see lumen_modules::lib_dirs, the one search order
+# lumenc, the launcher and the runtime share: next to the running executable
+# and its engine, then an LUMEN_LIB_DIR override, and never in a sibling lib/
+# directory), plus the three trees lumenc
 # reads from beside itself - the candela standard library in bin/libs, the
 # `lumenc new` templates in bin/templates, and the web halves of the
 # first-party modules in bin/modules - and a shell completion script

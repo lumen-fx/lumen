@@ -290,7 +290,7 @@ fn cached(target: Target, natives: &Natives) -> Result<PathBuf, String> {
             natives.files(target).join(", ")
         )
     };
-    let root = super::cli::cache_root()
+    let root = super::release::cache_root()
         .ok_or_else(|| fail("there is no cache directory on this machine"))?;
     let dir = root.join("candela").join(tag).join(target.name());
     if dir.is_dir() {

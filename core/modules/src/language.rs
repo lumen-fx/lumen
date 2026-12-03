@@ -411,24 +411,7 @@ pub fn with_implied(deps: &DependenciesCfg, modules: &[String]) -> DependenciesC
 
 /// The directories `modules/<name>/` is looked for under, in order.
 pub(crate) fn search_roots(lib_dir: Option<&Path>) -> Vec<PathBuf> {
-    let mut roots: Vec<PathBuf> = Vec::new();
-    if let Some(dir) = lib_dir {
-        roots.push(dir.to_path_buf());
-    }
-    if let Ok(exe) = std::env::current_exe()
-        && let Some(dir) = exe.parent()
-    {
-        roots.push(dir.to_path_buf());
-    }
-    #[cfg(feature = "loader")]
-    if let Some(dir) = crate::engine_dir() {
-        roots.push(dir);
-    }
-    if let Some(dir) = std::env::var_os("LUMEN_LIB_DIR") {
-        roots.push(PathBuf::from(dir));
-    }
-    roots.dedup();
-    roots
+    crate::lib_dirs(lib_dir)
 }
 
 /// The descriptors under `std/` of the checkout this crate was compiled in,

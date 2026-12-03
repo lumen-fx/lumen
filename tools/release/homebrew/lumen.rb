@@ -12,7 +12,7 @@
 # The three files stay in one directory because lumenc dlopens the runtime
 # library from beside its own executable, and `lumenc package` looks for the
 # launcher stub in that same directory (public/lumenc/src/link/loader.rs,
-# public/lumenc/src/package/package.rs). libexec holds all three and bin gets a
+# public/lumenc/src/package/cli.rs). libexec holds all three and bin gets a
 # script that execs the real lumenc, so the running executable is the one in
 # libexec no matter how it was invoked. A plain symlink in bin would not do:
 # macOS reports the path used to launch, not the resolved one, and the library
