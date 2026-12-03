@@ -277,10 +277,14 @@ class Node:
 
     @property
     def first_child(self) -> Node | None:
+        """The first child element."""
+
         return _out_node(get_library().lumen_node_first_child, "node.first_child", self._h)
 
     @property
     def last_child(self) -> Node | None:
+        """The last child element."""
+
         return _out_node(get_library().lumen_node_last_child, "node.last_child", self._h)
 
     @property
@@ -389,9 +393,29 @@ class Node:
 
     @property
     def z_index(self) -> int:
+        """The resolved stacking order."""
+
         out = ctypes.c_int(0)
         check(get_library().lumen_node_z_index(self._h, ctypes.byref(out)), "node.z_index")
         return out.value
+
+    # -- introspection --
+
+    @property
+    def components(self) -> list[str]:
+        """The names of the inspectable components the element carries, such
+        as ``LayoutBox`` and ``Visuals``."""
+
+        lib = get_library()
+        return _read_strlist(lib.lumen_node_components, "node.components", self._h)
+
+    def component(self, name: str) -> dict[str, str]:
+        """The fields of the component ``name``; an empty dict when the
+        element does not carry it. A name outside the inspectable set raises
+        :class:`LumenError`."""
+
+        lib = get_library()
+        return _read_kvlist(lib.lumen_node_component, "node.component", self._h, _utf8(name))
 
     def _rect(self, cfunc, op: str) -> Rect:
         r = _ffi.LumenRect()

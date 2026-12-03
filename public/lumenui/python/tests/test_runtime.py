@@ -85,6 +85,7 @@ class PageScriptTests(unittest.TestCase):
             """
             import json
             from lumen import App, document, window, signal
+            from lumen.errors import LumenError
 
             app = App()
             seen = {"ticks": 0}
@@ -118,6 +119,23 @@ class PageScriptTests(unittest.TestCase):
                 seen["style"] = rows[0].style["color"]
                 seen["parent_is_todos"] = rows[0].parent == todos
                 seen["children"] = len(todos.children)
+                first, last = todos.first_child, todos.last_child
+                seen["order"] = [first.text, last.text]
+                seen["siblings"] = [
+                    first.next == last,
+                    last.prev == first,
+                    last.next is None,
+                    first.prev is None,
+                ]
+                seen["contains"] = [todos.contains(first), first.contains(todos)]
+                seen["z_index"] = first.z_index
+                seen["has_classes"] = "LumenClasses" in first.components
+                seen["absent_component"] = todos.component("TextContent")
+                try:
+                    first.component("NoSuchComponent")
+                    seen["unknown_raises"] = False
+                except LumenError:
+                    seen["unknown_raises"] = True
                 print("RESULT", json.dumps(seen), flush=True)
                 App.quit()
 
@@ -133,6 +151,13 @@ class PageScriptTests(unittest.TestCase):
         self.assertEqual(out["style"], "red")
         self.assertTrue(out["parent_is_todos"])
         self.assertEqual(out["children"], 2)
+        self.assertEqual(out["order"], ["milk", "eggs"])
+        self.assertEqual(out["siblings"], [True, True, True, True])
+        self.assertEqual(out["contains"], [True, False])
+        self.assertEqual(out["z_index"], 0)
+        self.assertTrue(out["has_classes"])
+        self.assertEqual(out["absent_component"], {})
+        self.assertTrue(out["unknown_raises"])
         self.assertEqual(out["ticks"], 3, "the interval cleared itself")
 
     def test_signals_round_trip_and_watch(self) -> None:

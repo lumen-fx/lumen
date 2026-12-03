@@ -150,15 +150,20 @@ What a `Node` offers:
   `std::optional<std::string>`), `set`, `remove` and `list`, plus
   `attrs().contains`; `classes()` with `add`, `remove`, `toggle`, `contains`
   and `list`; `computed_style()` for every property after the cascade.
-- Traversal: `parent()` (optional), `children()`, and `query`, `query_all`
-  and `closest` scoped to the element.
+- Traversal: `parent()`, `first_child()`, `last_child()`, `next()` and
+  `prev()` (each an `std::optional<Node>`), `children()`, and `query`,
+  `query_all`, `closest` and `contains` scoped to the element.
 - Structure: `append(child)`, `insert_before(child, reference)`,
   `replace_with(other)`, `remove()`, `clone()`, `inner_markup()`,
   `outer_markup()`, and `set_inner_markup(text)` in an app run from source.
   Never pass `set_inner_markup` untrusted text: it builds live elements.
 - Layout: `rect()` and `content_rect()` (with `x`, `y` relative to the
   parent and `client_x`, `client_y` in window coordinates), `scroll()`,
-  `visible()`.
+  `visible()`, `z_index()`.
+- Introspection: `components()` names the inspectable components the
+  element carries; `component(name)` lists one component's fields, empty
+  when the element lacks it. The names are listed in the
+  [C ABI reference](../reference/c-abi.md#introspection).
 - Pointer: `set_pointer_capture`, `release_pointer_capture`,
   `has_pointer_capture`, `request_pointer_lock`;
   `document::exit_pointer_lock()` and `document::pointer_lock_element()`
