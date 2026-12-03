@@ -451,7 +451,7 @@ A surface a script or a Rust app draws on: paths, rectangles, arcs, text,
 and pixel buffers. The drawing functions come from the `canvas` namespace; see
 [Rhai](scripting-rhai.md), [Lua](scripting-lua.md), or
 [candela](scripting-candela.md) for the catalog. A Rust SDK app draws through
-the `lumenui-canvas` crate instead; see [Canvas](ffi.md#canvas).
+the `lumenui-canvas` crate instead; see [Canvas](../guides/rust.md#canvas).
 
 The tag comes from the `lumen-canvas` module, so an app declares it before
 it can write one:

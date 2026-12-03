@@ -1774,7 +1774,7 @@ Two more write directly to the element tree by id, without a node handle:
 ## Native functions from the embedder
 
 An embedder exposes its own functions to the app's script: over the C ABI with
-`lumen_app_expose` (see [C ABI](ffi.md)), from Rust with the SDK, or from a Rust
+`lumen_app_expose` (see [C ABI](c-abi.md#exposed-functions)), from Rust with the SDK, or from a Rust
 plugin. Call them by namespace:
 
 ```rust

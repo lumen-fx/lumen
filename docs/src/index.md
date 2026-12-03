@@ -108,14 +108,16 @@ anything you depend on.
   [OS integration](guides/os-integration.md),
   [internationalisation](guides/i18n.md),
   [accessibility](guides/accessibility.md), [packaging](guides/packaging.md),
-  [the web](guides/web.md), and [testing](guides/testing.md).
+  [the web](guides/web.md), [testing](guides/testing.md), and writing an
+  app's code in [Python](guides/python.md), [C++](guides/cpp.md) or
+  [Rust](guides/rust.md).
 - **Reference** is for lookup once you know what you are doing: every
   [tag](reference/tags.md), every [CSS form](reference/css.md), every
   [config key](reference/lumen-toml.md), every
   [CLI flag](reference/cli.md), the builtins for
   [candela](reference/scripting-candela.md),
   [Rhai](reference/scripting-rhai.md), and [Lua](reference/scripting-lua.md),
-  the [C ABI and SDKs](reference/ffi.md), and the
+  the [C ABI](reference/c-abi.md), and the
   [tooling surfaces](reference/tooling.md).
 - **[Candela language](/candela/)** documents the language itself. Lumen's
   bindings live in this doc set; the syntax and standard library live there.

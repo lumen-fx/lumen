@@ -84,8 +84,9 @@ landed, and a busy machine makes that more likely. When the view shows
 images, set `wait_for_loads: true`: the run keeps ticking until nothing is
 still loading, and the frame shows them every time.
 
-The `rust` template ships a test like this. The [Rust SDK
-reference](../reference/ffi.md#running-headless) has the details.
+The `rust` template ships a test like this. The [Rust
+guide](rust.md#running-headless) has the details. A Python app has headless
+runs of its own; see [Python apps](python.md#testing).
 
 ### A real window with no display
 

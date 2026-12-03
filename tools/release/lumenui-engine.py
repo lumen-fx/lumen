@@ -437,7 +437,7 @@ license = {toml_str(sdk['license'])}
 authors = {toml_list(sdk['authors'])}
 repository = {toml_str(sdk['repository'])}
 homepage = {toml_str(sdk['homepage'])}
-documentation = {toml_str(f"https://docs.lumenfx.dev/reference/ffi/#{short}")}
+documentation = {toml_str(f"https://docs.lumenfx.dev/guides/rust/#{short}")}
 rust-version = {toml_str(sdk['rust_version'])}
 description = {toml_str(description)}
 keywords = {toml_list(module['keywords'][:5])}
@@ -495,7 +495,7 @@ def wrapper_lib(module: dict, name: str, short: str, lib: str) -> str:
         *about,
         "//!",
         "//! See the [Rust SDK reference]"
-        f"(https://docs.lumenfx.dev/reference/ffi/#{short}).",
+        f"(https://docs.lumenfx.dev/guides/rust/#{short}).",
         "",
         "#![forbid(unsafe_code)]",
         "",

@@ -2,7 +2,7 @@
 // Do not edit: regenerate with its signatures instead.
 //
 // Each function makes one `lumen::call`, so it works in a running app that
-// carries `lumen-js`; see the C++ section of the FFI reference.
+// carries `lumen-js`; see the C++ guide.
 #pragma once
 
 #include <cstdint>

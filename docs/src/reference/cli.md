@@ -75,13 +75,18 @@ still loads portable plugins.
 
 If the directory is a Rust, C++, or Python SDK app (detected from its
 contents, or declared with `[app] kind`), `run` hands off to `cargo`,
-`cmake`, or the Python interpreter. A Rust app takes `--headless`, `--size`,
-`--dpr`, and `--ticks`: lumenc sets `LUMEN_HEADLESS` and the matching
-`LUMEN_HEADLESS_SIZE`, `LUMEN_HEADLESS_DPR`, and `LUMEN_HEADLESS_TICKS` on the
-`cargo run` it starts, and the SDK's `App::run` runs headless with them (see
-[Rust SDK](ffi.md#running-headless)). Combining any handoff with `--artifact`
-or `--assets`, or a C++ or Python one with the headless flags, is a usage
-error.
+`cmake`, or the Python interpreter. A Rust or Python app takes `--headless`,
+`--size`, `--dpr`, and `--ticks`: lumenc sets `LUMEN_HEADLESS` and the
+matching `LUMEN_HEADLESS_SIZE`, `LUMEN_HEADLESS_DPR`, and
+`LUMEN_HEADLESS_TICKS` on the process it starts, and the SDK's `App::run` /
+`app.run()` runs headless with them (see
+[Rust apps](../guides/rust.md#running-headless) and
+[Python apps](../guides/python.md#testing)). Combining any handoff with
+`--artifact` or `--assets`, or a C++ one with the headless flags, is a usage
+error. For a C++ app, `run` configures and builds the CMake project into
+`build/` and does not launch the program. For a C++ or Python app, lumenc
+sets `LUMEN_LIB_DIR` to its own directory when the runtime library sits
+there and the variable is unset.
 
 `--profile` needs a `lumenc` built with the `profiling` cargo feature, and
 `--profile tracy` additionally needs `profiling-tracy`. A default build
@@ -669,7 +674,8 @@ A template that is a Rust SDK app (one with a `Cargo.toml`) is made the new
 app's: the package is named after `<name>`, the `lumenui` dependency asks for
 this release's version, and a `rust-toolchain.toml` names the compiler this
 release's prebuilt engine was built with, unless the template brings its own.
-See [Rust SDK](ffi.md#rust-sdk) for why the compiler is pinned.
+See [Rust apps](../guides/rust.md#setting-up-a-project) for why the compiler
+is pinned.
 
 `--list` (or `-l`) prints the gallery with one-line descriptions and exits 0.
 An existing `<name>` exits 1 without writing anything. An unknown template

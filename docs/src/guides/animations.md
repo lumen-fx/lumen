@@ -262,8 +262,9 @@ last frame. The element raises `animationend` when it finishes and
 `element.animate` plays it.
 
 The element is named by its `id`. The function list for each host is in its
-scripting reference, and the C++, Python and Rust wrappers in the
-[FFI reference](../reference/ffi.md).
+scripting reference. Rust has [`Node::animate`](rust.md#animations), and
+the [Python](python.md#scripts-and-native-functions) and
+[C++](cpp.md#scripts-and-native-functions) SDKs wrap `animations::animate`.
 
 ### What an animation costs
 

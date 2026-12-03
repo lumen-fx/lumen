@@ -584,7 +584,9 @@ keeps running, with the script stopped for the rest of that run rather than the
 process taken down with it.
 
 What is available is up to the app's Rust, so look in its source, not here.
-[FFI and SDKs](../reference/ffi.md) covers exposing one, and
+The [Rust](rust.md#script-functions), [Python](python.md#scripts-and-native-functions)
+and [C++](cpp.md#scripts-and-native-functions) guides and the
+[C ABI](../reference/c-abi.md#exposed-functions) cover exposing one, and
 [Writing plugins](../contributing/plugins.md) covers doing it from a plugin.
 
 ## Hot reload
@@ -644,4 +646,5 @@ in the new source replaces it. Rename in two saves, or restart.
 - Markup a function returns: [Composition](composition.md#components)
 - `[script]` and the rest of the config:
   [lumen.toml](../reference/lumen-toml.md)
-- Calling Lumen from Rust, C, C++, or Python: [FFI and SDKs](../reference/ffi.md)
+- Writing the app's code in another language: [Python](python.md),
+  [C++](cpp.md), [Rust](rust.md), or the [C ABI](../reference/c-abi.md)
