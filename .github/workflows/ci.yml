@@ -447,10 +447,11 @@ jobs:
       # menu bar, cursors and masks, once more for the candela 0.1.6
       # compiler, once more for the animation runtime's web half: its
       # events, the exit hold and `animations::animate`, and once more for
-      # popovers, the drag events and the virtualized grid. Trimming what a
-      # page does not use is its own piece of work, and this follows the
-      # measurement back down when that lands.
-      WASM_SIZE_BUDGET_BYTES: 3330000
+      # popovers, the drag events and the virtualized grid, and once more
+      # for the candela 0.3 VM. Trimming what a page does not use is its own
+      # piece of work, and this follows the measurement back down when that
+      # lands.
+      WASM_SIZE_BUDGET_BYTES: 3360000
     steps:
       - if: needs.changes.outputs.rust == 'true'
         uses: actions/checkout@v4
