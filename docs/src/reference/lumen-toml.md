@@ -645,10 +645,14 @@ publishes, downloaded before the compile that needs it and pinned in
 [`lumen.lock`](#lumenlock). `lumenc add markdown --plugin` writes the entry
 and resolves it in one step. The C library resolves nothing in the registry.
 An app it loads from source (`lumen_app_new`, which is how a C++ or Python
-app starts) loads a `version` plugin from the `plugins/` folder `lumenc
-package` stages beside the executable, and refuses one with no staged copy,
-naming it. Run such an app from source with `lumenc run`, or package it
-first; see [Apps written against an
+app starts) looks for a `version` plugin in each directory listed in
+`LUMEN_PLUGIN_DIR`, then in the `plugins/` folder `lumenc package` stages
+beside the executable, and refuses one found in neither, naming it. Run a
+Python app from source with `lumenc run`, which resolves its registry plugins
+through `lpm` and sets `LUMEN_PLUGIN_DIR` to where `lpm` keeps them. `lumenc
+run` builds a C++ app without starting it, so a C++ program you launch
+yourself needs `LUMEN_PLUGIN_DIR` set or a `path` source. A packaged app
+needs neither; see [Apps written against an
 SDK](../guides/packaging.md#apps-written-against-an-sdk).
 
 Unlike `[[hooks]]`, plugins also run under `lumenc check`, so the tree being

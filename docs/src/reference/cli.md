@@ -86,7 +86,10 @@ matching `LUMEN_HEADLESS_SIZE`, `LUMEN_HEADLESS_DPR`, and
 error. For a C++ app, `run` configures and builds the CMake project into
 `build/` and does not launch the program. For a C++ or Python app, lumenc
 sets `LUMEN_LIB_DIR` to its own directory when the runtime library sits
-there and the variable is unset.
+there and the variable is unset. When a Python app declares a registry
+[compiler plugin](lumen-toml.md#plugins), lumenc resolves it through `lpm`
+first, the way `package` does, and sets `LUMEN_PLUGIN_DIR` to the
+directories `lpm` keeps the plugins in, unless the variable is set already.
 
 `--profile` needs a `lumenc` built with the `profiling` cargo feature, and
 `--profile tracy` additionally needs `profiling-tracy`. A default build
@@ -1098,6 +1101,7 @@ flags [above](#lumen-server).
 | `LUMEN_TEMPLATES_DIR` | Directory holding the `lumenc new` templates, used instead of the copy beside `lumenc`. |
 | `LUMEN_LIB_DIR` | Directory searched for the shared Lumen library and the launcher stub, after the directory holding `lumenc`. |
 | `CANDELA_LIB_PATH` | candela `libs/` directory scripts read the standard library and its [native libraries](scripting-candela.md#native-libraries) from, instead of the one beside `lumenc`. With it set, nothing is downloaded. |
+| `LUMEN_PLUGIN_DIR` | Directories a C++ or Python app's runtime loads its registry [compiler plugins](lumen-toml.md#plugins) from, before the `plugins/` folder a package carries. A list in the platform's `PATH` syntax (`:` apart, `;` on Windows). `lumenc run` sets it for a Python app. |
 | `LUMEN_LINK_KIT_DIR` | Link kit `package --static` replays, instead of the one published for the target. |
 | `LUMEN_ENGINE_KIT_DIR` | Engine kit `package` replays to link an app's engine, instead of the one published for the target. |
 | `LUMEN_GH_REPO` | Repository, as `owner/name`, whose releases toolchain downloads and the update check read. Defaults to `lumen-fx/lumen`. |

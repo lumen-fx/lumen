@@ -87,6 +87,12 @@ It looks for `main.py`, `app.py`, `__main__.py` or `run.py`, else the one
 `.py` file that imports `lumen`. `python3 main.py` from the app directory
 works too.
 
+If the app declares a [compiler plugin](../reference/lumen-toml.md#plugins)
+from the registry, `lumenc run` resolves it first and tells the script where
+it is through `LUMEN_PLUGIN_DIR`. Started as `python3 main.py`, the app finds
+no registry plugin and refuses to start; use `lumenc run`, set
+`LUMEN_PLUGIN_DIR` yourself, or declare the plugin with a `path` source.
+
 `App()` finds the app by walking up from the running script's directory to
 the nearest `lumen.toml`. `@app.ready` runs once, on the first tick the
 element tree exists and before any input arrives, which is where you look

@@ -401,6 +401,29 @@ fn python_specs(dir: &Path, mode: Mode) -> Result<Vec<CommandSpec>, String> {
 /// holding the runtime library.
 pub const LIB_DIR_ENV: &str = "LUMEN_LIB_DIR";
 
+/// The variable naming the directories an SDK app's registry compiler
+/// plugins sit in, as a list in the platform's `PATH` syntax (`:` apart, `;`
+/// on Windows). `lumenc run` resolves the plugins through `lpm` and points
+/// this at the directories `lpm` keeps them in; the runtime searches it before
+/// the `plugins/` folder `lumenc package` stages.
+pub const PLUGIN_DIR_ENV: &str = "LUMEN_PLUGIN_DIR";
+
+/// The [`PLUGIN_DIR_ENV`] setting that hands `dirs` to an SDK app's process,
+/// or `None` when there is nothing to hand over or the variable is set
+/// already (the way [`LIB_DIR_ENV`] is left alone when set). A directory
+/// whose path holds the list separator is the error: the list cannot carry
+/// it.
+pub fn plugin_dir_env(dirs: &[PathBuf]) -> Result<Option<(String, String)>, String> {
+    if dirs.is_empty() || std::env::var_os(PLUGIN_DIR_ENV).is_some() {
+        return Ok(None);
+    }
+    let list = std::env::join_paths(dirs).map_err(|e| format!("{PLUGIN_DIR_ENV}: {e}"))?;
+    Ok(Some((
+        PLUGIN_DIR_ENV.to_string(),
+        list.to_string_lossy().into_owned(),
+    )))
+}
+
 /// The runtime library's file name on this platform.
 fn runtime_library_name() -> &'static str {
     if cfg!(windows) {

@@ -414,11 +414,28 @@ fn cmd_run(args: impl Iterator<Item = String>) -> ExitCode {
             );
             return ExitCode::from(2);
         }
-        let env = if headless {
+        let mut env = if headless {
             lumenc::app_kind::HeadlessHandoff { ticks, dpr, size }.to_env()
         } else {
             Vec::new()
         };
+        // A Python app compiles its markup when it starts, through a runtime
+        // that resolves nothing in the registry: resolve its registry plugins
+        // here and tell its process where `lpm` keeps them. A Rust app's build
+        // runs its plugins itself, and a C++ app is only built here, so no
+        // process of it would read the variable.
+        if kind == lumenc::app_kind::AppKind::Python {
+            let handed = lumenc::resolve_registry_plugin_dirs(&dir_path)
+                .and_then(|dirs| lumenc::app_kind::plugin_dir_env(&dirs));
+            match handed {
+                Ok(Some(var)) => env.push(var),
+                Ok(None) => {}
+                Err(e) => {
+                    eprintln!("lumenc run: {e}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
         return lumenc::app_kind::run_app_external(kind, &dir_path, &env);
     }
     // `[[hooks]]`: build native artifacts before the run (`prebuild`), then

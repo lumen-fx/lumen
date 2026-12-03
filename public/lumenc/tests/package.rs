@@ -1036,3 +1036,99 @@ fn a_packaged_cpp_app_loads_its_staged_registry_plugin() {
         "the staged plugin did not run over the markup: {output}"
     );
 }
+
+/// `lumenc run` of an SDK app resolves its registry compiler plugins through
+/// the same `lpm` path `lumenc package` uses and hands the directory `lpm`
+/// keeps them in to the app's process in `LUMEN_PLUGIN_DIR`, so the runtime
+/// the app starts loads the plugin without resolving anything itself, and
+/// nothing is copied into the app.
+///
+/// The app is a Python one: `lumenc run` starts a Python app's process (and
+/// hands `--headless` to it), while it only builds a C++ one.
+#[cfg(target_os = "linux")]
+#[test]
+fn lumenc_run_hands_an_sdk_app_its_registry_plugin() {
+    if !build_dir().join(lib_name()).is_file() {
+        eprintln!(
+            "skipping: no {} in {} (build the workspace to get it)",
+            lib_name(),
+            build_dir().display()
+        );
+        return;
+    }
+    if Command::new("python3").arg("--version").output().is_err() {
+        eprintln!("skipping: python3 is not installed, and a Python app runs with it");
+        return;
+    }
+
+    let root = scratch("run-sdk-plugin");
+    let app = root.join("demo");
+    std::fs::create_dir_all(app.join("src")).expect("create src dir");
+    std::fs::write(
+        app.join("main.py"),
+        "from lumen import App\n\napp = App()\napp.run()\n",
+    )
+    .expect("write main.py");
+    std::fs::write(
+        app.join("src").join("main.lmn"),
+        "<root>\n  <label text=\"FROM_PLUGIN_MARKUP\"/>\n</root>\n",
+    )
+    .expect("write markup");
+    std::fs::write(
+        app.join("lumen.toml"),
+        "[app]\nkind = \"python\"\n\n[mcp]\nport = 0\n\n[[plugins]]\n\
+         name = \"lumenc-plugin-fixture\"\nversion = \"1\"\n\
+         [plugins.config]\nemit_path = \"ran.txt\"\n",
+    )
+    .expect("write config");
+
+    let package = root.join("registry").join("lumenc-plugin-fixture");
+    std::fs::create_dir_all(&package).expect("create package dir");
+    let spelled = "liblumenc-plugin-fixture.so";
+    std::fs::copy(
+        lumenc_plugin::testing::fixture_cdylib(),
+        package.join(spelled),
+    )
+    .expect("copy the fixture plugin");
+    let answer = common::stub_answer(
+        &root.join("lpm.json"),
+        &common::lumen_package(
+            "lumenc-plugin-fixture",
+            "1.0.0",
+            lumenc::package::lpm::host_target(),
+            &package,
+            spelled,
+        ),
+    );
+
+    let sdk = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("lumenui")
+        .join("python");
+    let run = Command::new(env!("CARGO_BIN_EXE_lumenc"))
+        .args(["run", "--headless", "--ticks", "3"])
+        .arg(&app)
+        .current_dir(&root)
+        .env("LUMEN_LIB_DIR", build_dir())
+        .env("LPM_BIN", common::lpm_stub())
+        .env("LPM_STUB_JSON", &answer)
+        .env("PYTHONPATH", &sdk)
+        .env_remove("LUMEN_PLUGIN_DIR")
+        .output()
+        .expect("run lumenc run");
+    let output = format!(
+        "{}{}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert!(run.status.success(), "lumenc run failed: {output}");
+    assert!(
+        app.join(".lumen/generated/lumenc-plugin-fixture/ran.txt")
+            .is_file(),
+        "the resolved plugin did not run over the markup: {output}"
+    );
+    assert!(
+        !app.join("plugins").exists(),
+        "the plugin stays where lpm keeps it"
+    );
+}

@@ -716,17 +716,17 @@ pub unsafe extern "C" fn lumen_app_new(dir: *const c_char) -> *mut LumenApp {
         // fails the same way: a bad declaration is a bad app directory, and
         // surfacing it here beats surfacing it after a window opened.
         //
-        // The library resolves nothing in the registry. `lumenc package`
-        // resolves the app's registry plugins and stages them in the package,
-        // and they load from there, so a shipped app never reaches the
-        // network for them. A registry plugin with no staged copy is refused
-        // here, naming it.
+        // The library resolves nothing in the registry. `lumenc run` resolves
+        // the app's registry plugins and names their directories in
+        // `LUMEN_PLUGIN_DIR`; `lumenc package` stages them in the package. They
+        // load from there, so the app never reaches the network for them. A
+        // registry plugin found in neither is refused here, naming it.
         #[cfg(feature = "embed-parser")]
         let compiler_plugins = {
-            let staged = lumenc::plugin_host::staged_registry_plugins(&path)
+            let found = lumenc::plugin_host::registry_plugin_libraries(&path)
                 .map_err(|e| format!("lumen_app_new: {e}"))?;
             Some(
-                lumenc::plugin_host::compiler_plugins_for(&path, false, &staged)
+                lumenc::plugin_host::compiler_plugins_for(&path, false, &found)
                     .map_err(|e| e.to_string())?,
             )
         };
