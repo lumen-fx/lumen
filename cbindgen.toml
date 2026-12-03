@@ -88,16 +88,22 @@ exclude = [
     # cbindgen doesn't emit a conflicting declaration (the callback-typed
     # ones render `Option<extern fn>` as an `Option_*` struct cbindgen
     # can't reconcile with the real function-pointer signature).
-    "LumenClickFn",
-    "lumen_app_on_click",
     "lumen_app_run_headless",
-    "lumen_signal_array_len",
-    "lumen_signal_array_get_field",
     # ABI 0.4 change-subscription surface. Hand-written in `lumen.h`; the
     # callback-typed export renders `Option<extern fn>` as an unusable
     # `Option_*` struct under cbindgen, so it stays excluded here.
     "LumenWatchFn",
     "lumen_signal_watch",
+    # ABI 0.21 ready hook, timers and release callback: callback-typed, so
+    # hand-written in `lumen.h` for the same reason. `lumen_signal_get_array`
+    # takes a `LumenValue`, which is hand-written there too.
+    "LumenReadyFn",
+    "LumenFreeFn",
+    "LumenTimerFn",
+    "lumen_app_on_ready",
+    "lumen_window_set_timeout",
+    "lumen_window_set_interval",
+    "lumen_signal_get_array",
     # ABI 0.5 graceful-shutdown hook. Hand-written in `lumen.h` for the
     # same callback-typed reason.
     "LumenCloseFn",

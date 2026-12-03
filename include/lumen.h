@@ -9,19 +9,22 @@
  * by cbindgen into `lumen_simple.h`, which this file #includes.
  *
  * Threading: every `lumen_*` function is safe to call from any
- * thread. `LumenFn` callbacks fire on the Lumen script thread.
+ * thread. Callbacks fire on the Lumen tick thread, which is generally
+ * not the thread that called lumen_app_run().
  *
  * Ownership: pointers passed in/out of `LumenFn` (string, array,
  * map) are borrowed for the duration of the call. Lumen copies
  * immediately; the embedder is free to reuse / free buffers as
  * soon as the call returns.
  *
- * user_data contract: the opaque pointer passed to `lumen_app_expose`
- * is stored verbatim and passed back to the embedder's callback. Lumen
- * never dereferences it. The embedder is responsible for ensuring the
+ * user_data contract: the opaque pointer passed beside a callback is
+ * stored verbatim and passed back to it. Lumen never dereferences it. The embedder is responsible for ensuring the
  * referent stays alive AND is safe to read from the Lumen script
- * thread (which may not be the embedder's main thread). This matches
- * Qt5/6's `void* user_data` and GLib's `gpointer user_data` contracts.
+ * thread (which may not be the embedder's main thread). Callbacks whose
+ * lifetime Lumen decides (lumen_on, lumen_signal_watch, the timers) take
+ * a LumenFreeFn as well, which Lumen calls once the callback can no longer
+ * run; the ones tied to the app (lumen_app_expose, lumen_app_on_ready,
+ * lumen_app_on_close) need their user_data until lumen_app_run() returns.
  *
  * Errors: every function returns `LumenStatus` (or `NULL` for
  * constructors). On non-OK status, `lumen_last_error()` returns a
@@ -66,7 +69,7 @@ typedef struct LumenApp LumenApp;
  * top 24 bits (major+minor) is a hard incompatibility.
  */
 #define LUMEN_API_VERSION_MAJOR 0u
-#define LUMEN_API_VERSION_MINOR 20u
+#define LUMEN_API_VERSION_MINOR 21u
 #define LUMEN_API_VERSION_PATCH 0u
 #define LUMEN_API_VERSION                                                          \
     ((LUMEN_API_VERSION_MAJOR << 16) | (LUMEN_API_VERSION_MINOR << 8) |            \
@@ -181,13 +184,28 @@ typedef void (*LumenFn)(LumenValue* out,
                         void* user_data);
 
 /*
- * Id-scoped native click callback (ABI 0.3). Registered with
- * lumen_app_on_click(); Lumen calls it once per click on the element
- * whose id equals the registered id, or on an element inside it when no
- * element in between has a handler. `id` (UTF-8, NUL-terminated) is
- * borrowed for the call. Fires on the Lumen tick thread.
+ * Ready callback (ABI 0.21). Registered with lumen_app_on_ready(); Lumen
+ * calls it once, on the first tick the element tree can be queried and
+ * before any input is handled. Fires on the Lumen tick thread.
  */
-typedef void (*LumenClickFn)(const char* id, void* user_data);
+typedef void (*LumenReadyFn)(void* user_data);
+
+/*
+ * Timer callback (ABI 0.21). Registered with lumen_window_set_timeout() or
+ * lumen_window_set_interval(). Fires on the Lumen tick thread.
+ */
+typedef void (*LumenTimerFn)(void* user_data);
+
+/*
+ * Release callback (ABI 0.21), passed beside a callback whose lifetime
+ * Lumen decides (lumen_on, lumen_signal_watch, the timers). Lumen calls it
+ * with the same user_data exactly once, after the last call of that
+ * callback has returned: when it is unbound, when a timeout has fired, when
+ * the timer is cleared, or at once when the registration fails. Never while
+ * the callback runs, so a callback that unbinds itself is safe. May be NULL.
+ * Runs on whichever thread drops the last reference.
+ */
+typedef void (*LumenFreeFn)(void* user_data);
 
 /*
  * Signal-change subscription callback (ABI 0.4). Registered with
@@ -250,19 +268,15 @@ LumenStatus lumen_app_expose(LumenApp* app,
                              void* user_data);
 
 /*
- * Register an id-scoped native click handler (ABI 0.3). `cb` fires once
- * per click on the element whose id equals `id`, or on an element inside
- * it (a button's label) when no element in between has a handler, routed
- * by the runtime;
- * no main.lmn forwarding boilerplate, no per-embedder dispatch table
- * over the global on_click(id) hook. A second registration for the same
- * id REPLACES the first. Call before lumen_app_run(); coexists with any
- * script-side on_click(id). Native routing does not fire under
- * lumen_app_run_headless() (no input is injected there).
+ * Register a ready hook (ABI 0.21). `cb` fires once, on the Lumen tick
+ * thread, on the first tick the element tree can be queried and before any
+ * input is handled: lumen_get_by_id() and lumen_query() resolve inside it,
+ * and listeners bound there with lumen_on() hear the first click. Several
+ * hooks run in registration order. Call before lumen_app_run();
+ * `user_data` must stay valid until the run returns.
  */
-LumenStatus lumen_app_on_click(LumenApp* app,
-                               const char* id,
-                               LumenClickFn cb,
+LumenStatus lumen_app_on_ready(LumenApp* app,
+                               LumenReadyFn cb,
                                void* user_data);
 
 /*
@@ -281,23 +295,42 @@ LumenStatus lumen_app_on_close(LumenApp* app,
                                void* user_data);
 
 /*
- * Subscribe to changes of the global signal `name` (ABI 0.4). `cb` fires
- * on the Lumen tick thread once per tick in which `name`'s committed value
- * changed - and once on the first tick the value is observed after
- * registration, so a fresh watcher immediately learns the current state.
+ * Subscribe to changes of the global signal `name` (ABI 0.4; token and
+ * release since 0.21). `cb` fires on the Lumen tick thread once per tick in
+ * which `name`'s committed value changed, and once on the first tick the
+ * watcher observes a value, so a fresh watcher learns the current state.
+ * It only fires while the app runs (lumen_app_run / lumen_app_run_headless).
  *
- * This is a real commit-fired subscription wired through the running app's
- * PropertyStore dirty machinery, NOT a background polling loop; it only
- * fires while the app runs (lumen_app_run / lumen_app_run_headless).
  * Registration is global and independent of any LumenApp handle, callable
- * before or after the app is built, from any thread. A second
- * lumen_signal_watch for the same `name` ADDS another watcher (it does not
- * replace). Returns LUMEN_ERR_BAD_ARG when `cb` or `name` is null / `name`
- * is non-UTF-8.
+ * before or after the app is built, from any thread. Several watchers on
+ * one name all fire. Returns the token lumen_signal_unwatch() takes, or 0
+ * when `cb` or `name` is NULL or `name` is not UTF-8. `free` (nullable)
+ * receives `user_data` once the watcher is removed and no call is running.
+ * lumen_signal_unwatch() is declared in lumen_simple.h.
  */
-LumenStatus lumen_signal_watch(const char* name,
-                               LumenWatchFn cb,
-                               void* user_data);
+LumenWatchToken lumen_signal_watch(const char* name,
+                                   LumenWatchFn cb,
+                                   void* user_data,
+                                   LumenFreeFn free);
+
+/*
+ * Timers (ABI 0.21), the web's setTimeout / setInterval. `cb` fires on the
+ * Lumen tick thread, once `seconds` from now (a timeout) or every `seconds`
+ * (an interval); 0 fires on the next tick, or on every tick. Each returns
+ * the timer, or 0 for a NULL `cb` or a delay that is negative or not
+ * finite. `free` (nullable) receives `user_data` once the timer has fired
+ * (a timeout) or been cleared. Clear with lumen_window_clear_timer()
+ * (declared in lumen_simple.h), from any thread or from the callback
+ * itself. Callable before the app runs.
+ */
+LumenTimer lumen_window_set_timeout(double seconds,
+                                    LumenTimerFn cb,
+                                    void* user_data,
+                                    LumenFreeFn free);
+LumenTimer lumen_window_set_interval(double seconds,
+                                     LumenTimerFn cb,
+                                     void* user_data,
+                                     LumenFreeFn free);
 
 /*
  * Consume the handle and drive `ticks` main-schedule ticks WITHOUT
@@ -306,8 +339,10 @@ LumenStatus lumen_signal_watch(const char* name,
  * the internal tick loop `ticks` times. Signal round-trips, script
  * execution, <for>/<if> reconciliation and typed-property draining all
  * run; there is no windowing, input, or GPU rendering. `ticks = 0`
- * builds-and-drops (validates the app loads). After this returns, `app`
- * is freed - do not call lumen_app_free on the same pointer.
+ * builds-and-drops (validates the app loads). No input arrives, so
+ * listeners bound to pointer and key events do not fire; ready hooks,
+ * timers and signal watchers do. After this returns, `app` is freed - do
+ * not call lumen_app_free on the same pointer.
  */
 LumenStatus lumen_app_run_headless(LumenApp* app, uint32_t ticks);
 
@@ -319,14 +354,24 @@ LumenStatus lumen_app_run_headless(LumenApp* app, uint32_t ticks);
  */
 LumenStatus lumen_signal_set_array (const char* name, const LumenValue* value);
 
+/*
+ * Read an array signal into `*out` (ABI 0.21): a LUMEN_ARRAY with one
+ * LUMEN_MAP per row, each field a LUMEN_STRING, in the shape
+ * lumen_signal_set_array() takes. It holds what was written last, by the
+ * embedder or by the running app (a script, a two-way binding), as of the
+ * last finished tick. The caller owns the value and releases it with
+ * lumen_value_free(). LUMEN_ERR_BAD_ARG when no array signal has the name.
+ */
+LumenStatus lumen_signal_get_array (const char* name, LumenValue* out);
+
 /* ============================================================
  * Typed scalar signal accessors (ABI 0.13).
  *
  * One family for every scalar signal: a set/get pair per type, keyed by
- * signal name. Each setter lands a typed value directly in the
- * foundation `PropertyStore` (via the cross-thread typed-property bus)
- * and also seeds a process-wide typed cache for pre-run / cross-thread
- * read-back. The getters read that typed value straight - no parsing.
+ * signal name. Each setter lands a typed value in the running app's
+ * property store on the next tick and reads back at once. Each getter
+ * reads what was written last, by the embedder or by the app (a script,
+ * a two-way binding), as of the last finished tick - no parsing.
  *
  * `bind-text="..."` markup observes any of these writes: the per-tick
  * binding pass stringifies scalar `PropertyStore` cells on read (I64/F64
@@ -366,28 +411,8 @@ LumenStatus lumen_signal_get_bool  (const char* name, bool* out);
  * RGBA bytes (R, G, B, A - each 0..=255). `rgba` / `out` must
  * point to at least 4 writable bytes.
  */
-LumenStatus lumen_signal_set_color (const char* name, const uint8_t rgba[4]);
-LumenStatus lumen_signal_get_color (const char* name, uint8_t out[4]);
-
-/* ============================================================
- * Array signal read-back (ABI 0.3).
- *
- * These read back the rows the EMBEDDER last pushed through
- * lumen_signal_set_array (an empty list after lumen_signal_clear). A
- * write that originates inside the running app (a script
- * `signals.x.set(..)` or a two-way input binding) is not visible here -
- * reading live in-app state cross-thread would require sharing the
- * running app's world across the FFI.
- * ============================================================ */
-
-/* Row count of an array signal into `*out_len`. */
-LumenStatus lumen_signal_array_len (const char* name, size_t* out_len);
-
-/* One field of one row (record-shaped field -> stringified value),
- * copied out per the string-out convention above. */
-LumenStatus lumen_signal_array_get_field(const char* name, size_t row,
-                                         const char* field,
-                                         char* buf, size_t buf_len, size_t* out_len);
+LumenStatus lumen_signal_set_color (const char* name, const uint8_t* rgba);
+LumenStatus lumen_signal_get_color (const char* name, uint8_t* out);
 
 /*
  * Scalar snapshot of a dynamic DOM event (ABI 0.10), passed by pointer to a
@@ -457,15 +482,20 @@ typedef struct LumenEvent {
 typedef void (*LumenEventFn)(const LumenEvent* event, void* user_data);
 
 /*
- * Bind `callback` to `node` for `event_type` (e.g. "click", "keydown"). A
- * non-zero `capture` registers a capture-phase listener. Returns an off token
- * (0 on a bad argument); unbind with lumen_off. Thread-safe.
+ * Bind `callback` to `node` for `event_type`: any event the runtime raises
+ * ("click", "dblclick", "contextmenu", "input", "change", "keydown",
+ * "toggle", the pointer and drag events, a module's custom event). A
+ * non-zero `capture` registers a capture-phase listener. Returns an off
+ * token (0 on a bad argument); unbind with lumen_off(), from any thread or
+ * from the listener itself. `free` (nullable) receives `user_data` once the
+ * listener is unbound and no call of it is running. Thread-safe.
  */
 LumenEventToken lumen_on(LumenNode node,
                          const char* event_type,
                          int capture,
                          LumenEventFn callback,
-                         void* user_data);
+                         void* user_data,
+                         LumenFreeFn free);
 
 /*
  * What the current event carries (ABI 0.17): a module's custom event writes

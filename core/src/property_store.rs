@@ -648,10 +648,19 @@ pub fn init_external_properties() {
 ///
 /// Picked up on the next tick by [`drain_external_properties`]; bypasses the
 /// legacy `Signals` mirror entirely so the receiving cell stores the typed
-/// variant (`I64`, `F64`, `Bool`, `Color`, ...) directly.
+/// variant (`I64`, `F64`, `Bool`, `Color`, ...) directly. The write is
+/// visible through [`typed_property`] at once.
 ///
 /// Returns `false` when the channel has disconnected.
 pub fn push_external_property(key: PropertyKey, value: PropertyValue) -> bool {
+    // Recorded in the cross-thread mirror at once, so a read on any thread
+    // (an FFI getter, a script's `get`) sees the write before the app's next
+    // tick drains it into the store.
+    if !matches!(value, PropertyValue::Custom(_))
+        && let Ok(mut cache) = typed_property_mirror().lock()
+    {
+        cache.insert(key.clone(), value.clone());
+    }
     init_external_property_channel().send((key, value)).is_ok()
 }
 
@@ -775,14 +784,13 @@ pub fn commit_external_properties(store: ResMut<PropertyStore>) {
 
 // --- Typed-property mirror cache (PropertyStore -> cross-thread view) ---------
 //
-// FFI typed-read accessors (lumen_signal_get_int64 / _float64 / _bool / _color
-// in the root `lumen` crate) run on any thread - `Res<PropertyStore>` requires the ECS
-// scheduler. `mirror_property_store_to_typed_cache` runs at TickStage end
-// and copies every globally-keyed typed cell into a process-wide
-// `Mutex<HashMap>` that the FFI consults from any thread. Round 6 closes the
-// loop: FFI reads now see PropertyStore writes from any source (script /
-// ECS / FFI), not only writes that flowed through the `push_external_property`
-// bus.
+// FFI typed-read accessors (the `lumen_signal_get_*` family in the root
+// `lumen` crate) run on any thread, and `Res<PropertyStore>` needs the ECS
+// scheduler. `mirror_property_store_to_typed_cache` runs at the end of every
+// tick and copies each changed global cell into a process-wide map the FFI
+// reads from any thread, so a read sees writes from every source (script,
+// ECS, binding, FFI). A write pushed onto the external bus records itself
+// here at once, so it reads back before the app has drained it.
 
 static TYPED_PROPERTY_MIRROR: OnceLock<Mutex<HashMap<PropertyKey, PropertyValue>>> =
     OnceLock::new();
@@ -802,15 +810,25 @@ pub fn typed_property_snapshot() -> HashMap<PropertyKey, PropertyValue> {
         .unwrap_or_default()
 }
 
+/// The mirrored value of one cell, or `None` when nothing has been
+/// mirrored under `key`. The single-key form of
+/// [`typed_property_snapshot`].
+pub fn typed_property(key: &PropertyKey) -> Option<PropertyValue> {
+    typed_property_mirror()
+        .lock()
+        .ok()
+        .and_then(|m| m.get(key).cloned())
+}
+
 /// Per-tick system that reflects every typed cell in [`PropertyStore`] into
 /// the process-wide [`typed_property_snapshot`] cache. Pair with
 /// [`drain_external_properties`] in [`crate::tick::TickStage::A11ySync`]
 /// (or any late-tick stage) so the mirror sees writes that arrived this
 /// tick.
 ///
-/// Strings and `Custom` variants are skipped - the FFI surface only
-/// exposes scalar accessors. Vec2 + Color flow through. The cache holds
-/// `PropertyValue` clones; consumers downcast at read time.
+/// `Custom` cells are skipped, since no FFI accessor reads them; every other
+/// variant flows through. The cache holds `PropertyValue` clones; consumers
+/// downcast at read time.
 pub fn mirror_property_store_to_typed_cache(store: Option<Res<PropertyStore>>) {
     let Some(store) = store else {
         return;
@@ -837,14 +855,11 @@ pub fn mirror_property_store_to_typed_cache(store: Option<Res<PropertyStore>>) {
             | PropertyValue::F64(_)
             | PropertyValue::Bool(_)
             | PropertyValue::Color(_)
-            | PropertyValue::Vec2(_) => {
+            | PropertyValue::Vec2(_)
+            | PropertyValue::Str(_) => {
                 cache.insert(key.clone(), value.clone());
             }
-            // Strings + Custom skipped - the FFI scalar accessors do not
-            // consume them. `bind-text` markup reads the string straight
-            // out of this store (`apply_text_bindings`), so it needs no
-            // mirror entry.
-            PropertyValue::Str(_) | PropertyValue::Custom(_) => {}
+            PropertyValue::Custom(_) => {}
         }
     }
 }
