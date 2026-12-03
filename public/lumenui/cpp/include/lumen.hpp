@@ -706,6 +706,18 @@ public:
         detail::check(lumen_node_children(handle_, &list), "Node::children");
         return detail::take_nodelist(list);
     }
+    /// The first child element.
+    std::optional<Node> first_child() const { return read_node(lumen_node_first_child, "Node::first_child"); }
+    /// The last child element.
+    std::optional<Node> last_child() const { return read_node(lumen_node_last_child, "Node::last_child"); }
+    /// The next sibling.
+    std::optional<Node> next() const { return read_node(lumen_node_next, "Node::next"); }
+    /// The previous sibling.
+    std::optional<Node> prev() const { return read_node(lumen_node_prev, "Node::prev"); }
+    /// Whether `other` is this element or one of its descendants.
+    bool contains(const Node& other) const {
+        return other.handle_ == handle_ || detail::descends_from(other.handle_, handle_);
+    }
     /// The first descendant matching `selector`, in document order.
     std::optional<Node> query(std::string_view selector) const;
     /// Every descendant matching `selector`, in document order.
@@ -755,6 +767,30 @@ public:
         detail::check(lumen_node_is_visible(handle_, &out), "Node::visible");
         return out != 0;
     }
+    /// The resolved stacking order.
+    int z_index() const {
+        int out = 0;
+        detail::check(lumen_node_z_index(handle_, &out), "Node::z_index");
+        return out;
+    }
+
+    // ---- introspection -----------------------------------------------
+
+    /// The names of the inspectable components the element carries, such
+    /// as `LayoutBox` and `Visuals`.
+    std::vector<std::string> components() const {
+        LumenStrList sl{};
+        detail::check(lumen_node_components(handle_, &sl), "Node::components");
+        return detail::take_strlist(sl);
+    }
+    /// The fields of the component `name`; empty when the element does not
+    /// carry it. A name outside the inspectable set throws lumen::Error.
+    std::vector<std::pair<std::string, std::string>> component(std::string_view name) const {
+        const std::string n(name);
+        LumenKVList kv{};
+        detail::check(lumen_node_component(handle_, n.c_str(), &kv), "Node::component");
+        return detail::take_kvlist(kv);
+    }
 
     // ---- events ------------------------------------------------------
 
@@ -791,6 +827,12 @@ public:
 private:
     template <class F>
     Listener bind(std::string_view type, bool capture, F&& f) const;
+
+    std::optional<Node> read_node(LumenStatus (*fn)(LumenNode, LumenNode*), const char* op) const {
+        LumenNode out = 0;
+        detail::check(fn(handle_, &out), op);
+        return detail::node_or_none(out);
+    }
 
     Rect read_rect(LumenStatus (*fn)(LumenNode, LumenRect*), const char* op) const {
         LumenRect r{};

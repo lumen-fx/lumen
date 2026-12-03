@@ -133,12 +133,16 @@ What a `Node` offers:
   `prev`, and `query`, `query_all`, `closest` and `contains` scoped to the
   element.
 - Structure: `append(child)`, `insert_before(child, reference)`,
-  `replace_with(other)`, `remove()`, `clone()`, and `set_inner_markup(text)`
-  in an app run from source. Never pass `set_inner_markup` untrusted text: it
-  builds live elements.
+  `replace_with(other)`, `remove()`, `clone()`, `inner_markup`,
+  `outer_markup`, and `set_inner_markup(text)` in an app run from source.
+  Never pass `set_inner_markup` untrusted text: it builds live elements.
 - Layout: `rect` and `content_rect` (with `x`, `y` relative to the parent and
   `client_x`, `client_y` in window coordinates), `scroll`, `visible`,
   `z_index`.
+- Introspection: `components` names the inspectable components the element
+  carries; `component(name)` returns one component's fields as a dict, empty
+  when the element lacks it. The names are listed in the
+  [C ABI reference](../reference/c-abi.md#introspection).
 - Pointer: `set_pointer_capture`, `release_pointer_capture`,
   `has_pointer_capture`, `request_pointer_lock`; `document.exit_pointer_lock()`
   and `document.pointer_lock_element()` beside them.
