@@ -367,7 +367,8 @@ fn parse_size(v: &str) -> Option<(u32, u32)> {
 
 /// C++: drive CMake. Configure then build; the Release toggle switches the
 /// build type. Launching the resulting binary is left to the caller (its name
-/// is project-defined) - see the TODO in [`run_app_external`].
+/// is project-defined) - see the TODO in [`run_app_external`]. Both steps get
+/// [`LIB_DIR_ENV`], so the SDK's CMake links the runtime this `lumenc` ships.
 fn cpp_specs(dir: &Path, mode: Mode) -> Vec<CommandSpec> {
     let configure = match mode {
         Mode::Run => CommandSpec::new("cmake", dir).arg("-B").arg("build"),
@@ -377,35 +378,64 @@ fn cpp_specs(dir: &Path, mode: Mode) -> Vec<CommandSpec> {
             .arg("-DCMAKE_BUILD_TYPE=Release"),
     };
     let build = CommandSpec::new("cmake", dir).arg("--build").arg("build");
-    vec![configure, build]
+    vec![with_lib_dir(configure, dir), with_lib_dir(build, dir)]
 }
 
-/// Python: `python3 <entry.py>` for Run; nothing to compile for Build.
-/// `LUMEN_LIBRARY_PATH` is seeded with the cargo profile directory that holds
-/// a built `liblumen`, so the ctypes loader
-/// (`public/lumenui/python/lumen/_ffi.py`) finds it: the target directory is
-/// the one cargo builds the app's surrounding project into, else
-/// `CARGO_TARGET_DIR`, and the profile this `lumenc` was built with is tried
-/// before the other. Absent one, the loader's own search (cwd `target/`,
-/// workspace walk) still applies.
+/// Python: `python3 <entry.py>` for Run; nothing to compile for Build. The
+/// script gets [`LIB_DIR_ENV`], so the SDK opens the runtime this `lumenc`
+/// ships rather than searching for one.
 fn python_specs(dir: &Path, mode: Mode) -> Result<Vec<CommandSpec>, String> {
     match mode {
         Mode::Build => Ok(Vec::new()),
         Mode::Run => {
             let entry = python_entry(dir)?;
-            let mut spec = CommandSpec::new(python_program(), dir).arg(entry);
-            if let Some(lib_dir) = built_liblumen_dir(dir) {
-                spec = spec.envv("LUMEN_LIBRARY_PATH", lib_dir.to_string_lossy().to_string());
-            }
-            Ok(vec![spec])
+            Ok(vec![with_lib_dir(
+                CommandSpec::new(python_program(), dir).arg(entry),
+                dir,
+            )])
         }
     }
 }
 
+/// The variable the SDKs (and `lumenc` itself) read for the directory
+/// holding the runtime library.
+pub const LIB_DIR_ENV: &str = "LUMEN_LIB_DIR";
+
+/// The runtime library's file name on this platform.
+fn runtime_library_name() -> &'static str {
+    if cfg!(windows) {
+        "lumen.dll"
+    } else if cfg!(target_os = "macos") {
+        "liblumen.dylib"
+    } else {
+        "liblumen.so"
+    }
+}
+
+/// Point [`LIB_DIR_ENV`] at the runtime library when the variable is not set
+/// already: the directory of the running `lumenc` when the library sits there
+/// (an installed toolchain, or a checkout's build), else the cargo profile
+/// directory of the project around `dir` that holds a built one.
+fn with_lib_dir(spec: CommandSpec, dir: &Path) -> CommandSpec {
+    if std::env::var_os(LIB_DIR_ENV).is_some() {
+        return spec;
+    }
+    let Some(lib_dir) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+        .filter(|exe_dir| exe_dir.join(runtime_library_name()).is_file())
+        .or_else(|| built_liblumen_dir(dir))
+    else {
+        return spec;
+    };
+    spec.envv(LIB_DIR_ENV, lib_dir.to_string_lossy().into_owned())
+}
+
 /// The cargo profile directory holding a built `liblumen` for an app in
-/// `dir`, as [`python_specs`] describes.
+/// `dir`: the target directory cargo builds the surrounding project into,
+/// else `CARGO_TARGET_DIR`, trying the profile this `lumenc` was built with
+/// first.
 fn built_liblumen_dir(dir: &Path) -> Option<PathBuf> {
-    use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
     let target = cargo_target_dir(dir)
         .or_else(|| std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from))?;
     let profiles = if cfg!(debug_assertions) {
@@ -413,11 +443,10 @@ fn built_liblumen_dir(dir: &Path) -> Option<PathBuf> {
     } else {
         ["release", "debug"]
     };
-    let library = format!("{DLL_PREFIX}lumen{DLL_SUFFIX}");
     profiles
         .into_iter()
         .map(|profile| target.join(profile))
-        .find(|lib_dir| lib_dir.join(&library).is_file())
+        .find(|lib_dir| lib_dir.join(runtime_library_name()).is_file())
 }
 
 /// The directory cargo builds the project around `dir` into, as
