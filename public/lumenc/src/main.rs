@@ -390,10 +390,14 @@ fn cmd_run(args: impl Iterator<Item = String>) -> ExitCode {
         return ExitCode::from(2);
     }
     if kind != lumenc::app_kind::AppKind::Markup {
-        // A Rust app is its own program: the headless options travel to its
-        // process, where the SDK's `App::run` reads them. The other kinds
-        // have no such reader.
-        let hands_off_headless = kind == lumenc::app_kind::AppKind::Rust;
+        // A Rust or Python app is its own program: the headless options
+        // travel to its process, where `App::run` (through the C ABI's
+        // `lumen_app_run` for Python) reads them. A C++ app is only built
+        // here, so nothing would read them.
+        let hands_off_headless = matches!(
+            kind,
+            lumenc::app_kind::AppKind::Rust | lumenc::app_kind::AppKind::Python
+        );
         if artifact.is_some()
             || assets.is_some()
             || (!hands_off_headless
