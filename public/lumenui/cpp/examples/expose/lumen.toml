@@ -3,5 +3,5 @@ entry = "main.lmn"
 id    = "dev.lumen.examples.cpp-expose"
 
 [window]
-title = "Lumen - C++ Host Builtin"
+title = "Lumen - C++ native function"
 size  = [460, 200]

@@ -1,0 +1,5 @@
+.app   { background: #14161c; color: #e6e8ee; }
+.shell { align-items: center; }
+.h1    { font-size: 20; font-weight: 700; }
+.count { font-size: 32; font-weight: 800; color: #7db4ff; }
+.btn   { padding: 10 18; background: #2a2f3a; color: #e6e8ee; border-radius: 8; }

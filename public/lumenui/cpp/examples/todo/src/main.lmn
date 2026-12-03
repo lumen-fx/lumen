@@ -1,0 +1,7 @@
+<root class="app">
+  <column gap="12" padding="24">
+    <label class="h1" text="C++ todo" />
+    <column id="todos" gap="6" />
+    <label class="hint" text="Click an item to mark it done; done items go away within a second." />
+  </column>
+</root>
