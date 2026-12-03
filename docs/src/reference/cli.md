@@ -991,6 +991,12 @@ platform's toolchain files, `enginekit-<target>` for its engine kit,
 `linkkit-<target>` for its link kit, and `web` for the browser runtime. Old directories are left in place; they are a
 cache and can be deleted at any time.
 
+Every Lumen cache (these downloads, the update check's answers, the Rust
+SDK's engine downloads and the font metadata cache) lives in one `lumen`
+directory under the platform cache directory: `$XDG_CACHE_HOME` on Linux,
+or `~/.cache` when that variable is unset, empty or a relative path;
+`~/Library/Caches` on macOS; `%LOCALAPPDATA%` on Windows.
+
 A repository that has published no releases and a releases page that cannot be
 reached both fail the lookup, and the error says which of the two happened.
 Neither one guesses a download address. Set `LUMEN_GH_REPO` to read releases

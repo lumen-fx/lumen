@@ -1,6 +1,9 @@
 //! Assembling a shippable app, and the registry client + release channel
 //! that back it.
 
+/// Lumen's directory under the platform cache directory, which every
+/// download and remembered answer lives under.
+pub(crate) mod cache_root;
 /// The native libraries behind candela's standard library: fetched from the
 /// candela release the compiler was pinned at, installed where a compile opens
 /// them, and shipped in a package when the app imports them.

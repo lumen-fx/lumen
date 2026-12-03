@@ -41,6 +41,8 @@ use cosmic_text::fontdb::{
     Database, FaceInfo, Family, ID, Language, Source, Stretch, Style, Weight,
 };
 
+use crate::cache_root::cache_root;
+
 /// Magic + format version. Bump [`VERSION`] on any layout change, and on
 /// any change to what the fresh scan records, so old caches are rejected
 /// instead of replayed.
@@ -172,40 +174,11 @@ struct CacheFile {
     faces: Vec<FaceRec>,
 }
 
-/// Per-user cache directory for the fontdb metadata blob, resolved per OS:
-/// - Windows: `%LOCALAPPDATA%`
-/// - macOS:   `~/Library/Caches`
-/// - Linux/other Unix: `$XDG_CACHE_HOME`, else `$HOME/.cache`
-///
-/// Returns `None` when no suitable dir is resolvable (sandboxed/CI runs
-/// without the relevant env); the caller then simply disables the cache.
-fn cache_dir() -> Option<PathBuf> {
-    #[cfg(windows)]
-    {
-        std::env::var_os("LOCALAPPDATA")
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-    }
-    #[cfg(target_os = "macos")]
-    {
-        std::env::var_os("HOME")
-            .map(|h| PathBuf::from(h).join("Library").join("Caches"))
-            .filter(|p| p.is_absolute())
-    }
-    #[cfg(not(any(windows, target_os = "macos")))]
-    {
-        std::env::var_os("XDG_CACHE_HOME")
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
-    }
-}
-
-/// Full path to the fontdb cache file (`<cache_dir>/lumen/fontdb.bin`).
-/// `None` when [`cache_dir`] cannot resolve a base (the cache is then
-/// simply disabled).
+/// Full path to the fontdb cache file (`<cache root>/fontdb.bin`). `None`
+/// when [`cache_root`] cannot resolve a base (sandboxed or CI runs without
+/// the relevant environment); the cache is then simply disabled.
 fn cache_path() -> Option<PathBuf> {
-    Some(cache_dir()?.join("lumen").join("fontdb.bin"))
+    Some(cache_root()?.join("fontdb.bin"))
 }
 
 /// Directory mtime as nanoseconds since the Unix epoch, or `None` if the

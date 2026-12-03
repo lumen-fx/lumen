@@ -548,25 +548,7 @@ pub(crate) struct OwnProbe {
     pub(crate) published: bool,
 }
 
-/// Lumen's directory under the platform cache directory, which every
-/// download and remembered answer lives under: `%LOCALAPPDATA%\lumen` on
-/// Windows, `~/Library/Caches/lumen` on macOS, and `$XDG_CACHE_HOME/lumen` or
-/// `~/.cache/lumen` elsewhere. An empty variable counts as unset.
-pub(crate) fn cache_root() -> Option<PathBuf> {
-    let var = |name: &str| {
-        std::env::var_os(name)
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-    };
-    let base = if cfg!(windows) {
-        var("LOCALAPPDATA")
-    } else if cfg!(target_os = "macos") {
-        var("HOME").map(|home| home.join("Library").join("Caches"))
-    } else {
-        var("XDG_CACHE_HOME").or_else(|| var("HOME").map(|home| home.join(".cache")))
-    }?;
-    Some(base.join("lumen"))
-}
+pub(crate) use super::cache_root::cache_root;
 
 pub(crate) fn state_path() -> Option<PathBuf> {
     Some(cache_root()?.join("update-check"))

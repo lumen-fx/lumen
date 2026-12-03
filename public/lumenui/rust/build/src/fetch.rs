@@ -41,16 +41,12 @@ pub(crate) fn release_base(version: &str) -> String {
 /// Where downloads of `what` are kept: the platform cache directory, keyed
 /// by version and target so an upgrade never reuses an old copy.
 pub(crate) fn cache_dir(what: &str, version: &str, name: &str) -> Option<PathBuf> {
-    let base = if cfg!(target_os = "windows") {
-        std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
-    } else if cfg!(target_os = "macos") {
-        std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library").join("Caches"))
-    } else {
-        std::env::var_os("XDG_CACHE_HOME")
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
-    }?;
-    Some(base.join("lumen").join(what).join(version).join(name))
+    Some(
+        crate::cache_root::cache_root()?
+            .join(what)
+            .join(version)
+            .join(name),
+    )
 }
 
 /// The release's `sha256sums.txt`.
