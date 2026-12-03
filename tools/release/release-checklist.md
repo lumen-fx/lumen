@@ -229,7 +229,9 @@ The tag push starts `release.yml` again, this time as the release itself:
      resolves on the machine that has the build tree;
    - on Linux, reads the glibc symbol versions every shipped ELF file needs
      and fails if any is above the 2.36 floor. The runners carry a newer
-     glibc, and a binary takes the versions of the one it was linked against;
+     glibc, and a binary takes the versions of the one it was linked against,
+     which is why `lumen-server` and `lumen-crash` build in a Debian 12
+     container on those legs;
    - on Windows, also stages an install receipt and builds
      `lumen-windows-<arch>.msi` from `tools/release/msi/lumen.wxs`. The
      receipt is staged after the zip is closed, so only the MSI carries one: a

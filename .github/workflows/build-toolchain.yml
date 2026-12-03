@@ -78,11 +78,10 @@ name: build-toolchain
 # cross-compilation:
 #
 #   linux-x86_64    ubuntu-24.04, the image ci.yml's Linux leg runs on,
-#                   pinned: the lumen-server in this leg's archive is
-#                   the one the container image carries, and its base has to
-#                   ship a glibc at least as new as the one it links against
-#                   (see web/server/Dockerfile). ubuntu-latest moving to a
-#                   newer release would break that without a word.
+#                   pinned: a binary takes the symbol versions of the glibc
+#                   it links against, so the image decides which glibc the
+#                   archive needs, and that should move only on purpose. The
+#                   glibc floor check fails the leg when it moves too far.
 #   linux-aarch64   ubuntu-24.04-arm, GitHub's hosted Arm64 Linux runner.
 #                   ci.yml's matrix has no aarch64 leg, so this is the only
 #                   place this target gets built at all; unlike x86_64 it is
@@ -397,9 +396,11 @@ jobs:
       # statically and lands in target/release. It is not folded into the
       # launcher's invocation because one invocation unifies features across
       # its packages, and the stub must stay the thin shape its manifest
-      # describes. The Linux copies are also what release.yml and nightly.yml
-      # put in the container image.
+      # describes. Linux builds it in a container instead, further down; the
+      # Linux copies are also what release.yml and nightly.yml put in the
+      # container image.
       - name: Build the production server
+        if: runner.os != 'Linux'
         run: cargo build --release -p lumen-server
 
       # The language server the editor integrations start. It links lumenc's
@@ -415,7 +416,39 @@ jobs:
       # nothing of the engine, so it is built on its own like the two above,
       # and `lumenc package` copies it from beside lumenc into every package.
       - name: Build the crash helper
+        if: runner.os != 'Linux'
         run: cargo build --release -p lumen-crash
+
+      # On Linux the server and the crash helper build in a Debian 12
+      # container instead of on the runner. Both link the Rust standard
+      # library statically, and std binds the process-spawning calls it looks
+      # up at run time (pidfd_spawnp, pidfd_getpid) to the version of the
+      # glibc it was linked against: built on the runner's glibc they refuse
+      # to start on anything older than 2.39, above the 2.36 floor the check
+      # further down holds. Debian 12 carries glibc 2.36. The engine and the
+      # binaries that link it are not affected and stay on the runner.
+      #
+      # They get a target directory of their own: a build script compiled on
+      # the runner would be reused here and fail to start in the container.
+      # The container runs as root, so the tree is handed back to the runner's
+      # user before the packaging step copies out of it.
+      - name: Build the production server and the crash helper (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          docker run --rm -v "$PWD:/lumen" -w /lumen \
+            -e CARGO_TARGET_DIR=target/debian-12 \
+            -e OWNER="$(id -u):$(id -g)" \
+            debian:12 sh -euc '
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends \
+                build-essential ca-certificates curl >/dev/null
+              curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs |
+                sh -s -- -y -q --profile minimal --default-toolchain none
+              . "$HOME/.cargo/env"
+              cargo build --release -p lumen-server
+              cargo build --release -p lumen-crash
+              chown -R "$OWNER" target/debian-12
+            '
 
       # The `lumenc new` templates. Each is maintained in a repository of its
       # own under lumen-fx, and its `main` is the template; Lumen keeps no copy
@@ -438,9 +471,13 @@ jobs:
           cp "target/$triple/release/lumenc" dist/bin/
           cp "target/$triple/release/${{ matrix.libname }}" dist/bin/
           cp target/release/lumen-launcher dist/bin/
-          cp target/release/lumen-server dist/bin/
+          case "$(uname -s)" in
+            Linux) helpers=target/debian-12/release ;;
+            *)     helpers=target/release ;;
+          esac
+          cp "$helpers/lumen-server" dist/bin/
           cp target/release/lumen-lsp dist/bin/
-          cp target/release/lumen-crash dist/bin/
+          cp "$helpers/lumen-crash" dist/bin/
           # The shared engine the two binaries above link. cargo writes a
           # dependency's dylib into deps/ (unhashed - a shared library's file
           # name is its identity); tolerate either layout.
