@@ -35,9 +35,9 @@
  request (window button; Unix SIGINT/SIGTERM) *before* teardown and
  can veto the close by returning 0.
 
- 0.6 added file-based-pages navigation: [`lumen_navigate`],
- [`lumen_navigate_back`], [`lumen_navigate_forward`], and
- [`lumen_current_page`], writing the reserved `route.request` cell through
+ 0.6 added file-based-pages navigation: `lumen_navigate`,
+ `lumen_navigate_back`, `lumen_navigate_forward`, and
+ `lumen_current_page`, writing the reserved `route.request` cell through
  the shared `lumen_core::nav` bus (the same surface the script `page()`
  builtin and the Rust SDK use).
 
@@ -61,13 +61,13 @@
  [`lumen_node_set_text`], class-list edits
  ([`lumen_node_class_add`] / `_remove` / `_toggle`), inline style
  ([`lumen_node_set_style`] / [`lumen_node_remove_style`]), structure
- ([`lumen_node_spawn`], [`lumen_node_clone`], [`lumen_node_append`],
+ (`lumen_node_spawn`, [`lumen_node_clone`], [`lumen_node_append`],
  [`lumen_node_insert_before`], [`lumen_node_set_parent`],
  [`lumen_node_replace_with`], [`lumen_node_remove`]), and the window /
  history / document entry points ([`lumen_window_set_href`],
  [`lumen_window_reload`], [`lumen_window_set_title`],
  [`lumen_window_set_size`], [`lumen_window_dpr`], [`lumen_history_go`],
- [`lumen_document_spawn`]). Mutations queue on the external DOM bus the
+ `lumen_document_spawn`). Mutations queue on the external DOM bus the
  runtime drains each tick; additive, so a minor bump.
 
  0.10 added the dynamic DOM event side (phase 4): register a C callback +
@@ -105,7 +105,7 @@
  int64 / float64 / bool / color pairs, the older stringifying setters
  and their string getter are removed, and the unread `LumenApp*` first
  parameter is gone from every typed accessor and from
- [`lumen_signal_array_len`] / [`lumen_signal_array_get_field`]. Kept
+ `lumen_signal_array_len` / `lumen_signal_array_get_field`. Kept
  names changed arity, so embedders rebuild against the new header
  rather than relinking.
 
@@ -160,8 +160,28 @@
  `dragend`) carries, [`lumen_event_data`] reads one of them, and
  [`lumen_event_set_data`] adds one from a `dragstart` callback. Additive, so
  a minor bump.
+
+ 0.21 reshaped the embedding surface around the page-script style the
+ Python and C++ SDKs share. Added: [`lumen_app_on_ready`] (once the tree
+ can be queried), timers ([`lumen_window_set_timeout`],
+ [`lumen_window_set_interval`], [`lumen_window_clear_timer`]),
+ [`lumen_signal_unwatch`], and [`lumen_signal_get_array`]. [`lumen_on`],
+ [`lumen_signal_watch`] and the timers take a [`LumenFreeFn`] that Lumen
+ calls once the callback can no longer run, and [`lumen_signal_watch`]
+ returns a token. Removed: `lumen_app_on_click` (bind `click` with
+ [`lumen_on`]), `lumen_navigate` (use [`lumen_window_set_href`]),
+ `lumen_node_spawn`, and `lumen_signal_array_len` /
+ `lumen_signal_array_get_field` (use [`lumen_signal_get_array`]). Renamed,
+ to the names the script hosts use: `lumen_navigate_back` /
+ `lumen_navigate_forward` to [`lumen_history_back`] /
+ [`lumen_history_forward`], `lumen_current_page` to
+ [`lumen_window_location_path`], and `lumen_document_spawn` to
+ [`lumen_document_create`]. The string and array signal getters now read
+ what the running app wrote, not only what the embedder pushed, and
+ [`lumen_app_run`] takes the headless run `lumenc run --headless` hands
+ it. Signatures changed, so embedders rebuild against the new header.
  */
-#define LUMEN_ABI_MINOR 20
+#define LUMEN_ABI_MINOR 21
 
 /*
  Patch ABI version. Bump on non-API metadata changes (docs, code, etc.).
@@ -174,6 +194,18 @@
  runtime to refuse a header / shared-library mismatch.
  */
 #define LUMEN_ABI_VERSION (((LUMEN_ABI_MAJOR << 16) | (LUMEN_ABI_MINOR << 8)) | LUMEN_ABI_PATCH)
+
+/*
+ Off token returned by [`lumen_signal_watch`]; pass to
+ [`lumen_signal_unwatch`] to stop watching.
+ */
+typedef uint64_t LumenWatchToken;
+
+/*
+ A timer handle returned by [`lumen_window_set_timeout`] and
+ [`lumen_window_set_interval`]; `0` means none.
+ */
+typedef uint64_t LumenTimer;
 
 /*
  Opaque packed node handle. `0` means "no node".
@@ -379,6 +411,18 @@ extern "C" {
  uint32_t lumen_abi_version(void) ;
 
 /*
+ The compiled-app format this library reads, as the NUL-terminated text
+ `lumen-artifact-format <N>`. The pointer is valid for the process
+ lifetime; do not free it.
+
+ `lumenc` finds the same text by scanning the file, which works for a
+ library built for another platform, and refuses to pair an app with a
+ library that reads another format. An embedder that hands
+ [`lumen_app_new_from_lmna`] artifact bytes compares it the same way.
+ */
+ const char *lumen_artifact_format(void) ;
+
+/*
  Allocate a new app rooted at `dir` (UTF-8, NUL-terminated). The
  directory must exist and contain `lumen.toml` and/or `src/main.lmn`.
  Returns null on error; call `lumen_last_error` for details.
@@ -413,6 +457,20 @@ extern "C" {
  LumenApp *lumen_app_new_from_lmna(const uint8_t *data, size_t len, const char *base_dir) ;
 
 /*
+ Stop the watcher [`lumen_signal_watch`] returned `token` for (ABI 0.21).
+ Its release runs once no call of it is in flight. No-op for an unknown
+ token. Thread-safe; callable from inside the watcher itself.
+ */
+ LumenStatus lumen_signal_unwatch(LumenWatchToken token) ;
+
+/*
+ Cancel a timer (the web's `clearTimeout` / `clearInterval`; ABI 0.21). A
+ timer that already fired, was cleared, or is `0` is a no-op. Thread-safe;
+ callable from inside the timer's own callback.
+ */
+ LumenStatus lumen_window_clear_timer(LumenTimer timer) ;
+
+/*
  Override the window title (default: derived from `lumen.toml` or
  the directory name).
  */
@@ -432,6 +490,10 @@ extern "C" {
  Consume the app handle and enter the Lumen event loop. Blocks
  until the window closes. After this returns, `app` is freed -
  do not call `lumen_app_free` on the same pointer.
+
+ Started by `lumenc run <app> --headless`, the process carries the
+ `LUMEN_HEADLESS*` variables, and this renders offscreen with the tick
+ count, scale and size given there instead of opening a window.
  */
  LumenStatus lumen_app_run(LumenApp *app) ;
 
@@ -460,27 +522,20 @@ extern "C" {
  const char *lumen_last_error_global(void) ;
 
 /*
- Navigate the active page to `path` (UTF-8, NUL-terminated). `path` is a
- page path (`"settings"`, `"/user/7"`, `"/"`), resolved by longest
- existing `.lmn` prefix - not a URL scheme. Equivalent to the script
- `page("...")` command and the Rust SDK `Signals::navigate`. Thread-safe.
+ `history.back`: step one entry back in the in-memory history stack
+ (desktop). No-op at the start of history. Thread-safe.
  */
- LumenStatus lumen_navigate(const char *path) ;
+ LumenStatus lumen_history_back(void) ;
 
 /*
- Step one entry back in the in-memory history stack (desktop). No-op at the
- start of history. Thread-safe.
+ `history.forward`: step one entry forward in the in-memory history stack
+ (desktop). No-op at the end of history. Thread-safe.
  */
- LumenStatus lumen_navigate_back(void) ;
+ LumenStatus lumen_history_forward(void) ;
 
 /*
- Step one entry forward in the in-memory history stack (desktop). No-op at
- the end of history. Thread-safe.
- */
- LumenStatus lumen_navigate_forward(void) ;
-
-/*
- Read the current active page key into `buf` (UTF-8 + trailing NUL),
+ `window.location_path`: read the current page path into `buf` (UTF-8 +
+ trailing NUL),
  following the shared string-out convention: on success `*out_len` (when
  non-null) is the byte length excluding the NUL; when `buf` is null or too
  small, `*out_len` is set to the required capacity and
@@ -488,7 +543,7 @@ extern "C" {
  page mounts. Thread-safe (reads the `lumen_core::nav` current-page mirror,
  which lags a resolved navigation by at most one tick).
  */
- LumenStatus lumen_current_page(char *buf, size_t buf_len, size_t *out_len) ;
+ LumenStatus lumen_window_location_path(char *buf, size_t buf_len, size_t *out_len) ;
 
 /*
  Clear a signal (scalar => empty string, array => empty vec).
@@ -499,10 +554,8 @@ extern "C" {
  Set a scalar signal to a UTF-8 string. A null `value` writes an empty
  string. Thread-safe.
 
- Pushes a `PropertyValue::Str` through the foundation typed-property
- bus, so `bind-text="..."` markup observes the new string on the next
- tick. Mirrors the write into the FFI-local cache for pre-run
- read-back.
+ `bind-text="..."` markup observes the new string on the next tick, and
+ [`lumen_signal_get_str`] reads it back at once.
  */
  LumenStatus lumen_signal_set_str(const char *name, const char *value) ;
 
@@ -517,41 +570,30 @@ extern "C" {
  with a null/zero buffer to size it, then again to fill.
 
  Returns [`LumenStatus::ErrBadArg`] when `name` is null / non-UTF-8, or
- when the signal holds no string.
-
- Scope: this reads back the string the embedder last pushed through
- the FFI (a `clear` leaves an empty string). A string written inside
- the running app lands in `PropertyStore`, which the cross-thread
- mirror keeps for numbers, bools, and colors only, so it is not
- visible here.
+ when the signal holds no string. Reads what was written last, by the
+ embedder or by the running app (a script, a two-way binding), as of the
+ last finished tick; a `clear` leaves an empty string.
  */
  LumenStatus lumen_signal_get_str(const char *name, char *buf, size_t buf_len, size_t *out_len) ;
 
 /*
  Set a scalar signal to a 64-bit signed integer, typed.
 
- Pushes a `PropertyValue::I64` through the foundation typed-property
- bus so the receiving cell in `PropertyStore` keeps the typed variant
- (no stringify-on-write, no parse-on-read). Mirrors the write into the
- FFI-local cache for pre-run read-back.
+ The cell keeps the integer (no stringify-on-write, no parse-on-read).
  */
  LumenStatus lumen_signal_set_int64(const char *name, int64_t value) ;
 
 /*
  Read a scalar signal as a 64-bit signed integer, typed. Returns
- [`LumenStatus::ErrBadArg`] when the signal holds no number.
-
- Peeks the foundation typed-property bus snapshot first (catches
- pending pre-run writes that haven't been drained yet) before falling
- back to the local cache.
+ [`LumenStatus::ErrBadArg`] when the signal holds no number. Reads what
+ was written last, as [`lumen_signal_get_str`] does.
  */
  LumenStatus lumen_signal_get_int64(const char *name, int64_t *out) ;
 
 /*
  Set a scalar signal to an IEEE-754 double, typed.
 
- Pushes `PropertyValue::F64` through the typed-property bus so the
- `PropertyStore` cell receives the typed variant directly.
+ The cell keeps the double.
  */
  LumenStatus lumen_signal_set_float64(const char *name, double value) ;
 
@@ -563,8 +605,7 @@ extern "C" {
 /*
  Set a scalar signal to a boolean, typed.
 
- Pushes `PropertyValue::Bool` through the typed-property bus so the
- `PropertyStore` cell receives the typed variant directly.
+ The cell keeps the boolean.
  */
  LumenStatus lumen_signal_set_bool(const char *name, bool value) ;
 
@@ -862,13 +903,6 @@ extern "C" {
  LumenStatus lumen_node_remove_style(LumenNode node, const char *name) ;
 
 /*
- Create a fresh detached element with markup tag `tag`, writing its handle
- to `*out`. The handle is valid for the rest of the tick; attach it with
- [`lumen_node_append`] / [`lumen_node_set_parent`]. Thread-safe.
- */
- LumenStatus lumen_node_spawn(const char *tag, LumenNode *out) ;
-
-/*
  Deep-clone `source`'s subtree into a fresh detached node, writing its
  handle to `*out`. Thread-safe.
  */
@@ -902,8 +936,10 @@ extern "C" {
  LumenStatus lumen_node_remove(LumenNode node) ;
 
 /*
- `window.set_href`: navigate to a page path. Binds onto the same
- [`lumen_core::nav`] bus as [`lumen_navigate`]. Thread-safe.
+ `window.set_href`: navigate to a page path (`"settings"`, `"/user/7"`,
+ `"/"`), resolved by the longest existing `.lmn` prefix - not a URL
+ scheme. The same command as the script `window::set_href` and `page()`.
+ Thread-safe.
  */
  LumenStatus lumen_window_set_href(const char *path) ;
 
@@ -969,10 +1005,12 @@ extern "C" {
  LumenStatus lumen_history_go(int delta) ;
 
 /*
- `document.spawn(tag)`: document-scoped create verb; writes the new
- handle to `*out`. Thread-safe.
+ `document.create(tag)`: a fresh detached element with markup tag `tag`,
+ its handle written to `*out`. The handle is usable at once; attach the
+ node with [`lumen_node_append`] / [`lumen_node_insert_before`], and it
+ shows on the tick the commands apply. Thread-safe.
  */
- LumenStatus lumen_document_spawn(const char *tag, LumenNode *out) ;
+ LumenStatus lumen_document_create(const char *tag, LumenNode *out) ;
 
 /*
  Ask for the pointer to be locked to `node` (the web's
@@ -1017,7 +1055,7 @@ extern "C" {
 
 /*
  Unbind a callback previously registered with [`lumen_on`]. No-op for an
- unknown token. Thread-safe.
+ unknown token. Thread-safe; callable from inside the listener itself.
  */
  LumenStatus lumen_off(LumenEventToken token) ;
 

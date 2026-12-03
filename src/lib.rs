@@ -42,7 +42,7 @@ use std::sync::Mutex;
 
 use lumen_core::components::Color;
 use lumen_core::property_store::{
-    PropertyKey, PropertyValue, external_property_snapshot, push_external_property,
+    PropertyKey, PropertyValue, push_external_property, typed_property,
 };
 use lumen_core::signals::{push_external_array, push_external_clear};
 use lumen_runtime::{RunError, RunOptions};
@@ -109,9 +109,9 @@ pub const LUMEN_ABI_MAJOR: u32 = 0;
 /// request (window button; Unix SIGINT/SIGTERM) *before* teardown and
 /// can veto the close by returning 0.
 ///
-/// 0.6 added file-based-pages navigation: [`lumen_navigate`],
-/// [`lumen_navigate_back`], [`lumen_navigate_forward`], and
-/// [`lumen_current_page`], writing the reserved `route.request` cell through
+/// 0.6 added file-based-pages navigation: `lumen_navigate`,
+/// `lumen_navigate_back`, `lumen_navigate_forward`, and
+/// `lumen_current_page`, writing the reserved `route.request` cell through
 /// the shared `lumen_core::nav` bus (the same surface the script `page()`
 /// builtin and the Rust SDK use).
 ///
@@ -135,13 +135,13 @@ pub const LUMEN_ABI_MAJOR: u32 = 0;
 /// [`lumen_node_set_text`], class-list edits
 /// ([`lumen_node_class_add`] / `_remove` / `_toggle`), inline style
 /// ([`lumen_node_set_style`] / [`lumen_node_remove_style`]), structure
-/// ([`lumen_node_spawn`], [`lumen_node_clone`], [`lumen_node_append`],
+/// (`lumen_node_spawn`, [`lumen_node_clone`], [`lumen_node_append`],
 /// [`lumen_node_insert_before`], [`lumen_node_set_parent`],
 /// [`lumen_node_replace_with`], [`lumen_node_remove`]), and the window /
 /// history / document entry points ([`lumen_window_set_href`],
 /// [`lumen_window_reload`], [`lumen_window_set_title`],
 /// [`lumen_window_set_size`], [`lumen_window_dpr`], [`lumen_history_go`],
-/// [`lumen_document_spawn`]). Mutations queue on the external DOM bus the
+/// `lumen_document_spawn`). Mutations queue on the external DOM bus the
 /// runtime drains each tick; additive, so a minor bump.
 ///
 /// 0.10 added the dynamic DOM event side (phase 4): register a C callback +
@@ -179,7 +179,7 @@ pub const LUMEN_ABI_MAJOR: u32 = 0;
 /// int64 / float64 / bool / color pairs, the older stringifying setters
 /// and their string getter are removed, and the unread `LumenApp*` first
 /// parameter is gone from every typed accessor and from
-/// [`lumen_signal_array_len`] / [`lumen_signal_array_get_field`]. Kept
+/// `lumen_signal_array_len` / `lumen_signal_array_get_field`. Kept
 /// names changed arity, so embedders rebuild against the new header
 /// rather than relinking.
 ///
@@ -234,7 +234,27 @@ pub const LUMEN_ABI_MAJOR: u32 = 0;
 /// `dragend`) carries, [`lumen_event_data`] reads one of them, and
 /// [`lumen_event_set_data`] adds one from a `dragstart` callback. Additive, so
 /// a minor bump.
-pub const LUMEN_ABI_MINOR: u32 = 20;
+///
+/// 0.21 reshaped the embedding surface around the page-script style the
+/// Python and C++ SDKs share. Added: [`lumen_app_on_ready`] (once the tree
+/// can be queried), timers ([`lumen_window_set_timeout`],
+/// [`lumen_window_set_interval`], [`lumen_window_clear_timer`]),
+/// [`lumen_signal_unwatch`], and [`lumen_signal_get_array`]. [`lumen_on`],
+/// [`lumen_signal_watch`] and the timers take a [`LumenFreeFn`] that Lumen
+/// calls once the callback can no longer run, and [`lumen_signal_watch`]
+/// returns a token. Removed: `lumen_app_on_click` (bind `click` with
+/// [`lumen_on`]), `lumen_navigate` (use [`lumen_window_set_href`]),
+/// `lumen_node_spawn`, and `lumen_signal_array_len` /
+/// `lumen_signal_array_get_field` (use [`lumen_signal_get_array`]). Renamed,
+/// to the names the script hosts use: `lumen_navigate_back` /
+/// `lumen_navigate_forward` to [`lumen_history_back`] /
+/// [`lumen_history_forward`], `lumen_current_page` to
+/// [`lumen_window_location_path`], and `lumen_document_spawn` to
+/// [`lumen_document_create`]. The string and array signal getters now read
+/// what the running app wrote, not only what the embedder pushed, and
+/// [`lumen_app_run`] takes the headless run `lumenc run --headless` hands
+/// it. Signatures changed, so embedders rebuild against the new header.
+pub const LUMEN_ABI_MINOR: u32 = 21;
 /// Patch ABI version. Bump on non-API metadata changes (docs, code, etc.).
 pub const LUMEN_ABI_PATCH: u32 = 0;
 
@@ -257,15 +277,14 @@ pub extern "C" fn lumen_abi_version() -> u32 {
 static ARTIFACT_FORMAT: [u8; lumen_ir::format_marker::LIBRARY_MARKER.len()] =
     lumen_ir::format_marker::LIBRARY_MARKER;
 
-/// The artifact format this library reads, as the NUL-terminated text
-/// `lumen-artifact-format <N>`. The pointer is valid for the process lifetime.
+/// The compiled-app format this library reads, as the NUL-terminated text
+/// `lumen-artifact-format <N>`. The pointer is valid for the process
+/// lifetime; do not free it.
 ///
 /// `lumenc` finds the same text by scanning the file, which works for a
 /// library built for another platform, and refuses to pair an app with a
-/// library that reads another format. Not part of the documented C API, the
-/// same way `lumen_engine_build_id` is not, so it stays out of the header.
-///
-/// cbindgen:ignore
+/// library that reads another format. An embedder that hands
+/// [`lumen_app_new_from_lmna`] artifact bytes compares it the same way.
 #[unsafe(no_mangle)]
 pub extern "C" fn lumen_artifact_format() -> *const c_char {
     ARTIFACT_FORMAT.as_ptr().cast()
@@ -434,16 +453,30 @@ pub type LumenFn = unsafe extern "C" fn(
     user_data: *mut c_void,
 );
 
-/// Id-scoped native click callback (ABI 0.3). Registered with
-/// [`lumen_app_on_click`]; invoked once per [`ClickEvent`] on the element
-/// carrying the matching `LumenId` or on an element inside it, when no
-/// element in between has a handler of its own. `id` is the element id
-/// (UTF-8, NUL-terminated), borrowed for the duration of the call.
+/// Ready callback (ABI 0.21). Registered with [`lumen_app_on_ready`];
+/// invoked once, on the first tick the element tree can be queried, before
+/// any input is handled. That is where an embedder binds its listeners and
+/// fills its first lists.
 ///
-/// Fires on the Lumen tick thread (which may be a `bevy_ecs` worker,
-/// not the thread that built the app); `user_data` carries the same
-/// Send/Sync contract as [`lumen_app_expose`]'s.
-pub type LumenClickFn = unsafe extern "C" fn(id: *const c_char, user_data: *mut c_void);
+/// Fires on the Lumen tick thread; `user_data` carries the same Send/Sync
+/// contract as [`lumen_app_expose`]'s.
+pub type LumenReadyFn = unsafe extern "C" fn(user_data: *mut c_void);
+
+/// Release callback (ABI 0.21). Passed beside a callback whose lifetime Lumen
+/// decides ([`lumen_on`], [`lumen_signal_watch`], the timers); Lumen calls it
+/// with the same `user_data` exactly once, after the last call of that
+/// callback has returned: when it is unbound, when a timeout has fired, or
+/// when the timer is cleared. Never while the callback runs, so a callback
+/// that unbinds itself is safe. A registration that fails releases at once,
+/// before it returns. May be null when there is nothing to release.
+///
+/// Called on whichever thread drops the last reference: the thread that
+/// unbinds, or the Lumen tick thread.
+pub type LumenFreeFn = unsafe extern "C" fn(user_data: *mut c_void);
+
+/// Timer callback (ABI 0.21). Registered with [`lumen_window_set_timeout`] or
+/// [`lumen_window_set_interval`]; fires on the Lumen tick thread.
+pub type LumenTimerFn = unsafe extern "C" fn(user_data: *mut c_void);
 
 /// App-level close callback (ABI 0.5). Registered with
 /// [`lumen_app_on_close`]; invoked once per close request - the window
@@ -502,10 +535,9 @@ pub struct LumenApp {
     title: Option<String>,
     size: Option<(u32, u32)>,
     exposed: Vec<ExposedFn>,
-    /// Id-scoped native click handlers registered via
-    /// [`lumen_app_on_click`]. Keyed on element id; a second
-    /// registration for the same id replaces the first.
-    click_handlers: HashMap<String, (LumenClickFn, UserData)>,
+    /// Ready hooks registered via [`lumen_app_on_ready`], in registration
+    /// order.
+    ready_handlers: Vec<(LumenReadyFn, UserData)>,
     /// App-level close hook registered via [`lumen_app_on_close`]. A
     /// second registration replaces the first.
     close_handler: Option<(LumenCloseFn, UserData)>,
@@ -704,7 +736,7 @@ pub unsafe extern "C" fn lumen_app_new(dir: *const c_char) -> *mut LumenApp {
             title: None,
             size: None,
             exposed: Vec::new(),
-            click_handlers: HashMap::new(),
+            ready_handlers: Vec::new(),
             close_handler: None,
             compiler_plugins,
         })))
@@ -764,7 +796,7 @@ pub unsafe extern "C" fn lumen_app_new_from_lmna(
             title: None,
             size: None,
             exposed: Vec::new(),
-            click_handlers: HashMap::new(),
+            ready_handlers: Vec::new(),
             close_handler: None,
             compiler_plugins: None,
         })))
@@ -830,50 +862,33 @@ pub unsafe extern "C" fn lumen_app_expose(
     })
 }
 
-/// Register an id-scoped native click handler (ABI 0.3).
+/// Register a ready hook (ABI 0.21).
 ///
-/// `cb` fires once per click on the element whose `LumenId` equals `id`,
-/// or on an element inside it (a button's label) when no element in
-/// between has a handler of its own, routed by the runtime - no
-/// `main.lmn` forwarding boilerplate and no
-/// per-embedder dispatch table over the global `on_click(id)` hook. A
-/// second registration for the same `id` **replaces** the first. Must be
-/// called before `lumen_app_run` / `lumen_app_run_headless`.
+/// `cb` fires once, on the Lumen tick thread, on the first tick the element
+/// tree can be queried and before any input is handled: [`lumen_get_by_id`]
+/// and [`lumen_query`] resolve inside it, and listeners bound there with
+/// [`lumen_on`] hear the first click. Several hooks run in registration
+/// order. Must be called before `lumen_app_run` / `lumen_app_run_headless`.
 ///
-/// The handler fires on the Lumen tick thread; `user_data` carries the
-/// same Send/Sync contract as [`lumen_app_expose`]'s. The native routing
-/// coexists with any script-side `on_click(id)` handler - both observe
-/// the same click.
+/// `user_data` carries the same Send/Sync contract as
+/// [`lumen_app_expose`]'s and must stay valid until the run returns.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lumen_app_on_click(
+pub unsafe extern "C" fn lumen_app_on_ready(
     app: *mut LumenApp,
-    id: *const c_char,
-    cb: Option<LumenClickFn>,
+    cb: Option<LumenReadyFn>,
     user_data: *mut c_void,
 ) -> LumenStatus {
     catch(|| {
         let Some(cb) = cb else {
-            set_last_error("lumen_app_on_click: null callback");
+            set_last_error("lumen_app_on_ready: null callback");
             return LumenStatus::ErrBadArg;
         };
         if app.is_null() {
-            set_last_error("lumen_app_on_click: null app");
+            set_last_error("lumen_app_on_ready: null app");
             return LumenStatus::ErrInvalidHandle;
         }
-        if id.is_null() {
-            set_last_error("lumen_app_on_click: null id");
-            return LumenStatus::ErrBadArg;
-        }
         let app = unsafe { &mut *app };
-        let id_str = match unsafe { CStr::from_ptr(id) }.to_str() {
-            Ok(s) => s.to_owned(),
-            Err(_) => {
-                set_last_error("lumen_app_on_click: id not utf-8");
-                return LumenStatus::ErrBadArg;
-            }
-        };
-        app.click_handlers
-            .insert(id_str, (cb, UserData::from_raw(user_data)));
+        app.ready_handlers.push((cb, UserData::from_raw(user_data)));
         LumenStatus::Ok
     })
 }
@@ -913,62 +928,298 @@ pub unsafe extern "C" fn lumen_app_on_close(
     })
 }
 
-/// One registered signal watcher: the native callback plus its opaque
-/// embedder pointer.
-type WatcherEntry = (LumenWatchFn, UserData);
+/// Calls an embedder's [`LumenFreeFn`] when dropped. Every callback whose
+/// lifetime Lumen decides holds one, behind the same `Arc` the dispatcher
+/// clones while it calls, so the release runs only after the last call has
+/// returned.
+struct Release {
+    free: Option<LumenFreeFn>,
+    user_data: UserData,
+}
+
+impl Drop for Release {
+    fn drop(&mut self) {
+        if let Some(free) = self.free {
+            // SAFETY: the embedder handed this pair in together; Lumen calls
+            // the release once, with the pointer it came with.
+            unsafe { free(self.user_data.as_ptr()) };
+        }
+    }
+}
+
+/// Tokens for [`lumen_signal_watch`] and the timers. Starts at 1, so `0`
+/// stays the "no token" answer for a bad argument.
+fn next_token() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Off token returned by [`lumen_signal_watch`]; pass to
+/// [`lumen_signal_unwatch`] to stop watching.
+pub type LumenWatchToken = u64;
+
+/// One registered signal watcher.
+struct Watcher {
+    token: LumenWatchToken,
+    cb: LumenWatchFn,
+    release: Release,
+}
 
 /// Process-wide signal-change subscription registry (ABI 0.4). Keyed on
 /// the global signal name; each name may carry several watchers. Read
 /// every tick by the dispatch system installed in [`build_run_options`],
-/// mutated by [`lumen_signal_watch`] from any thread.
-static SIGNAL_WATCHERS: OnceLock<Mutex<HashMap<String, Vec<WatcherEntry>>>> = OnceLock::new();
+/// mutated by [`lumen_signal_watch`] / [`lumen_signal_unwatch`] from any
+/// thread.
+type WatcherMap = HashMap<String, Vec<Arc<Watcher>>>;
 
-fn signal_watchers() -> &'static Mutex<HashMap<String, Vec<WatcherEntry>>> {
+static SIGNAL_WATCHERS: OnceLock<Mutex<WatcherMap>> = OnceLock::new();
+
+fn signal_watchers() -> &'static Mutex<WatcherMap> {
     SIGNAL_WATCHERS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-/// Subscribe to changes of the global signal `name` (ABI 0.4).
+/// Subscribe to changes of the global signal `name` (ABI 0.4; a token and a
+/// release since 0.21).
 ///
 /// `cb` fires on the Lumen tick thread once per tick in which `name`'s
-/// committed [`PropertyStore`] value changed - and once on the first tick
-/// the value is observed after registration, so a freshly-registered
-/// watcher immediately learns the current state. This is a real
-/// commit-fired subscription wired through the running app's
-/// [`PropertyStore`] dirty machinery, not a background polling loop; it
-/// only fires while the app is running (`lumen_app_run` /
+/// committed [`PropertyStore`] value changed, and once on the first tick
+/// the watcher observes a value, so a fresh watcher learns the current
+/// state. It is wired through the running app's [`PropertyStore`], not a
+/// polling loop, and only fires while the app runs (`lumen_app_run` /
 /// `lumen_app_run_headless`).
 ///
 /// Registration is global and independent of any `LumenApp` handle, so it
-/// may be called before or after the app is built, from any thread. A
-/// second `lumen_signal_watch` for the same `name` adds another watcher
-/// (they do not replace one another). `user_data` carries the same
-/// Send/Sync contract as [`lumen_app_expose`]'s.
+/// may be called before or after the app is built, from any thread. Several
+/// watchers on one name all fire. `user_data` carries the same Send/Sync
+/// contract as [`lumen_app_expose`]'s; `free` (nullable) receives it once
+/// [`lumen_signal_unwatch`] has removed the watcher and no call is running.
 ///
-/// Returns [`LumenStatus::ErrBadArg`] when `cb` is null or `name` is
-/// null / non-UTF-8.
+/// Returns the token [`lumen_signal_unwatch`] takes, or `0` when `cb` is
+/// null or `name` is null / non-UTF-8 (the reason is in
+/// [`lumen_last_error`]).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn lumen_signal_watch(
     name: *const c_char,
     cb: Option<LumenWatchFn>,
     user_data: *mut c_void,
-) -> LumenStatus {
-    catch(|| {
+    free: Option<LumenFreeFn>,
+) -> LumenWatchToken {
+    let release = Release {
+        free,
+        user_data: UserData::from_raw(user_data),
+    };
+    catch_val(0, move || {
         let Some(cb) = cb else {
             set_last_error("lumen_signal_watch: null callback");
-            return LumenStatus::ErrBadArg;
+            return 0;
         };
         let Some(n) = typed_signal_name(name) else {
             set_last_error("lumen_signal_watch: null or non-utf8 name");
-            return LumenStatus::ErrBadArg;
+            return 0;
         };
+        let token = next_token();
         signal_watchers()
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .entry(n)
             .or_default()
-            .push((cb, UserData::from_raw(user_data)));
+            .push(Arc::new(Watcher { token, cb, release }));
+        token
+    })
+}
+
+/// Stop the watcher [`lumen_signal_watch`] returned `token` for (ABI 0.21).
+/// Its release runs once no call of it is in flight. No-op for an unknown
+/// token. Thread-safe; callable from inside the watcher itself.
+#[unsafe(no_mangle)]
+pub extern "C" fn lumen_signal_unwatch(token: LumenWatchToken) -> LumenStatus {
+    catch(|| {
+        // Taken out under the lock and dropped after it, so a release that
+        // re-enters the registry cannot deadlock.
+        let mut removed: Vec<Arc<Watcher>> = Vec::new();
+        {
+            let mut reg = signal_watchers().lock().unwrap_or_else(|e| e.into_inner());
+            for list in reg.values_mut() {
+                if let Some(i) = list.iter().position(|w| w.token == token) {
+                    removed.push(list.remove(i));
+                }
+            }
+            reg.retain(|_, list| !list.is_empty());
+        }
+        drop(removed);
         LumenStatus::Ok
     })
+}
+
+// ============================================================
+// Timers (ABI 0.21).
+//
+// `window.set_timeout` / `window.set_interval` for embedders: a callback that
+// fires on the tick thread after a delay, once or repeatedly. The registry is
+// process-wide like the watchers, so a timer can be set before the app runs or
+// from inside any callback; the system that fires it is installed by
+// `build_run_options`.
+// ============================================================
+
+/// A timer handle returned by [`lumen_window_set_timeout`] and
+/// [`lumen_window_set_interval`]; `0` means none.
+pub type LumenTimer = u64;
+
+/// What a timer calls.
+struct TimerEntry {
+    cb: LumenTimerFn,
+    release: Release,
+}
+
+/// One pending timer.
+struct TimerSlot {
+    due: std::time::Instant,
+    every: Option<std::time::Duration>,
+    entry: Arc<TimerEntry>,
+}
+
+static TIMERS: OnceLock<Mutex<HashMap<LumenTimer, TimerSlot>>> = OnceLock::new();
+
+fn timers() -> &'static Mutex<HashMap<LumenTimer, TimerSlot>> {
+    TIMERS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn set_timer(
+    ctx: &str,
+    seconds: f64,
+    repeat: bool,
+    cb: Option<LumenTimerFn>,
+    release: Release,
+) -> LumenTimer {
+    let Some(cb) = cb else {
+        set_last_error(format!("{ctx}: null callback"));
+        return 0;
+    };
+    if !seconds.is_finite() || seconds < 0.0 {
+        set_last_error(format!("{ctx}: {seconds} is not a delay in seconds"));
+        return 0;
+    }
+    let delay = std::time::Duration::from_secs_f64(seconds);
+    let token = next_token();
+    timers().lock().unwrap_or_else(|e| e.into_inner()).insert(
+        token,
+        TimerSlot {
+            due: std::time::Instant::now() + delay,
+            every: repeat.then_some(delay),
+            entry: Arc::new(TimerEntry { cb, release }),
+        },
+    );
+    token
+}
+
+/// Call `cb` once, `seconds` from now, on the Lumen tick thread (the web's
+/// `setTimeout`; ABI 0.21). A delay of `0` fires on the next tick. Returns
+/// the timer, or `0` for a null `cb` or a delay that is negative or not
+/// finite (the reason is in [`lumen_last_error`]). `free` (nullable)
+/// receives `user_data` once the timer has fired or been cleared.
+/// Thread-safe; callable before the app runs.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lumen_window_set_timeout(
+    seconds: f64,
+    cb: Option<LumenTimerFn>,
+    user_data: *mut c_void,
+    free: Option<LumenFreeFn>,
+) -> LumenTimer {
+    let release = Release {
+        free,
+        user_data: UserData::from_raw(user_data),
+    };
+    catch_val(0, move || {
+        set_timer("lumen_window_set_timeout", seconds, false, cb, release)
+    })
+}
+
+/// Call `cb` every `seconds`, on the Lumen tick thread, until the timer is
+/// cleared (the web's `setInterval`; ABI 0.21). An interval of `0` fires on
+/// every tick. Returns the timer, or `0` for a null `cb` or an interval that
+/// is negative or not finite. `free` (nullable) receives `user_data` once the
+/// timer has been cleared. Thread-safe; callable before the app runs.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lumen_window_set_interval(
+    seconds: f64,
+    cb: Option<LumenTimerFn>,
+    user_data: *mut c_void,
+    free: Option<LumenFreeFn>,
+) -> LumenTimer {
+    let release = Release {
+        free,
+        user_data: UserData::from_raw(user_data),
+    };
+    catch_val(0, move || {
+        set_timer("lumen_window_set_interval", seconds, true, cb, release)
+    })
+}
+
+/// Cancel a timer (the web's `clearTimeout` / `clearInterval`; ABI 0.21). A
+/// timer that already fired, was cleared, or is `0` is a no-op. Thread-safe;
+/// callable from inside the timer's own callback.
+#[unsafe(no_mangle)]
+pub extern "C" fn lumen_window_clear_timer(timer: LumenTimer) -> LumenStatus {
+    catch(|| {
+        let removed = timers()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&timer);
+        drop(removed);
+        LumenStatus::Ok
+    })
+}
+
+/// Fire every timer that is due, then ask the loop to wake for the next one.
+/// Due timers fire in deadline order, ties by token; an interval is
+/// rescheduled before its callback runs, so a callback that clears its own
+/// timer sees it gone.
+fn fire_native_timers(
+    dom: Option<bevy_ecs::system::Res<lumen_core::node::AppDom>>,
+    wake: Option<bevy_ecs::system::Res<lumen_core::tick::WakeDeadline>>,
+) {
+    let now = std::time::Instant::now();
+    let mut due: Vec<(std::time::Instant, LumenTimer, Arc<TimerEntry>)> = Vec::new();
+    {
+        let mut reg = timers().lock().unwrap_or_else(|e| e.into_inner());
+        if reg.is_empty() {
+            return;
+        }
+        let mut finished: Vec<LumenTimer> = Vec::new();
+        for (&token, slot) in reg.iter_mut() {
+            if slot.due > now {
+                continue;
+            }
+            due.push((slot.due, token, Arc::clone(&slot.entry)));
+            match slot.every {
+                Some(every) => slot.due = now + every,
+                None => finished.push(token),
+            }
+        }
+        for token in finished {
+            reg.remove(&token);
+        }
+    }
+    due.sort_by_key(|(at, token, _)| (*at, *token));
+    if !due.is_empty() {
+        let _dom = dom.as_deref().map(lumen_core::node::AppDom::enter);
+        for (_, _, entry) in &due {
+            // SAFETY: the embedder registered this pair together.
+            unsafe { (entry.cb)(entry.release.user_data.as_ptr()) };
+        }
+    }
+    drop(due);
+    if let Some(wake) = wake {
+        let next = timers()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .values()
+            .map(|slot| slot.due)
+            .min();
+        if let Some(next) = next {
+            wake.request(next);
+        }
+    }
 }
 
 /// Materialise a stored [`PropertyValue`] into a borrowed [`LumenValue`]
@@ -1067,6 +1318,10 @@ pub unsafe extern "C" fn lumen_app_free(app: *mut LumenApp) {
 /// Consume the app handle and enter the Lumen event loop. Blocks
 /// until the window closes. After this returns, `app` is freed -
 /// do not call `lumen_app_free` on the same pointer.
+///
+/// Started by `lumenc run <app> --headless`, the process carries the
+/// `LUMEN_HEADLESS*` variables, and this renders offscreen with the tick
+/// count, scale and size given there instead of opening a window.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn lumen_app_run(app: *mut LumenApp) -> LumenStatus {
     catch(|| {
@@ -1087,9 +1342,9 @@ pub unsafe extern "C" fn lumen_app_run(app: *mut LumenApp) -> LumenStatus {
 /// calls `App::tick()` `ticks` times, then returns. Signal round-trips,
 /// script execution, `<for>` / `<if>` reconciliation, and typed-property
 /// draining all run; there is no windowing, no input source, and no
-/// GPU-backed rendering. Native click handlers registered with
-/// `lumen_app_on_click` will not fire (no input is injected in headless
-/// mode). Pass `ticks = 0` to build-and-drop (validates the app loads).
+/// GPU-backed rendering. No input arrives, so listeners bound to pointer and
+/// key events do not fire; ready hooks, timers and signal watchers do. Pass
+/// `ticks = 0` to build-and-drop (validates the app loads).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn lumen_app_run_headless(app: *mut LumenApp, ticks: u32) -> LumenStatus {
     catch(|| {
@@ -1167,7 +1422,7 @@ fn build_run_options(app: LumenApp) -> RunOptions {
         title,
         size,
         exposed,
-        click_handlers,
+        ready_handlers,
         close_handler,
         compiler_plugins,
     } = app;
@@ -1235,43 +1490,52 @@ fn build_run_options(app: LumenApp) -> RunOptions {
         ));
     }
 
-    // Id-scoped native click routing (ABI 0.3). Install a per-tick system
-    // via an app hook that reads this tick's `ClickEvent`s, resolves each
-    // target entity's `LumenId`, and calls the matching native handler.
-    // Runs alongside (not instead of) any script-side `on_click(id)`.
-    if !click_handlers.is_empty() {
+    // Ready hooks (ABI 0.21): once, on the first tick the tree is published,
+    // before this tick's input becomes element events, so listeners bound
+    // here hear the first click, and before the DOM commands are collected,
+    // so what the hooks build shows on that tick.
+    if !ready_handlers.is_empty() {
         opts = opts.with_app_hook(move |app| {
             use bevy_ecs::schedule::IntoScheduleConfigs;
-            use lumen_core::prelude::{
-                ChildOf, ClickEvent, ClickSet, LumenId, MessageReader, Query, TickStage,
-            };
-            let handlers = click_handlers;
-            // After every click producer, so a click is handled on the tick
-            // it lands rather than the next one. A click lands on the
-            // innermost element under the pointer, so it reaches the nearest
-            // element at or above that has a handler: a click on a button's
-            // label is the button's.
-            let route = move |mut clicks: MessageReader<ClickEvent>,
-                              ids: Query<&LumenId>,
-                              parents: Query<&ChildOf>| {
-                for click in clicks.read() {
-                    let Some(id) = std::iter::once(click.entity)
-                        .chain(parents.iter_ancestors(click.entity))
-                        .filter_map(|e| ids.get(e).ok())
-                        .find(|id| handlers.contains_key(id.0.as_str()))
-                    else {
-                        continue;
-                    };
-                    if let Some(&(cb, ud)) = handlers.get(id.0.as_str())
-                        && let Ok(cid) = CString::new(id.0.as_str())
-                    {
-                        unsafe { cb(cid.as_ptr(), ud.as_ptr()) };
-                    }
+            use lumen_core::node::AppDom;
+            use lumen_core::prelude::{Res, TickStage};
+            let mut pending = Some(ready_handlers);
+            let ready = move |dom: Option<Res<AppDom>>| {
+                if pending.is_none() {
+                    return;
+                }
+                let _dom = dom.as_deref().map(AppDom::enter);
+                if lumen_core::node::dom_index_snapshot().records().is_empty() {
+                    return;
+                }
+                for (cb, ud) in pending.take().unwrap_or_default() {
+                    // SAFETY: the embedder registered this pair together.
+                    unsafe { cb(ud.as_ptr()) };
                 }
             };
-            app.add_systems(TickStage::Systems, route.after(ClickSet::Producers));
+            app.add_systems(
+                TickStage::Systems,
+                ready
+                    .after(lumen_scene::dom::build_dom_index)
+                    .before(lumen_script::ScriptSet::DomInput)
+                    .before(lumen_scene::dom::collect_dom_commands),
+            );
         });
     }
+
+    // Timers (ABI 0.21). The registry is process-wide; this fires what is
+    // due, before the DOM commands are collected so a timer's edits show on
+    // the tick it fires.
+    opts = opts.with_app_hook(|app| {
+        use bevy_ecs::schedule::IntoScheduleConfigs;
+        use lumen_core::prelude::TickStage;
+        app.add_systems(
+            TickStage::Systems,
+            fire_native_timers
+                .after(lumen_scene::dom::build_dom_index)
+                .before(lumen_scene::dom::collect_dom_commands),
+        );
+    });
 
     // App-level close hook (ABI 0.5). The window backend emits
     // `CloseRequest { vetoed: false, .. }` on a close request and runs
@@ -1320,57 +1584,85 @@ fn build_run_options(app: LumenApp) -> RunOptions {
         });
     }
 
-    // Signal-change subscription dispatch (ABI 0.4). Installs one late-tick
-    // system reading the committed `PropertyStore`. It keeps a per-system
-    // `last` map of the value it last delivered per name, so a change is any
-    // committed value that differs from the previous delivery - the real
-    // commit signal, coalesced per tick exactly like `PropertyStore`'s own
-    // dirty/notify path (multiple mid-tick writes collapse to the final
-    // value). No background thread: this runs inside the app's own tick.
-    // Always installed; it early-returns when nothing is registered.
+    // Signal-change subscription dispatch (ABI 0.4). One late-tick system
+    // reads the committed `PropertyStore` and keeps, per watcher, the value it
+    // last delivered, so a change is any committed value that differs from
+    // that watcher's previous delivery and a watcher added later still gets
+    // the current value once. Writes made mid-tick collapse to the final
+    // value. Always installed; it returns early when nothing is registered.
     opts = opts.with_app_hook(move |app| {
         use lumen_core::prelude::{PropertyKey, PropertyStore, PropertyValue, Res, TickStage};
-        let mut last: HashMap<String, PropertyValue> = HashMap::new();
+        let mut last: HashMap<LumenWatchToken, PropertyValue> = HashMap::new();
         app.add_systems(
             TickStage::A11ySync,
             move |store: Option<Res<PropertyStore>>| {
                 let Some(store) = store else {
                     return;
                 };
-                // Determine which watched names changed, cloning the callback
-                // set + new value out from under the registry lock so a
-                // callback that re-enters `lumen_signal_watch` can't deadlock.
-                let mut fires: Vec<(CString, PropertyValue, LumenWatchFn, UserData)> = Vec::new();
+                // Cloned out from under the registry lock, so a watcher that
+                // watches or unwatches from its callback cannot deadlock.
+                let mut fires: Vec<(CString, PropertyValue, Arc<Watcher>)> = Vec::new();
                 {
                     let reg = signal_watchers().lock().unwrap_or_else(|e| e.into_inner());
                     if reg.is_empty() {
+                        last.clear();
                         return;
                     }
-                    for (name, entries) in reg.iter() {
+                    let live: std::collections::HashSet<LumenWatchToken> =
+                        reg.values().flatten().map(|w| w.token).collect();
+                    last.retain(|token, _| live.contains(token));
+                    for (name, watchers) in reg.iter() {
                         let key = PropertyKey::Global(Arc::<str>::from(name.as_str()));
                         let Some(value) = store.get(&key) else {
                             continue;
                         };
-                        let changed = match last.get(name) {
-                            Some(prev) => !prev.eq_value(value),
-                            None => true,
+                        let Ok(cname) = CString::new(name.as_str()) else {
+                            continue;
                         };
-                        if changed {
-                            last.insert(name.clone(), value.clone());
-                            if let Ok(cname) = CString::new(name.as_str()) {
-                                for (cb, ud) in entries {
-                                    fires.push((cname.clone(), value.clone(), *cb, *ud));
-                                }
+                        for w in watchers {
+                            let changed =
+                                last.get(&w.token).is_none_or(|prev| !prev.eq_value(value));
+                            if changed {
+                                last.insert(w.token, value.clone());
+                                fires.push((cname.clone(), value.clone(), Arc::clone(w)));
                             }
                         }
                     }
                 }
-                for (cname, value, cb, ud) in fires {
+                for (cname, value, w) in fires {
                     let mut keep: Option<CString> = None;
                     let lv = property_to_lumen(&value, &mut keep);
-                    unsafe { cb(cname.as_ptr(), &lv, ud.as_ptr()) };
+                    // SAFETY: the embedder registered this pair together.
+                    unsafe { (w.cb)(cname.as_ptr(), &lv, w.release.user_data.as_ptr()) };
                 }
             },
+        );
+    });
+
+    // In-app array writes (a script's `signal_array_set`, a `<for>` an input
+    // edits) reach the array read-back cache at the end of the tick, the way
+    // the scalar mirror does, so `lumen_signal_get_array` sees them.
+    opts = opts.with_app_hook(|app| {
+        use bevy_ecs::schedule::IntoScheduleConfigs;
+        use lumen_core::prelude::{Res, TickStage};
+        use lumen_core::signals::{ArraySignals, clear_array_signal_changes};
+        app.add_systems(
+            TickStage::A11ySync,
+            (|arrays: Option<Res<ArraySignals>>| {
+                let Some(arrays) = arrays else {
+                    return;
+                };
+                let mut changed = arrays.changed().peekable();
+                if changed.peek().is_none() {
+                    return;
+                }
+                let mut cache = array_signals().lock().unwrap_or_else(|e| e.into_inner());
+                for name in changed {
+                    let rows = arrays.get(name).map(<[_]>::to_vec).unwrap_or_default();
+                    cache.insert(name.to_string(), rows);
+                }
+            })
+            .before(clear_array_signal_changes),
         );
     });
 
@@ -1378,8 +1670,34 @@ fn build_run_options(app: LumenApp) -> RunOptions {
 }
 
 fn run_inner(app: LumenApp) -> LumenStatus {
-    let opts = build_run_options(app);
-    match lumen_runtime::run_app(opts) {
+    // Started by `lumenc run <app> --headless`: render offscreen with the
+    // options lumenc handed this process, as the Rust SDK's `App::run` does.
+    let handoff = match lumen_runtime::app_kind::HeadlessHandoff::from_env() {
+        Ok(h) => h,
+        Err(e) => {
+            set_last_error(e);
+            return LumenStatus::ErrBadArg;
+        }
+    };
+    let size = handoff.and_then(|h| h.size);
+    let mut opts = build_run_options(app);
+    let result = match handoff {
+        Some(h) => {
+            if let Some(size) = size {
+                opts.size = size;
+            }
+            lumen_runtime::run_app_headless_rendered(
+                opts,
+                lumen_runtime::HeadlessOptions {
+                    dpr: h.dpr.unwrap_or(1.0),
+                    ticks: h.ticks,
+                    ..Default::default()
+                },
+            )
+        }
+        None => lumen_runtime::run_app(opts),
+    };
+    match result {
         Ok(()) => LumenStatus::Ok,
         Err(e) => {
             set_last_error(format!("{e}"));
@@ -1529,28 +1847,18 @@ fn lumen_to_script_value(v: &LumenValue) -> ScriptValue {
 }
 
 // ============================================================
-// Array read-back cache (ABI 0.3).
+// Array read-back cache.
 //
-// `lumen_signal_set_array` / `lumen_signal_clear` write into Lumen's
-// reactive store but have no read-back path of their own. This
-// process-wide cache mirrors every FFI-originated array write so
-// `lumen_signal_array_len` / `lumen_signal_array_get_field` can answer
-// "what did I last push into this signal" from any thread, before or
-// during a run - the same pre-run cache pattern the typed accessors use
-// (`TYPED_SIGNALS`).
-//
-// Scope note (documented in the header + SDK READMEs): the array getters
-// read back the value the *embedder* last pushed through the FFI. A write
-// that originates inside the running app (a script `signals.x.set(..)` or
-// a two-way input binding) lands in `ArraySignals` but is not mirrored
-// here, so it is not visible to them. Reading live in-app state
-// cross-thread would require sharing the running `App`'s world across the
-// FFI (tracked with the typed-getter TODO).
+// A process-wide copy of every array signal, so `lumen_signal_get_array`
+// answers from any thread, before or during a run. The embedder's writes
+// land in it at once; the running app copies the arrays it changed (a
+// script's write, a `<for>` an edit changed) into it at the end of every
+// tick, from the system `build_run_options` installs.
 // ============================================================
 
 /// One record-shaped array-signal row: field name -> stringified value.
 type ArrayRow = HashMap<String, String>;
-/// FFI-local mirror of every array signal the embedder has pushed.
+/// Every array signal, as last written by the embedder or the app.
 type ArraySignalMap = HashMap<String, Vec<ArrayRow>>;
 
 static ARRAY_SIGNALS: OnceLock<Mutex<ArraySignalMap>> = OnceLock::new();
@@ -1600,50 +1908,28 @@ fn write_string_out(
 // runtime resolves the target by longest existing `.lmn` prefix.
 // ============================================================
 
-/// Navigate the active page to `path` (UTF-8, NUL-terminated). `path` is a
-/// page path (`"settings"`, `"/user/7"`, `"/"`), resolved by longest
-/// existing `.lmn` prefix - not a URL scheme. Equivalent to the script
-/// `page("...")` command and the Rust SDK `Signals::navigate`. Thread-safe.
+/// `history.back`: step one entry back in the in-memory history stack
+/// (desktop). No-op at the start of history. Thread-safe.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lumen_navigate(path: *const c_char) -> LumenStatus {
-    catch(|| {
-        if path.is_null() {
-            set_last_error("lumen_navigate: null path");
-            return LumenStatus::ErrBadArg;
-        }
-        let p = match unsafe { CStr::from_ptr(path) }.to_str() {
-            Ok(s) => s.to_owned(),
-            Err(_) => {
-                set_last_error("lumen_navigate: path not utf-8");
-                return LumenStatus::ErrBadArg;
-            }
-        };
-        lumen_core::nav::navigate(p);
-        LumenStatus::Ok
-    })
-}
-
-/// Step one entry back in the in-memory history stack (desktop). No-op at the
-/// start of history. Thread-safe.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn lumen_navigate_back() -> LumenStatus {
+pub extern "C" fn lumen_history_back() -> LumenStatus {
     catch(|| {
         lumen_core::nav::back();
         LumenStatus::Ok
     })
 }
 
-/// Step one entry forward in the in-memory history stack (desktop). No-op at
-/// the end of history. Thread-safe.
+/// `history.forward`: step one entry forward in the in-memory history stack
+/// (desktop). No-op at the end of history. Thread-safe.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lumen_navigate_forward() -> LumenStatus {
+pub extern "C" fn lumen_history_forward() -> LumenStatus {
     catch(|| {
         lumen_core::nav::forward();
         LumenStatus::Ok
     })
 }
 
-/// Read the current active page key into `buf` (UTF-8 + trailing NUL),
+/// `window.location_path`: read the current page path into `buf` (UTF-8 +
+/// trailing NUL),
 /// following the shared string-out convention: on success `*out_len` (when
 /// non-null) is the byte length excluding the NUL; when `buf` is null or too
 /// small, `*out_len` is set to the required capacity and
@@ -1651,7 +1937,7 @@ pub unsafe extern "C" fn lumen_navigate_forward() -> LumenStatus {
 /// page mounts. Thread-safe (reads the `lumen_core::nav` current-page mirror,
 /// which lags a resolved navigation by at most one tick).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lumen_current_page(
+pub unsafe extern "C" fn lumen_window_location_path(
     buf: *mut c_char,
     buf_len: usize,
     out_len: *mut usize,
@@ -1731,10 +2017,6 @@ pub unsafe extern "C" fn lumen_signal_clear(name: *const c_char) -> LumenStatus 
             Ok(s) => s,
             Err(_) => return LumenStatus::ErrBadArg,
         };
-        typed_signals()
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(n.to_owned(), TypedSignalValue::Str(Arc::<str>::from("")));
         array_signals()
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -1744,93 +2026,57 @@ pub unsafe extern "C" fn lumen_signal_clear(name: *const c_char) -> LumenStatus 
     })
 }
 
-/// Report the row count of an array signal (ABI 0.3).
+/// Read an array signal into `*out` (ABI 0.21): a `LUMEN_ARRAY` with one
+/// `LUMEN_MAP` per row, each field a `LUMEN_STRING`, in the shape
+/// [`lumen_signal_set_array`] takes. It holds what was written last, by the
+/// embedder or by the running app (a script, a two-way binding), as of the
+/// last finished tick. The caller owns the value and releases it with
+/// [`lumen_value_free`]. Fields come in name order.
 ///
-/// Writes the number of rows the embedder last pushed through
-/// `lumen_signal_set_array` (0 after a `clear`) into `*out_len`. Returns
-/// [`LumenStatus::ErrBadArg`] when `name` / `out_len` is null, `name` is
-/// non-UTF-8, or the array signal has never been set through the FFI.
+/// Returns [`LumenStatus::ErrBadArg`] when `name` is null / non-UTF-8, `out`
+/// is null, or no array signal by that name exists.
+///
+/// # Safety
+///
+/// `name` must be null or NUL-terminated; `out` must be null or point to
+/// writable storage for one [`LumenValue`].
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lumen_signal_array_len(
+pub unsafe extern "C" fn lumen_signal_get_array(
     name: *const c_char,
-    out_len: *mut usize,
+    out: *mut LumenValue,
 ) -> LumenStatus {
     catch(|| {
         let Some(n) = typed_signal_name(name) else {
-            set_last_error("lumen_signal_array_len: null or non-utf8 name");
+            set_last_error("lumen_signal_get_array: null or non-utf8 name");
             return LumenStatus::ErrBadArg;
         };
-        if out_len.is_null() {
-            set_last_error("lumen_signal_array_len: null out_len");
+        if out.is_null() {
+            set_last_error("lumen_signal_get_array: null out");
             return LumenStatus::ErrBadArg;
         }
-        let len = array_signals()
+        let rows = array_signals()
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .get(&n)
-            .map(Vec::len);
-        match len {
-            Some(l) => {
-                unsafe { *out_len = l };
-                LumenStatus::Ok
-            }
-            None => {
-                set_last_error("lumen_signal_array_len: no array signal by that name");
-                LumenStatus::ErrBadArg
-            }
-        }
-    })
-}
-
-/// Read one field of one row of an array signal as a UTF-8 string
-/// (ABI 0.3).
-///
-/// Rows are the record-shaped (field -> stringified value) maps pushed
-/// through `lumen_signal_set_array`. Looks up `row`-th row's `field`
-/// entry and copies it out following the same buffer convention as
-/// [`lumen_signal_get_str`] (NUL-terminated; `ErrBufferTooSmall` with
-/// `*out_len` = required capacity when `buf` is too small).
-///
-/// Returns [`LumenStatus::ErrBadArg`] when `name` / `field` is null or
-/// non-UTF-8, the array signal is absent, `row` is out of range, or the
-/// row has no such field.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn lumen_signal_array_get_field(
-    name: *const c_char,
-    row: usize,
-    field: *const c_char,
-    buf: *mut c_char,
-    buf_len: usize,
-    out_len: *mut usize,
-) -> LumenStatus {
-    catch(|| {
-        let Some(n) = typed_signal_name(name) else {
-            set_last_error("lumen_signal_array_get_field: null or non-utf8 name");
+            .cloned();
+        let Some(rows) = rows else {
+            set_last_error(format!("lumen_signal_get_array: no array signal {n:?}"));
             return LumenStatus::ErrBadArg;
         };
-        let Some(key) = typed_signal_name(field) else {
-            set_last_error("lumen_signal_array_get_field: null or non-utf8 field");
-            return LumenStatus::ErrBadArg;
-        };
-        let value = {
-            let guard = array_signals().lock().unwrap_or_else(|e| e.into_inner());
-            let Some(rows) = guard.get(&n) else {
-                set_last_error("lumen_signal_array_get_field: no array signal by that name");
-                return LumenStatus::ErrBadArg;
-            };
-            let Some(row_map) = rows.get(row) else {
-                set_last_error("lumen_signal_array_get_field: row index out of range");
-                return LumenStatus::ErrBadArg;
-            };
-            row_map.get(&key).cloned()
-        };
-        match value {
-            Some(v) => write_string_out(&v, buf, buf_len, out_len),
-            None => {
-                set_last_error("lumen_signal_array_get_field: no such field in row");
-                LumenStatus::ErrBadArg
-            }
-        }
+        let value = ScriptValue::Array(
+            rows.into_iter()
+                .map(|row| {
+                    ScriptValue::Map(
+                        row.into_iter()
+                            .map(|(k, v)| (k, ScriptValue::Str(v)))
+                            .collect(),
+                    )
+                })
+                .collect(),
+        );
+        // SAFETY: checked non-null; the caller hands writable storage.
+        unsafe { out.write(owned_lumen_value(&value)) };
+        LumenStatus::Ok
     })
 }
 
@@ -1857,67 +2103,19 @@ fn stringify_lumen(v: &LumenValue) -> String {
 //
 // Every scalar signal is set and read through a `set_<type>` /
 // `get_<type>` pair keyed by name alone: string, int64, float64, bool,
-// color. The setters push directly into the foundation
-// `PropertyStore` via
-// `lumen_core::property_store::push_external_property`. The receiving
-// `drain_external_properties` system (installed by `App::new()` in
-// `TickStage::CommandDrain`) lands the typed
-// `PropertyValue::Str` / `I64` / `F64` / `Bool` / `Color` cell on the
-// next tick - no stringify-on-write, no parse-on-read. `bind-text`
-// markup reads the same cell, stringifying scalars on read, so a
-// bound element reflects a typed write on the next tick.
-//
-// The accessors keep a thread-safe in-process map (`TYPED_SIGNALS`)
-// as a *pre-run cache*: embedders that call `lumen_signal_set_int64`
-// before `lumen_app_run` configure the seed values here, and the
-// read path consults the cache first (so reads work before the
-// PropertyStore exists). After `lumen_app_run` starts pushing the
-// queued external writes into the live store, the cache continues
-// to serve as the read-back surface (writes mirror into both).
-//
-// Architectural compromise: the FFI typed get exports cannot trivially
-// take a read lock on the running `App`'s `PropertyStore` resource
-// because the App is consumed by `lumen_app_run` and owned by the
-// winit event loop for the duration of the run. Sharing a
-// `Send + Sync` World handle across the FFI would require touching
-// the `lumenc` runtime and the `lumen-core::app::App` ownership
-// surface; both are out of scope for this round. The pragmatic
-// alternative the code below implements:
-//
-//   - typed setters mirror to BOTH the `TYPED_SIGNALS` cache AND the
-//     external typed-property channel (pre-run pushes get drained
-//     once the App ticks);
-//   - typed getters consult `external_property_snapshot()` first
-//     (catches pending pre-run writes that haven't been drained yet),
-//     then fall back to the `TYPED_SIGNALS` cache;
-//   - the cache is updated by every typed set so embedders that
-//     never call `lumen_app_run` (test harnesses, headless probes)
-//     still see a working round-trip.
-//
-// TODO(round-5): expose `Arc<RwLock<App>>` from `lumen`'s
-// `lumen_app_run` so post-run reads can hit the live `PropertyStore`
-// directly without the channel snapshot dance. Tracked in TODO.md.
+// color. A setter pushes the typed `PropertyValue` onto the cross-thread
+// property bus, which the running app drains into its `PropertyStore`
+// on the next tick; the core records the write in its cross-thread mirror
+// of that store at once. The mirror is what every getter reads: the app
+// copies each changed cell into it at the end of every tick, so a getter
+// sees what a script, a two-way binding or the embedder wrote last,
+// before the app runs, during the run, and from any thread.
 //
 // Every accessor is keyed by signal name alone. Signals are global, so
 // there is no app handle to pass and none of these take one.
 // ============================================================
 
 use std::sync::OnceLock;
-
-#[derive(Clone, Debug)]
-enum TypedSignalValue {
-    Str(Arc<str>),
-    Int64(i64),
-    Float64(f64),
-    Bool(bool),
-    Color([u8; 4]),
-}
-
-static TYPED_SIGNALS: OnceLock<Mutex<HashMap<String, TypedSignalValue>>> = OnceLock::new();
-
-fn typed_signals() -> &'static Mutex<HashMap<String, TypedSignalValue>> {
-    TYPED_SIGNALS.get_or_init(|| Mutex::new(HashMap::new()))
-}
 
 fn typed_signal_name(name: *const c_char) -> Option<String> {
     if name.is_null() {
@@ -1927,66 +2125,28 @@ fn typed_signal_name(name: *const c_char) -> Option<String> {
     Some(s.to_owned())
 }
 
-/// Build a `PropertyKey::Global` from an interned `Arc<str>`. Helper used by
-/// every typed setter so the channel send doesn't re-allocate.
+/// Build a `PropertyKey::Global` for a signal name.
 fn global_key(name: &str) -> PropertyKey {
     PropertyKey::Global(Arc::<str>::from(name))
 }
 
-/// Read a typed value, consulting three caches in order:
-///
-/// 1. [`lumen_core::property_store::typed_property_snapshot`] -
-///    the post-tick mirror of [`PropertyStore`]. Sees writes from any
-///    source (ECS, script, FFI) that committed during the previous
-///    tick. This is the authoritative post-run path.
-/// 2. [`external_property_snapshot`] - pending bus writes not yet
-///    drained into [`PropertyStore`]. Covers FFI typed-setter writes
-///    that happened mid-tick before the next drain runs.
-/// 3. The local `TYPED_SIGNALS` cache - authoritative pre-run, when
-///    no App has been built yet. Setter writes seed this immediately.
-///
-/// Returns `None` when none of the three holds the key.
-fn typed_read(name: &str) -> Option<TypedSignalValue> {
-    let key = global_key(name);
-    // (1) Post-tick mirror - sees every PropertyStore typed cell.
-    if let Some(value) = lumen_core::property_store::typed_property_snapshot().remove(&key) {
-        return Some(TypedSignalValue::from(value));
-    }
-    // (2) In-flight bus writes not yet drained.
-    if let Some(value) = external_property_snapshot().remove(&key) {
-        return Some(TypedSignalValue::from(value));
-    }
-    // (3) Pre-run / local cache.
-    typed_signals()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .get(name)
-        .cloned()
+/// Write one typed scalar onto the bus the app drains; the core records it
+/// in the cross-thread mirror the getters read at once.
+fn write_typed(name: &str, value: PropertyValue) {
+    push_external_property(global_key(name), value);
 }
 
-impl From<PropertyValue> for TypedSignalValue {
-    fn from(v: PropertyValue) -> Self {
-        match v {
-            PropertyValue::Str(s) => Self::Str(s),
-            PropertyValue::I64(n) => Self::Int64(n),
-            PropertyValue::F64(n) => Self::Float64(n),
-            PropertyValue::Bool(b) => Self::Bool(b),
-            PropertyValue::Color(c) => Self::Color(c.to_rgba8()),
-            // Vec2 and Custom have no scalar accessor - they fall back to
-            // a sentinel, and the match arms in each `lumen_signal_get_*`
-            // report the mismatch as ErrBadArg.
-            PropertyValue::Vec2(_) | PropertyValue::Custom(_) => Self::Bool(false),
-        }
-    }
+/// The committed value of the global signal `name`, as the cross-thread
+/// mirror holds it.
+fn typed_read(name: &str) -> Option<PropertyValue> {
+    typed_property(&global_key(name))
 }
 
 /// Set a scalar signal to a UTF-8 string. A null `value` writes an empty
 /// string. Thread-safe.
 ///
-/// Pushes a `PropertyValue::Str` through the foundation typed-property
-/// bus, so `bind-text="..."` markup observes the new string on the next
-/// tick. Mirrors the write into the FFI-local cache for pre-run
-/// read-back.
+/// `bind-text="..."` markup observes the new string on the next tick, and
+/// [`lumen_signal_get_str`] reads it back at once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn lumen_signal_set_str(
     name: *const c_char,
@@ -2008,11 +2168,7 @@ pub unsafe extern "C" fn lumen_signal_set_str(
                 }
             }
         };
-        typed_signals()
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(n.clone(), TypedSignalValue::Str(Arc::clone(&v)));
-        push_external_property(global_key(&n), PropertyValue::Str(v));
+        write_typed(&n, PropertyValue::Str(v));
         LumenStatus::Ok
     })
 }
@@ -2027,13 +2183,9 @@ pub unsafe extern "C" fn lumen_signal_set_str(
 /// with a null/zero buffer to size it, then again to fill.
 ///
 /// Returns [`LumenStatus::ErrBadArg`] when `name` is null / non-UTF-8, or
-/// when the signal holds no string.
-///
-/// Scope: this reads back the string the embedder last pushed through
-/// the FFI (a `clear` leaves an empty string). A string written inside
-/// the running app lands in `PropertyStore`, which the cross-thread
-/// mirror keeps for numbers, bools, and colors only, so it is not
-/// visible here.
+/// when the signal holds no string. Reads what was written last, by the
+/// embedder or by the running app (a script, a two-way binding), as of the
+/// last finished tick; a `clear` leaves an empty string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn lumen_signal_get_str(
     name: *const c_char,
@@ -2047,7 +2199,7 @@ pub unsafe extern "C" fn lumen_signal_get_str(
             return LumenStatus::ErrBadArg;
         };
         match typed_read(&n) {
-            Some(TypedSignalValue::Str(s)) => write_string_out(&s, buf, buf_len, out_len),
+            Some(PropertyValue::Str(s)) => write_string_out(&s, buf, buf_len, out_len),
             _ => {
                 set_last_error("lumen_signal_get_str: no string signal by that name");
                 LumenStatus::ErrBadArg
@@ -2058,10 +2210,7 @@ pub unsafe extern "C" fn lumen_signal_get_str(
 
 /// Set a scalar signal to a 64-bit signed integer, typed.
 ///
-/// Pushes a `PropertyValue::I64` through the foundation typed-property
-/// bus so the receiving cell in `PropertyStore` keeps the typed variant
-/// (no stringify-on-write, no parse-on-read). Mirrors the write into the
-/// FFI-local cache for pre-run read-back.
+/// The cell keeps the integer (no stringify-on-write, no parse-on-read).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn lumen_signal_set_int64(name: *const c_char, value: i64) -> LumenStatus {
     catch(|| {
@@ -2069,21 +2218,14 @@ pub unsafe extern "C" fn lumen_signal_set_int64(name: *const c_char, value: i64)
             set_last_error("lumen_signal_set_int64: null or non-utf8 name");
             return LumenStatus::ErrBadArg;
         };
-        typed_signals()
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(n.clone(), TypedSignalValue::Int64(value));
-        push_external_property(global_key(&n), PropertyValue::I64(value));
+        write_typed(&n, PropertyValue::I64(value));
         LumenStatus::Ok
     })
 }
 
 /// Read a scalar signal as a 64-bit signed integer, typed. Returns
-/// [`LumenStatus::ErrBadArg`] when the signal holds no number.
-///
-/// Peeks the foundation typed-property bus snapshot first (catches
-/// pending pre-run writes that haven't been drained yet) before falling
-/// back to the local cache.
+/// [`LumenStatus::ErrBadArg`] when the signal holds no number. Reads what
+/// was written last, as [`lumen_signal_get_str`] does.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn lumen_signal_get_int64(name: *const c_char, out: *mut i64) -> LumenStatus {
     catch(|| {
@@ -2096,15 +2238,15 @@ pub unsafe extern "C" fn lumen_signal_get_int64(name: *const c_char, out: *mut i
             return LumenStatus::ErrBadArg;
         }
         match typed_read(&n) {
-            Some(TypedSignalValue::Int64(v)) => {
+            Some(PropertyValue::I64(v)) => {
                 unsafe { *out = v };
                 LumenStatus::Ok
             }
-            Some(TypedSignalValue::Float64(v)) => {
+            Some(PropertyValue::F64(v)) => {
                 unsafe { *out = v as i64 };
                 LumenStatus::Ok
             }
-            Some(TypedSignalValue::Bool(b)) => {
+            Some(PropertyValue::Bool(b)) => {
                 unsafe { *out = b as i64 };
                 LumenStatus::Ok
             }
@@ -2115,8 +2257,7 @@ pub unsafe extern "C" fn lumen_signal_get_int64(name: *const c_char, out: *mut i
 
 /// Set a scalar signal to an IEEE-754 double, typed.
 ///
-/// Pushes `PropertyValue::F64` through the typed-property bus so the
-/// `PropertyStore` cell receives the typed variant directly.
+/// The cell keeps the double.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn lumen_signal_set_float64(name: *const c_char, value: f64) -> LumenStatus {
     catch(|| {
@@ -2124,11 +2265,7 @@ pub unsafe extern "C" fn lumen_signal_set_float64(name: *const c_char, value: f6
             set_last_error("lumen_signal_set_float64: null or non-utf8 name");
             return LumenStatus::ErrBadArg;
         };
-        typed_signals()
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(n.clone(), TypedSignalValue::Float64(value));
-        push_external_property(global_key(&n), PropertyValue::F64(value));
+        write_typed(&n, PropertyValue::F64(value));
         LumenStatus::Ok
     })
 }
@@ -2149,11 +2286,11 @@ pub unsafe extern "C" fn lumen_signal_get_float64(
             return LumenStatus::ErrBadArg;
         }
         match typed_read(&n) {
-            Some(TypedSignalValue::Float64(v)) => {
+            Some(PropertyValue::F64(v)) => {
                 unsafe { *out = v };
                 LumenStatus::Ok
             }
-            Some(TypedSignalValue::Int64(v)) => {
+            Some(PropertyValue::I64(v)) => {
                 unsafe { *out = v as f64 };
                 LumenStatus::Ok
             }
@@ -2164,8 +2301,7 @@ pub unsafe extern "C" fn lumen_signal_get_float64(
 
 /// Set a scalar signal to a boolean, typed.
 ///
-/// Pushes `PropertyValue::Bool` through the typed-property bus so the
-/// `PropertyStore` cell receives the typed variant directly.
+/// The cell keeps the boolean.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn lumen_signal_set_bool(name: *const c_char, value: bool) -> LumenStatus {
     catch(|| {
@@ -2173,11 +2309,7 @@ pub unsafe extern "C" fn lumen_signal_set_bool(name: *const c_char, value: bool)
             set_last_error("lumen_signal_set_bool: null or non-utf8 name");
             return LumenStatus::ErrBadArg;
         };
-        typed_signals()
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(n.clone(), TypedSignalValue::Bool(value));
-        push_external_property(global_key(&n), PropertyValue::Bool(value));
+        write_typed(&n, PropertyValue::Bool(value));
         LumenStatus::Ok
     })
 }
@@ -2195,11 +2327,11 @@ pub unsafe extern "C" fn lumen_signal_get_bool(name: *const c_char, out: *mut bo
             return LumenStatus::ErrBadArg;
         }
         match typed_read(&n) {
-            Some(TypedSignalValue::Bool(b)) => {
+            Some(PropertyValue::Bool(b)) => {
                 unsafe { *out = b };
                 LumenStatus::Ok
             }
-            Some(TypedSignalValue::Int64(v)) => {
+            Some(PropertyValue::I64(v)) => {
                 unsafe { *out = v != 0 };
                 LumenStatus::Ok
             }
@@ -2229,17 +2361,13 @@ pub unsafe extern "C" fn lumen_signal_set_color(
         }
         let bytes = unsafe { std::slice::from_raw_parts(rgba, 4) };
         let arr = [bytes[0], bytes[1], bytes[2], bytes[3]];
-        typed_signals()
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(n.clone(), TypedSignalValue::Color(arr));
         let color = Color::rgba(
             (arr[0] as f32) / 255.0,
             (arr[1] as f32) / 255.0,
             (arr[2] as f32) / 255.0,
             (arr[3] as f32) / 255.0,
         );
-        push_external_property(global_key(&n), PropertyValue::Color(color));
+        write_typed(&n, PropertyValue::Color(color));
         LumenStatus::Ok
     })
 }
@@ -2258,9 +2386,9 @@ pub unsafe extern "C" fn lumen_signal_get_color(name: *const c_char, out: *mut u
             return LumenStatus::ErrBadArg;
         }
         match typed_read(&n) {
-            Some(TypedSignalValue::Color(c)) => {
+            Some(PropertyValue::Color(c)) => {
                 let dst = unsafe { std::slice::from_raw_parts_mut(out, 4) };
-                dst.copy_from_slice(&c);
+                dst.copy_from_slice(&c.to_rgba8());
                 LumenStatus::Ok
             }
             _ => LumenStatus::ErrBadArg,
@@ -2300,7 +2428,7 @@ pub extern "C" fn lumen_status_message(status: LumenStatus) -> *const c_char {
 //
 // A `LumenNode` is a packed handle (`0` = no node). All calls read the
 // process-shared per-tick DOM snapshot the runtime publishes each frame,
-// so they take no `LumenApp` handle (matching `lumen_navigate`). Selector
+// so they take no `LumenApp` handle (matching `lumen_window_set_href`). Selector
 // grammar is the CSS Selectors-4 subset the cascade matcher accepts.
 // ============================================================
 
@@ -3375,26 +3503,6 @@ pub unsafe extern "C" fn lumen_node_remove_style(
     })
 }
 
-/// Create a fresh detached element with markup tag `tag`, writing its handle
-/// to `*out`. The handle is valid for the rest of the tick; attach it with
-/// [`lumen_node_append`] / [`lumen_node_set_parent`]. Thread-safe.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn lumen_node_spawn(tag: *const c_char, out: *mut LumenNode) -> LumenStatus {
-    catch(|| {
-        if out.is_null() {
-            set_last_error("lumen_node_spawn: null out");
-            return LumenStatus::ErrBadArg;
-        }
-        let tag = match ffi_selector(tag, "lumen_node_spawn") {
-            Ok(s) => s,
-            Err(status) => return status,
-        };
-        let (handle, cmd) = lumen_script::node_query::build_spawn(&tag);
-        unsafe { *out = handle };
-        push_dom(cmd)
-    })
-}
-
 /// Deep-clone `source`'s subtree into a fresh detached node, writing its
 /// handle to `*out`. Thread-safe.
 #[unsafe(no_mangle)]
@@ -3464,8 +3572,10 @@ pub unsafe extern "C" fn lumen_node_remove(node: LumenNode) -> LumenStatus {
     catch(|| push_dom(lumen_script::ScriptCommand::RemoveNode { node }))
 }
 
-/// `window.set_href`: navigate to a page path. Binds onto the same
-/// [`lumen_core::nav`] bus as [`lumen_navigate`]. Thread-safe.
+/// `window.set_href`: navigate to a page path (`"settings"`, `"/user/7"`,
+/// `"/"`), resolved by the longest existing `.lmn` prefix - not a URL
+/// scheme. The same command as the script `window::set_href` and `page()`.
+/// Thread-safe.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn lumen_window_set_href(path: *const c_char) -> LumenStatus {
     catch(|| {
@@ -3668,19 +3778,21 @@ pub unsafe extern "C" fn lumen_history_go(delta: c_int) -> LumenStatus {
     })
 }
 
-/// `document.spawn(tag)`: document-scoped create verb; writes the new
-/// handle to `*out`. Thread-safe.
+/// `document.create(tag)`: a fresh detached element with markup tag `tag`,
+/// its handle written to `*out`. The handle is usable at once; attach the
+/// node with [`lumen_node_append`] / [`lumen_node_insert_before`], and it
+/// shows on the tick the commands apply. Thread-safe.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lumen_document_spawn(
+pub unsafe extern "C" fn lumen_document_create(
     tag: *const c_char,
     out: *mut LumenNode,
 ) -> LumenStatus {
     catch(|| {
         if out.is_null() {
-            set_last_error("lumen_document_spawn: null out");
+            set_last_error("lumen_document_create: null out");
             return LumenStatus::ErrBadArg;
         }
-        let tag = match ffi_selector(tag, "lumen_document_spawn") {
+        let tag = match ffi_selector(tag, "lumen_document_create") {
             Ok(s) => s,
             Err(status) => return status,
         };
@@ -3777,19 +3889,13 @@ pub struct LumenEvent {
 /// passed to [`lumen_on`].
 pub type LumenEventFn = unsafe extern "C" fn(event: *const LumenEvent, user_data: *mut c_void);
 
-/// Sendable capture of a C callback + its user data. The pointers are only
-/// dereferenced on the main (dispatch) thread; the newtype asserts the
-/// send/sync the binding registry requires.
+/// A C event callback with its user data and release. The pointers are only
+/// dereferenced on the dispatch thread; the binding registry holds it behind
+/// the `Arc` the dispatcher clones, so the release runs after the last call.
 struct CEventCallback {
     callback: LumenEventFn,
-    user_data: *mut c_void,
+    release: Release,
 }
-
-// SAFETY: the callback + user_data are only invoked from the runtime's
-// single-threaded event dispatch. The embedder owns thread-safety of the
-// user_data it hands over, matching every other C callback in this crate.
-unsafe impl Send for CEventCallback {}
-unsafe impl Sync for CEventCallback {}
 
 /// Build the scalar [`LumenEvent`] from the current-event cell.
 fn current_lumen_event() -> LumenEvent {
@@ -3909,9 +4015,13 @@ pub unsafe extern "C" fn lumen_node_has_pointer_capture(
     })
 }
 
-/// Bind `callback` to `node` for `event_type`. `capture` (non-zero) makes it
-/// a capture-phase listener. Returns an off token (`0` on a bad argument);
-/// unbind with [`lumen_off`]. Thread-safe.
+/// Bind `callback` to `node` for `event_type`: any event the runtime raises
+/// (`click`, `dblclick`, `contextmenu`, `input`, `change`, `keydown`,
+/// `toggle`, the pointer and drag events, a module's custom event). `capture`
+/// (non-zero) makes it a capture-phase listener. Returns an off token (`0` on
+/// a bad argument); unbind with [`lumen_off`]. `free` (nullable) receives
+/// `user_data` once the listener is unbound and no call of it is running.
+/// Thread-safe.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn lumen_on(
     node: LumenNode,
@@ -3919,8 +4029,13 @@ pub unsafe extern "C" fn lumen_on(
     capture: c_int,
     callback: Option<LumenEventFn>,
     user_data: *mut c_void,
+    free: Option<LumenFreeFn>,
 ) -> LumenEventToken {
-    catch_val(0u64, || {
+    let release = Release {
+        free,
+        user_data: UserData::from_raw(user_data),
+    };
+    catch_val(0u64, move || {
         let Some(callback) = callback else {
             set_last_error("lumen_on: null callback");
             return 0;
@@ -3929,25 +4044,22 @@ pub unsafe extern "C" fn lumen_on(
             Ok(s) => s,
             Err(_) => return 0,
         };
-        let cb = CEventCallback {
-            callback,
-            user_data,
-        };
+        let cb = CEventCallback { callback, release };
         let invoke: std::sync::Arc<dyn Fn() + Send + Sync> = std::sync::Arc::new(move || {
-            // Force whole-struct capture (edition-2021 closures otherwise
-            // capture `cb.user_data` disjointly, defeating the Send/Sync
-            // marker on `CEventCallback`).
+            // Whole-struct capture: edition-2021 closures would otherwise
+            // copy the two fields out and drop `cb` - and run its release -
+            // right here, while the binding is still registered.
             let cb = &cb;
             let ev = current_lumen_event();
             // SAFETY: invoked on the dispatch thread; `cb` outlives the call.
-            unsafe { (cb.callback)(&ev, cb.user_data) };
+            unsafe { (cb.callback)(&ev, cb.release.user_data.as_ptr()) };
         });
         lumen_script::event::register_native_binding(node, etype, capture != 0, invoke)
     })
 }
 
 /// Unbind a callback previously registered with [`lumen_on`]. No-op for an
-/// unknown token. Thread-safe.
+/// unknown token. Thread-safe; callable from inside the listener itself.
 #[unsafe(no_mangle)]
 pub extern "C" fn lumen_off(token: LumenEventToken) -> LumenStatus {
     catch(|| {
@@ -4641,58 +4753,108 @@ mod tests {
     }
 
     #[test]
-    fn typed_read_falls_back_to_local_cache_when_bus_drained() {
+    fn typed_read_sees_a_write_the_app_already_drained() {
         let _serial = SIGNAL_STATE.lock().unwrap_or_else(|e| e.into_inner());
-        // Once the bus is drained the FFI typed reads still see the
-        // value via the local `TYPED_SIGNALS` cache (round 4 keeps the
-        // cache as the always-authoritative read-back surface). This
-        // models the post-`lumen_app_run` flow where the runtime drained
-        // the bus and the FFI caller hits the cache fallback.
+        // The getters read the core's cross-thread mirror, which a setter
+        // writes at once; draining the bus into a store (what the running
+        // app does each tick) leaves the read-back intact.
+        use lumen_core::prelude::{Schedule, World};
+        use lumen_core::property_store::{PropertyStore, drain_external_properties};
         unsafe {
-            let name = CString::new("ffi_cache_fallback_bool").unwrap();
+            let name = CString::new("ffi_drained_bool").unwrap();
             assert_eq!(lumen_signal_set_bool(name.as_ptr(), true), LumenStatus::Ok);
         }
-        // Forcefully drain the external bus snapshot (no PropertyStore
-        // around in this test) by reading once. Subsequent typed reads
-        // must still succeed because the cache mirrors every typed set.
-        let _ = lumen_core::property_store::external_property_snapshot();
+        let mut world = World::new();
+        world.insert_resource(PropertyStore::default());
+        let mut schedule = Schedule::default();
+        schedule.add_systems(drain_external_properties);
+        schedule.run(&mut world);
         unsafe {
-            let name = CString::new("ffi_cache_fallback_bool").unwrap();
+            let name = CString::new("ffi_drained_bool").unwrap();
             let mut out = false;
             assert_eq!(
                 lumen_signal_get_bool(name.as_ptr(), &mut out),
                 LumenStatus::Ok
             );
-            assert!(out, "typed read should fall back to cache after bus drain");
+            assert!(out, "typed read must survive the drain");
         }
+    }
+
+    #[test]
+    fn a_string_the_app_commits_reads_back() {
+        let _serial = SIGNAL_STATE.lock().unwrap_or_else(|e| e.into_inner());
+        // A string written inside the app (a script, a two-way binding)
+        // lands in the store; the end-of-tick mirror copies it out, so
+        // `lumen_signal_get_str` reads it.
+        use lumen_core::prelude::{Schedule, World};
+        use lumen_core::property_store::{
+            PropertyStore, clear_property_store_dirty, mirror_property_store_to_typed_cache,
+        };
+        let mut world = World::new();
+        let mut store = PropertyStore::default();
+        store.set(
+            global_key("app_written_str"),
+            PropertyValue::Str(Arc::from("from the app")),
+        );
+        world.insert_resource(store);
+        let mut schedule = Schedule::default();
+        schedule.add_systems(bevy_ecs::schedule::IntoScheduleConfigs::chain((
+            mirror_property_store_to_typed_cache,
+            clear_property_store_dirty,
+        )));
+        schedule.run(&mut world);
+        let name = CString::new("app_written_str").unwrap();
+        let mut buf = [0 as c_char; 32];
+        let mut len = 0usize;
+        assert_eq!(
+            unsafe { lumen_signal_get_str(name.as_ptr(), buf.as_mut_ptr(), buf.len(), &mut len) },
+            LumenStatus::Ok
+        );
+        assert_eq!(
+            unsafe { CStr::from_ptr(buf.as_ptr()) }.to_str().unwrap(),
+            "from the app"
+        );
     }
 
     extern "C" fn noop_watch(_name: *const c_char, _value: *const LumenValue, _ud: *mut c_void) {}
 
     #[test]
-    fn signal_watch_registers_additively() {
+    fn signal_watch_registers_additively_and_unwatch_releases() {
         let _serial = SIGNAL_STATE.lock().unwrap_or_else(|e| e.into_inner());
         // Only the success path is exercised here: the null-argument paths
         // call `set_last_error`, which writes the process-global error slot
         // and would race the parallel `last_error_thread_local_then_global`
         // test. Null-rejection is covered in the headless integration binary
         // (a separate process with its own global state).
-        unsafe {
-            let name = CString::new("watch_reg_test").unwrap();
-            let cb: LumenWatchFn = noop_watch;
-            assert_eq!(
-                lumen_signal_watch(name.as_ptr(), Some(cb), ptr::null_mut()),
-                LumenStatus::Ok
-            );
-            // A second registration for the same name is additive (accepted).
-            assert_eq!(
-                lumen_signal_watch(name.as_ptr(), Some(cb), ptr::null_mut()),
-                LumenStatus::Ok
-            );
+        static RELEASED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        extern "C" fn release(_ud: *mut c_void) {
+            RELEASED.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
-        // Two watchers landed for the name.
-        let reg = signal_watchers().lock().unwrap();
-        assert_eq!(reg.get("watch_reg_test").map(Vec::len), Some(2));
+        let name = CString::new("watch_reg_test").unwrap();
+        let cb: LumenWatchFn = noop_watch;
+        let first =
+            unsafe { lumen_signal_watch(name.as_ptr(), Some(cb), ptr::null_mut(), Some(release)) };
+        let second =
+            unsafe { lumen_signal_watch(name.as_ptr(), Some(cb), ptr::null_mut(), Some(release)) };
+        assert!(first != 0 && second != 0 && first != second);
+        assert_eq!(
+            signal_watchers()
+                .lock()
+                .unwrap()
+                .get("watch_reg_test")
+                .map(Vec::len),
+            Some(2)
+        );
+        assert_eq!(lumen_signal_unwatch(first), LumenStatus::Ok);
+        assert_eq!(RELEASED.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert_eq!(lumen_signal_unwatch(second), LumenStatus::Ok);
+        assert_eq!(RELEASED.load(std::sync::atomic::Ordering::SeqCst), 2);
+        assert!(
+            !signal_watchers()
+                .lock()
+                .unwrap()
+                .contains_key("watch_reg_test")
+        );
     }
 
     #[test]
@@ -4816,7 +4978,7 @@ mod tests {
     }
 
     #[test]
-    fn array_signal_len_and_field_round_trip() {
+    fn array_signal_round_trips() {
         let _serial = SIGNAL_STATE.lock().unwrap_or_else(|e| e.into_inner());
         unsafe {
             // Build a LUMEN_ARRAY of two LUMEN_MAP rows: [{name:"a"},{name:"b"}].
@@ -4873,27 +5035,25 @@ mod tests {
             let name = CString::new("ffi_array_test").unwrap();
             assert_eq!(lumen_signal_set_array(name.as_ptr(), &arr), LumenStatus::Ok);
 
-            let mut len: usize = 0;
+            let mut out = LumenValue {
+                kind: LumenKind::Nil,
+                as_: LumenValueData { integer: 0 },
+            };
             assert_eq!(
-                lumen_signal_array_len(name.as_ptr(), &mut len),
+                lumen_signal_get_array(name.as_ptr(), &mut out),
                 LumenStatus::Ok
             );
-            assert_eq!(len, 2);
-
-            let mut buf = [0i8; 8];
-            let mut out_len: usize = 0;
-            assert_eq!(
-                lumen_signal_array_get_field(
-                    name.as_ptr(),
-                    1,
-                    key.as_ptr(),
-                    buf.as_mut_ptr(),
-                    buf.len(),
-                    &mut out_len
-                ),
-                LumenStatus::Ok
-            );
-            assert_eq!(CStr::from_ptr(buf.as_ptr()).to_str().unwrap(), "b");
+            assert_eq!(out.kind, LumenKind::Array);
+            let rows = lumen_to_script_value(&out);
+            lumen_value_free(&mut out);
+            let ScriptValue::Array(rows) = rows else {
+                panic!("an array signal reads back as an array");
+            };
+            assert_eq!(rows.len(), 2);
+            let ScriptValue::Map(row) = &rows[1] else {
+                panic!("a row reads back as a map");
+            };
+            assert!(matches!(row.get("name"), Some(ScriptValue::Str(v)) if v == "b"));
         }
     }
 
@@ -5131,5 +5291,129 @@ mod tests {
         assert_eq!(lumen_node_request_pointer_lock(7), LumenStatus::Ok);
         assert_eq!(lumen_exit_pointer_lock(), LumenStatus::Ok);
         assert_eq!(lumen_pointer_lock_element(), 0, "nothing granted a lock");
+    }
+
+    /// The page-script path end to end, in process: a ready hook binds a
+    /// `click` listener by id, a click on the element reaches it on the tick
+    /// it lands, and the listener's release runs once it is unbound; an
+    /// array the app writes reads back through `lumen_signal_get_array`.
+    #[test]
+    fn a_ready_hook_binds_a_listener_that_hears_a_click() {
+        use lumen_core::components::LumenId;
+        use lumen_core::input::{ClickEvent, PointerButton};
+        use lumen_core::prelude::Entity;
+        use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+
+        let _serial = SIGNAL_STATE.lock().unwrap_or_else(|e| e.into_inner());
+        let _events = CURRENT_EVENT.lock().unwrap_or_else(|e| e.into_inner());
+        static CLICKS: AtomicUsize = AtomicUsize::new(0);
+        static RELEASED: AtomicUsize = AtomicUsize::new(0);
+        static TOKEN: AtomicU64 = AtomicU64::new(0);
+        extern "C" fn on_click(_ev: *const LumenEvent, _ud: *mut c_void) {
+            CLICKS.fetch_add(1, Ordering::SeqCst);
+            // Unbinding from inside the listener defers the release until
+            // the call has returned.
+            assert_eq!(lumen_off(TOKEN.load(Ordering::SeqCst)), LumenStatus::Ok);
+            assert_eq!(RELEASED.load(Ordering::SeqCst), 0);
+        }
+        extern "C" fn release(_ud: *mut c_void) {
+            RELEASED.fetch_add(1, Ordering::SeqCst);
+        }
+        extern "C" fn ready(_ud: *mut c_void) {
+            let id = CString::new("btn").unwrap();
+            let mut node = 0;
+            assert_eq!(
+                unsafe { lumen_get_by_id(id.as_ptr(), &mut node) },
+                LumenStatus::Ok
+            );
+            assert_ne!(node, 0, "the tree is queryable in the ready hook");
+            let click = CString::new("click").unwrap();
+            let token = unsafe {
+                lumen_on(
+                    node,
+                    click.as_ptr(),
+                    0,
+                    Some(on_click),
+                    ptr::null_mut(),
+                    Some(release),
+                )
+            };
+            TOKEN.store(token, Ordering::SeqCst);
+        }
+
+        let dir = std::env::temp_dir().join(format!("lumen_ffi_ready_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(dir.join("lumen.toml"), "[mcp]\nport = 0\n").unwrap();
+        std::fs::write(
+            dir.join("src").join("main.lmn"),
+            "<root>\n  <button id=\"btn\" text=\"Go\" />\n</root>\n",
+        )
+        .unwrap();
+        let cdir = CString::new(dir.to_str().unwrap()).unwrap();
+        let app = unsafe { lumen_app_new(cdir.as_ptr()) };
+        assert!(!app.is_null());
+        assert_eq!(
+            unsafe { lumen_app_on_ready(app, Some(ready), ptr::null_mut()) },
+            LumenStatus::Ok
+        );
+        let opts = build_run_options(*unsafe { Box::from_raw(app) });
+        let (mut ecs, _window) = lumen_runtime::build_headless_app(opts).expect("app builds");
+        for _ in 0..3 {
+            ecs.tick();
+        }
+        assert_ne!(TOKEN.load(Ordering::SeqCst), 0, "the ready hook ran");
+
+        let btn: Entity = {
+            let mut q = ecs.world.query::<(Entity, &LumenId)>();
+            q.iter(&ecs.world)
+                .find(|(_, id)| id.0 == "btn")
+                .map(|(e, _)| e)
+                .expect("the button exists")
+        };
+        ecs.world.write_message(ClickEvent {
+            entity: btn,
+            position: Default::default(),
+            button: PointerButton::Primary,
+            local: None,
+        });
+        ecs.tick();
+        assert_eq!(
+            CLICKS.load(Ordering::SeqCst),
+            1,
+            "the listener heard the click"
+        );
+        assert_eq!(
+            RELEASED.load(Ordering::SeqCst),
+            1,
+            "released after the call"
+        );
+
+        // An array written inside the app reaches the read-back cache.
+        let mut row = HashMap::new();
+        row.insert("title".to_string(), "milk".to_string());
+        ecs.world
+            .resource_mut::<lumen_core::signals::ArraySignals>()
+            .set("ffi_app_rows", vec![row]);
+        ecs.tick();
+        let name = CString::new("ffi_app_rows").unwrap();
+        let mut out = LumenValue {
+            kind: LumenKind::Nil,
+            as_: LumenValueData { integer: 0 },
+        };
+        assert_eq!(
+            unsafe { lumen_signal_get_array(name.as_ptr(), &mut out) },
+            LumenStatus::Ok
+        );
+        let rows = lumen_to_script_value(&out);
+        unsafe { lumen_value_free(&mut out) };
+        let ScriptValue::Array(rows) = rows else {
+            panic!("an array");
+        };
+        assert!(
+            matches!(&rows[..], [ScriptValue::Map(m)] if m.get("title") == Some(&ScriptValue::Str("milk".into())))
+        );
+        drop(ecs);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

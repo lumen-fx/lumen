@@ -76,7 +76,7 @@ fn c_abi_event_surface() {
     let mut cap = Capture::default();
     let ud = &mut cap as *mut Capture as *mut c_void;
     let etype = CString::new("click").unwrap();
-    let token = unsafe { lumen_on(btn_handle, etype.as_ptr(), 0, Some(on_click), ud) };
+    let token = unsafe { lumen_on(btn_handle, etype.as_ptr(), 0, Some(on_click), ud, None) };
     assert_ne!(token, 0, "lumen_on returns a token");
 
     // Inject a synthetic click; native bindings fire directly in the driver.

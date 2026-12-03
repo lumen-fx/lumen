@@ -8,11 +8,12 @@ use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::path::PathBuf;
 
 use lumen::{
-    LumenArrayView, LumenClickFn, LumenCloseFn, LumenFn, LumenKind, LumenMapEntry, LumenMapView,
-    LumenStatus, LumenValue, LumenValueData, LumenWatchFn, lumen_app_expose, lumen_app_free,
-    lumen_app_new, lumen_app_on_click, lumen_app_on_close, lumen_app_run_headless,
-    lumen_last_error, lumen_signal_get_str, lumen_signal_set_int64, lumen_signal_set_str,
-    lumen_signal_watch,
+    LumenArrayView, LumenCloseFn, LumenFn, LumenKind, LumenMapEntry, LumenMapView, LumenReadyFn,
+    LumenStatus, LumenTimerFn, LumenValue, LumenValueData, LumenWatchFn, lumen_app_expose,
+    lumen_app_free, lumen_app_new, lumen_app_on_close, lumen_app_on_ready, lumen_app_run_headless,
+    lumen_get_by_id, lumen_last_error, lumen_signal_get_str, lumen_signal_set_int64,
+    lumen_signal_set_str, lumen_signal_unwatch, lumen_signal_watch, lumen_window_clear_timer,
+    lumen_window_set_interval, lumen_window_set_timeout,
 };
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -132,55 +133,133 @@ fn app_new_accepts_valid_dir_and_runs_headless() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-extern "C" fn noop_click(_id: *const c_char, _ud: *mut c_void) {}
+/// What the ready hook saw: `lbl`'s handle, and how many times it ran.
+static READY_NODE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static READY_RUNS: AtomicI64 = AtomicI64::new(0);
+
+extern "C" fn on_ready(_ud: *mut c_void) {
+    READY_RUNS.fetch_add(1, Ordering::SeqCst);
+    let id = CString::new("lbl").unwrap();
+    let mut node = 0u64;
+    assert_eq!(
+        unsafe { lumen_get_by_id(id.as_ptr(), &mut node) },
+        LumenStatus::Ok
+    );
+    READY_NODE.store(node, Ordering::SeqCst);
+}
 
 #[test]
-fn on_click_registration_replaces_and_rejects_nulls() {
+fn ready_hook_fires_once_with_the_tree_queryable() {
     let _isolated = isolate();
-    let dir = write_fixture("onclick");
+    let dir = write_fixture("ready");
     let cdir = CString::new(dir.to_str().unwrap()).unwrap();
     let handle = unsafe { lumen_app_new(cdir.as_ptr()) };
-    assert!(!handle.is_null());
-
-    let id = CString::new("increment").unwrap();
-    let cb: LumenClickFn = noop_click;
-    // First registration.
+    assert!(!handle.is_null(), "{}", last_error());
+    READY_RUNS.store(0, Ordering::SeqCst);
+    READY_NODE.store(0, Ordering::SeqCst);
+    let cb: LumenReadyFn = on_ready;
     assert_eq!(
-        unsafe { lumen_app_on_click(handle, id.as_ptr(), Some(cb), std::ptr::null_mut()) },
-        LumenStatus::Ok
-    );
-    // Second registration for the same id is accepted (replaces).
-    assert_eq!(
-        unsafe { lumen_app_on_click(handle, id.as_ptr(), Some(cb), std::ptr::null_mut()) },
-        LumenStatus::Ok
-    );
-    // Null callback rejected.
-    assert_eq!(
-        unsafe { lumen_app_on_click(handle, id.as_ptr(), None, std::ptr::null_mut()) },
+        unsafe { lumen_app_on_ready(handle, None, std::ptr::null_mut()) },
         LumenStatus::ErrBadArg
     );
-    // Null id rejected.
     assert_eq!(
-        unsafe { lumen_app_on_click(handle, std::ptr::null(), Some(cb), std::ptr::null_mut()) },
-        LumenStatus::ErrBadArg
-    );
-    // Null handle rejected.
-    assert_eq!(
-        unsafe {
-            lumen_app_on_click(
-                std::ptr::null_mut(),
-                id.as_ptr(),
-                Some(cb),
-                std::ptr::null_mut(),
-            )
-        },
+        unsafe { lumen_app_on_ready(std::ptr::null_mut(), Some(cb), std::ptr::null_mut()) },
         LumenStatus::ErrInvalidHandle
     );
-    // Building headless with a registered (never-fired) handler must not
-    // panic - the routing system installs but no input is injected.
     assert_eq!(
-        unsafe { lumen_app_run_headless(handle, 2) },
+        unsafe { lumen_app_on_ready(handle, Some(cb), std::ptr::null_mut()) },
         LumenStatus::Ok
+    );
+    assert_eq!(
+        unsafe { lumen_app_run_headless(handle, 4) },
+        LumenStatus::Ok,
+        "{}",
+        last_error()
+    );
+    assert_eq!(READY_RUNS.load(Ordering::SeqCst), 1, "the hook runs once");
+    assert_ne!(
+        READY_NODE.load(Ordering::SeqCst),
+        0,
+        "get_by_id resolves inside the hook"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+static TICKS: AtomicI64 = AtomicI64::new(0);
+static TIMEOUTS: AtomicI64 = AtomicI64::new(0);
+static RELEASES: AtomicI64 = AtomicI64::new(0);
+static INTERVAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+extern "C" fn on_interval(_ud: *mut c_void) {
+    // Clears itself on the third call, from inside its own callback.
+    if TICKS.fetch_add(1, Ordering::SeqCst) == 2 {
+        lumen_window_clear_timer(INTERVAL.load(Ordering::SeqCst));
+    }
+}
+
+extern "C" fn on_timeout(_ud: *mut c_void) {
+    TIMEOUTS.fetch_add(1, Ordering::SeqCst);
+}
+
+extern "C" fn count_release(_ud: *mut c_void) {
+    RELEASES.fetch_add(1, Ordering::SeqCst);
+}
+
+#[test]
+fn timers_fire_on_the_tick_thread_and_release_once_done() {
+    let _isolated = isolate();
+    let dir = write_fixture("timers");
+    let cdir = CString::new(dir.to_str().unwrap()).unwrap();
+    let handle = unsafe { lumen_app_new(cdir.as_ptr()) };
+    assert!(!handle.is_null(), "{}", last_error());
+    TICKS.store(0, Ordering::SeqCst);
+    TIMEOUTS.store(0, Ordering::SeqCst);
+    RELEASES.store(0, Ordering::SeqCst);
+    let every: LumenTimerFn = on_interval;
+    let once: LumenTimerFn = on_timeout;
+    let interval = unsafe {
+        lumen_window_set_interval(0.0, Some(every), std::ptr::null_mut(), Some(count_release))
+    };
+    assert_ne!(interval, 0);
+    INTERVAL.store(interval, Ordering::SeqCst);
+    let timeout = unsafe {
+        lumen_window_set_timeout(0.0, Some(once), std::ptr::null_mut(), Some(count_release))
+    };
+    assert_ne!(timeout, 0);
+    // A timer that never fires, cleared before the run: released at once.
+    let never = unsafe {
+        lumen_window_set_timeout(
+            3600.0,
+            Some(once),
+            std::ptr::null_mut(),
+            Some(count_release),
+        )
+    };
+    assert_eq!(lumen_window_clear_timer(never), LumenStatus::Ok);
+    assert_eq!(RELEASES.load(Ordering::SeqCst), 1);
+    // A bad delay is refused, and its user data released.
+    let refused = unsafe {
+        lumen_window_set_timeout(-1.0, Some(once), std::ptr::null_mut(), Some(count_release))
+    };
+    assert_eq!(refused, 0);
+    assert_eq!(RELEASES.load(Ordering::SeqCst), 2);
+
+    assert_eq!(
+        unsafe { lumen_app_run_headless(handle, 8) },
+        LumenStatus::Ok,
+        "{}",
+        last_error()
+    );
+    assert_eq!(
+        TICKS.load(Ordering::SeqCst),
+        3,
+        "the interval cleared itself"
+    );
+    assert_eq!(TIMEOUTS.load(Ordering::SeqCst), 1, "a timeout fires once");
+    assert_eq!(
+        RELEASES.load(Ordering::SeqCst),
+        4,
+        "the fired timeout and the cleared interval are released"
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -263,10 +342,8 @@ fn signal_watch_fires_during_headless_run() {
         LumenStatus::Ok
     );
     let cb: LumenWatchFn = record_int_watch;
-    assert_eq!(
-        unsafe { lumen_signal_watch(name.as_ptr(), Some(cb), std::ptr::null_mut()) },
-        LumenStatus::Ok
-    );
+    let token = unsafe { lumen_signal_watch(name.as_ptr(), Some(cb), std::ptr::null_mut(), None) };
+    assert_ne!(token, 0);
 
     let status = unsafe { lumen_app_run_headless(handle, 4) };
     assert_eq!(
@@ -280,6 +357,7 @@ fn signal_watch_fires_during_headless_run() {
         42,
         "the watcher must fire with the seeded value once it commits to the PropertyStore"
     );
+    assert_eq!(lumen_signal_unwatch(token), LumenStatus::Ok);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -327,7 +405,7 @@ fn string_signal_reaches_the_store_during_a_headless_run() {
         LumenStatus::Ok
     );
 
-    // Read back before the run: the setter seeds the process-wide cache.
+    // Read back before the run: the setter records the value at once.
     let mut buf = [0i8; 64];
     let mut out_len: usize = 0;
     assert_eq!(
@@ -342,10 +420,8 @@ fn string_signal_reaches_the_store_during_a_headless_run() {
     );
 
     let cb: LumenWatchFn = record_str_watch;
-    assert_eq!(
-        unsafe { lumen_signal_watch(name.as_ptr(), Some(cb), std::ptr::null_mut()) },
-        LumenStatus::Ok
-    );
+    let token = unsafe { lumen_signal_watch(name.as_ptr(), Some(cb), std::ptr::null_mut(), None) };
+    assert_ne!(token, 0);
     assert_eq!(
         unsafe { lumen_app_run_headless(handle, 4) },
         LumenStatus::Ok,
@@ -357,6 +433,7 @@ fn string_signal_reaches_the_store_during_a_headless_run() {
         Some("from the embedder"),
         "the string setter must commit a string cell the watcher observes"
     );
+    assert_eq!(lumen_signal_unwatch(token), LumenStatus::Ok);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -378,13 +455,13 @@ fn signal_watch_rejects_null_args() {
     let cb: LumenWatchFn = record_int_watch;
     // Null callback rejected.
     assert_eq!(
-        unsafe { lumen_signal_watch(name.as_ptr(), None, std::ptr::null_mut()) },
-        LumenStatus::ErrBadArg
+        unsafe { lumen_signal_watch(name.as_ptr(), None, std::ptr::null_mut(), None) },
+        0
     );
     // Null name rejected.
     assert_eq!(
-        unsafe { lumen_signal_watch(std::ptr::null(), Some(cb), std::ptr::null_mut()) },
-        LumenStatus::ErrBadArg
+        unsafe { lumen_signal_watch(std::ptr::null(), Some(cb), std::ptr::null_mut(), None) },
+        0
     );
 }
 

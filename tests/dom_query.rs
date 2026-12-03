@@ -158,7 +158,7 @@ fn c_abi_dom_query_surface() {
     }
 }
 
-/// The write side over the C-ABI: a `spawn` -> `append` -> `set_attr` chain
+/// The write side over the C-ABI: a `create` -> `append` -> `set_attr` chain
 /// queues the right commands on the external DOM bus (in issue order) for
 /// the runtime to drain. No app runs here, so we assert the queued commands
 /// rather than the applied tree (the applied path is covered by the
@@ -176,8 +176,11 @@ fn c_abi_dom_mutation_round_trip() {
     let parent: LumenNode = 42; // stand-in parent handle
     let mut child: LumenNode = 0;
     unsafe {
-        assert_eq!(lumen_node_spawn(tag.as_ptr(), &mut child), LumenStatus::Ok);
-        assert!(child != 0, "spawn returns a reserved handle synchronously");
+        assert_eq!(
+            lumen_document_create(tag.as_ptr(), &mut child),
+            LumenStatus::Ok
+        );
+        assert!(child != 0, "create returns a reserved handle synchronously");
         assert_eq!(lumen_node_append(parent, child), LumenStatus::Ok);
         assert_eq!(
             lumen_node_set_attr(child, name.as_ptr(), value.as_ptr()),
@@ -186,7 +189,7 @@ fn c_abi_dom_mutation_round_trip() {
     }
 
     let cmds = lumen_script::node_query::drain_external_dom_commands();
-    assert_eq!(cmds.len(), 3, "spawn + append + set_attr");
+    assert_eq!(cmds.len(), 3, "create + append + set_attr");
     assert!(
         matches!(&cmds[0], ScriptCommand::Spawn { tag, reserved } if tag == "button" && *reserved == child)
     );
