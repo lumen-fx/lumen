@@ -495,6 +495,14 @@ and the assets travel. A C++ or Python app reads its markup, stylesheet, and
 scripts at run time, so those files travel with it. What stays behind is the
 source it was compiled from and the build tree that compile left.
 
+Because a C++ or Python app compiles its markup when it starts, its
+[compiler plugins](../reference/lumen-toml.md#plugins) run then too. A
+`version` plugin is resolved from the registry while packaging, for the
+platform being packaged, and its library is staged into a `plugins/`
+subfolder; the app loads it from there and never reaches the network or
+`lpm`. A `path` plugin travels with the app's files when it lives inside the
+app directory. A Rust app's build already ran its plugins, so none travel.
+
 A C++ or Python app gets an engine linked for it the way a markup app does,
 with one difference: its program can drive any subsystem through the C ABI,
 and the source scan cannot read it, so the engine keeps every subsystem an
