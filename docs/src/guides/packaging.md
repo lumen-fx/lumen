@@ -20,7 +20,8 @@ This writes `myapp/dist/myapp/`: a folder holding your app as an executable,
 the Lumen runtime library beside it, `lumen.toml`, and your app's files at the
 same relative paths your markup names them by. Copy that folder to another
 machine, run the executable, and the app starts. Nobody needs Lumen installed,
-and nobody needs a compiler.
+and nobody needs a compiler. On Linux the machine needs glibc 2.36 or newer,
+the same as [Lumen itself](../getting-started/install.md#linux-and-macos).
 
 The Lumen runtime library sits in the folder next to the executable. On
 Linux and macOS the shared engine and the Rust standard library it was built

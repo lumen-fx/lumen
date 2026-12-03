@@ -284,6 +284,9 @@ the loader for. A binary may name a library that sits beside it in the archive
 or one the operating system owns, and nothing else; a reference into the
 target directory that built it passes on the runner and fails everywhere else,
 which is what `.github/scripts/check-toolchain-archive.sh` exists to stop.
+Linux legs also read the glibc symbol versions each shipped binary needs and
+fail on any above 2.36, the supported floor: a binary takes the versions of
+the glibc it was linked against, and the runners carry a newer one.
 `tools/release/release-checklist.md` describes the rest of what a leg does.
 
 ### The engine kit

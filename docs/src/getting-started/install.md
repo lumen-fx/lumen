@@ -31,8 +31,10 @@ Every release publishes a `sha256sums.txt` covering its assets. The installer
 downloads that file first and checks the archive against the line for it;
 anything that does not match is not installed.
 
-Builds are published for Linux and macOS on x86_64 and aarch64. The installer
-needs `curl` or `wget`, and `sha256sum` or `shasum`.
+Builds are published for Linux and macOS on x86_64 and aarch64. The Linux
+builds need glibc 2.36 or newer: Debian 12, Ubuntu 24.04, Fedora 37, or a
+later release. Ubuntu 22.04 and RHEL 9 ship an older glibc and are not
+supported. The installer needs `curl` or `wget`, and `sha256sum` or `shasum`.
 
 Afterwards, `lumenc` lives in `~/.lumen/bin`. If that directory is not on your
 `PATH`, the installer offers to add a line to your shell's startup file, and

@@ -568,6 +568,30 @@ jobs:
           cp LICENSE NOTICE THIRD-PARTY-LICENSES modules-dist/
           tar -czf lumen-modules-${{ matrix.target }}.tar.gz -C modules-dist .
 
+      # Lumen on Linux runs on glibc 2.36 or newer. A binary asks the loader
+      # for the symbol versions of the glibc it was linked against, and these
+      # runners carry a newer one, so nothing but this check holds the floor:
+      # every ELF file the two archives ship is read for the glibc versions it
+      # needs, and one above the floor fails the leg.
+      - name: Check the glibc floor (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          floor=2.36
+          bad=0
+          for file in dist/bin/* modules-dist/bin/*; do
+            [ -f "$file" ] || continue
+            file -b "$file" | grep -q '^ELF' || continue
+            for need in $(readelf -V --wide "$file" |
+              sed -n 's/.*Name: GLIBC_\([0-9][0-9.]*\) .*/\1/p' | sort -u); do
+              if [ "$(printf '%s\n%s\n' "$floor" "$need" | sort -V | tail -n 1)" != "$floor" ]; then
+                echo "$(basename "$file") needs GLIBC_$need, above the $floor floor:" >&2
+                objdump -T "$file" | grep "(GLIBC_$need)" >&2
+                bad=1
+              fi
+            done
+          done
+          exit "$bad"
+
       # The web halves and language descriptors first, from bash: the staging
       # script is the one the Unix legs run, and the shell that runs it is
       # named rather than left to whichever `bash` pwsh would find on PATH.
