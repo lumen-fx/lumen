@@ -1668,7 +1668,7 @@ fn stage_modules(
 
 /// Stage the libraries of the app's registry compiler plugins into
 /// `<out>/plugins/`, each under the platform file name the runtime probes
-/// that directory for ([`crate::plugin_host::staged_registry_plugins`]).
+/// that directory for ([`crate::plugin_host::registry_plugin_libraries`]).
 ///
 /// `lpm` resolved them for the target being packaged, the same resolution
 /// `lumenc run` uses, so the library staged here is that target's build and

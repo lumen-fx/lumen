@@ -105,6 +105,13 @@ Left unset, the library comes from pkg-config's `lumen`. A program linked
 against a library from `LUMEN_LIB_DIR` finds it from the build tree without
 further setup.
 
+A program you launch yourself loads a
+[compiler plugin](../reference/lumen-toml.md#plugins) from the registry only
+from a directory named in `LUMEN_PLUGIN_DIR`, since `lumenc run` builds the
+program but does not start it. Set the variable to the directory holding the
+plugin's library, declare the plugin with a `path` source, or run the
+package `lumenc package` makes, which carries the plugin.
+
 `lumen::App` finds the app by walking up from the executable's directory to
 the nearest `lumen.toml`, so a program built into `build/` finds the app
 directory above it. `app.ready` runs once, on the first tick the element tree

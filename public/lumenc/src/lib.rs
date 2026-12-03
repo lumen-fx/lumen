@@ -276,6 +276,49 @@ pub fn registry_packages(
     )
 }
 
+/// The directories holding the registry compiler plugins of the SDK app in
+/// `dir`, resolved through `lpm` the way [`registry_packages`] resolves them
+/// for a run from source and `lumenc package` for a package, in the order the
+/// app declares them, each once. `lumenc run` hands these to the app's
+/// process in [`app_kind::PLUGIN_DIR_ENV`], since the runtime the app starts
+/// resolves nothing itself. An app with no `version` plugin asks nothing.
+#[cfg(all(feature = "runtime-parse", feature = "dev-run"))]
+pub fn resolve_registry_plugin_dirs(
+    dir: &std::path::Path,
+) -> Result<Vec<std::path::PathBuf>, String> {
+    let cfgs = plugin_host::read_plugin_cfgs(dir)?;
+    if !cfgs
+        .iter()
+        .any(|cfg| matches!(cfg.source, lumenc_plugin::PluginSource::Version(_)))
+    {
+        return Ok(Vec::new());
+    }
+    let resolved = registry_packages(dir, lumen_modules::Target::Desktop)?;
+    let mut dirs: Vec<std::path::PathBuf> = Vec::new();
+    for cfg in &cfgs {
+        let Some(parent) = resolved
+            .compiler_plugins
+            .get(&cfg.name)
+            .and_then(|file| file.parent())
+        else {
+            continue;
+        };
+        if !dirs.iter().any(|d| d == parent) {
+            dirs.push(parent.to_path_buf());
+        }
+    }
+    Ok(dirs)
+}
+
+/// A parser-free compiler reads no `lumen.toml` plugin chain, so it has no
+/// registry plugin to resolve.
+#[cfg(all(not(feature = "runtime-parse"), feature = "dev-run"))]
+pub fn resolve_registry_plugin_dirs(
+    _dir: &std::path::Path,
+) -> Result<Vec<std::path::PathBuf>, String> {
+    Ok(Vec::new())
+}
+
 /// Run a markup app, injecting the compiler's default parser. See
 /// [`lumen_runtime::run_app`].
 #[cfg(feature = "dev-run")]

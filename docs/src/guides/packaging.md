@@ -502,6 +502,9 @@ platform being packaged, and its library is staged into a `plugins/`
 subfolder; the app loads it from there and never reaches the network or
 `lpm`. A `path` plugin travels with the app's files when it lives inside the
 app directory. A Rust app's build already ran its plugins, so none travel.
+Run from source, a Python app gets the same plugins from `lumenc run`, which
+resolves them for this machine and names their directories in
+`LUMEN_PLUGIN_DIR`, leaving them in `lpm`'s cache.
 
 A C++ or Python app gets an engine linked for it the way a markup app does,
 with one difference: its program can drive any subsystem through the C ABI,
