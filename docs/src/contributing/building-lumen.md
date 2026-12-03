@@ -286,7 +286,10 @@ target directory that built it passes on the runner and fails everywhere else,
 which is what `.github/scripts/check-toolchain-archive.sh` exists to stop.
 Linux legs also read the glibc symbol versions each shipped binary needs and
 fail on any above 2.36, the supported floor: a binary takes the versions of
-the glibc it was linked against, and the runners carry a newer one.
+the glibc it was linked against, and the runners carry a newer one. The
+production server and the crash helper link the Rust standard library
+statically, which binds its process-spawning calls to the building glibc, so
+the Linux legs build those two in a Debian 12 container.
 `tools/release/release-checklist.md` describes the rest of what a leg does.
 
 ### The engine kit

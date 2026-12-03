@@ -17,10 +17,10 @@
 #   docker build -f web/server/Dockerfile -t lumen-server:local ctx
 #
 # The base carries glibc, libgcc_s and CA certificates and nothing else: no
-# shell, no package manager. Its glibc has to be at least as new as the one on
-# the runner that linked the binary (Ubuntu 24.04, pinned in
-# build-toolchain.yml), which is why it is the Debian 13 image and not the
-# Debian 12 one. The nonroot tag runs as uid 65532. The base is pinned by
+# shell, no package manager. Its glibc has to be at least as new as the one
+# that linked the binary, which build-toolchain.yml does in a Debian 12
+# container (glibc 2.36), so this base or any later one runs it. The nonroot
+# tag runs as uid 65532. The base is pinned by
 # digest, so a rebuild of one release gets the base it was tested with; move
 # the digest on purpose, with `docker buildx imagetools inspect
 # gcr.io/distroless/cc-debian13:nonroot`.
