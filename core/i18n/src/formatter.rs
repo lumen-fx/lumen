@@ -9,12 +9,12 @@
 //!   parameterized with `fieldsets::YMD::medium()` etc. The Gregorian
 //!   calendar is implicit; non-Gregorian calendars (e.g. `ja-u-ca-japanese`)
 //!   come along automatically when the locale tag asks for them.
-//! - Currency - CLDR-driven via [`icu::experimental::dimension::currency::formatter::CurrencyFormatter`]
-//!   (behind the `icu` umbrella's `unstable` feature). A
+//! - Currency - CLDR-driven via [`icu_experimental::dimension::currency::formatter::CurrencyFormatter`]
+//!   (ICU4X's experimental component). A
 //!   `CurrencyFormatter` is bound to one ISO-4217 code, so
 //!   [`LocaleFormatter`] builds them on demand and keeps them in a
 //!   per-locale cache.
-//! - Relative time - CLDR-driven via [`icu::experimental::relativetime::RelativeTimeFormatter`],
+//! - Relative time - CLDR-driven via [`icu_experimental::relativetime::RelativeTimeFormatter`],
 //!   one formatter per unit.
 //!
 //! [`format_spec`] is the one place a spec string becomes formatted text.
@@ -29,22 +29,22 @@ use std::str::FromStr;
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use fixed_decimal::FloatPrecision;
-use icu::calendar::Date;
-use icu::datetime::DateTimeFormatter;
-use icu::datetime::fieldsets;
-use icu::datetime::input::{DateTime as IcuDateTime, Time as IcuTime};
-use icu::decimal::DecimalFormatter;
-use icu::decimal::input::Decimal;
-use icu::decimal::options::DecimalFormatterOptions;
-use icu::experimental::dimension::currency::CurrencyType;
-use icu::experimental::dimension::currency::formatter::{
+use icu_calendar::Date;
+use icu_datetime::DateTimeFormatter;
+use icu_datetime::fieldsets;
+use icu_datetime::input::{DateTime as IcuDateTime, Time as IcuTime};
+use icu_decimal::DecimalFormatter;
+use icu_decimal::input::Decimal;
+use icu_decimal::options::DecimalFormatterOptions;
+use icu_experimental::dimension::currency::CurrencyType;
+use icu_experimental::dimension::currency::formatter::{
     CurrencyFormatter, CurrencyFormatterPreferences,
 };
-use icu::experimental::dimension::currency::options::CurrencyFormatterOptions;
-use icu::experimental::relativetime::{
+use icu_experimental::dimension::currency::options::CurrencyFormatterOptions;
+use icu_experimental::relativetime::{
     RelativeTimeFormatter, RelativeTimeFormatterOptions, options::Numeric,
 };
-use icu::locale::Locale;
+use icu_locale::Locale;
 use thiserror::Error;
 use unic_langid::LanguageIdentifier;
 
@@ -255,7 +255,7 @@ impl LocaleFormatter {
     /// time, at the call that needs it.
     pub fn try_new(lang: LanguageIdentifier) -> Result<Self, FormatterError> {
         // `unic_langid::LanguageIdentifier` (Fluent's tag type) and
-        // `icu::locale::Locale` (ICU4X's tag type) are not the same
+        // `icu_locale::Locale` (ICU4X's tag type) are not the same
         // Rust type, but both parse the same BCP-47 string. We round-
         // trip through the textual form to bridge them - cheap (one
         // alloc) and keeps the rest of the crate single-typed on the

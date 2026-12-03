@@ -654,25 +654,32 @@ opener = "0.8"
 # against `cssparser` tokens at much lower wire-up cost.
 cssparser = "0.37"
 
-# Internationalization (W5.7 / W5.8). Fluent for translation; ICU4X
-# umbrella for locale-aware number / date / currency / relative-time
-# formatting. The `unstable` feature pulls in `icu_experimental`
-# (currency formatter + relative-time formatter; named `experimental`
-# before icu 2.2); the `sync` feature swaps internal Rcs for Arcs so baked-data
+# Internationalization (W5.7 / W5.8). Fluent for translation; the ICU4X
+# component crates lumen-i18n formats with: calendar + datetime for dates and
+# times, decimal for numbers, locale for the tag type, and experimental for
+# the currency and relative-time formatters. Named one by one rather than
+# through the `icu` umbrella, which also brings the collator and the
+# segmenter and their baked data into every engine that links lumen-i18n.
+# Each crate's default features carry its baked (compiled) data. The `sync`
+# feature on icu_provider swaps internal Rcs for Arcs so baked-data
 # DataPayloads inside formatters become Send + Sync, which bevy_ecs
 # `Resource` requires. The `ryu` feature enables `Decimal::try_from_f64`.
 fluent = "0.17"
 fluent-bundle = "0.16"
 unic-langid = "0.9"
-# Exact pin, on purpose. `unstable` pulls `icu_experimental`, which makes
-# no API promise and which the umbrella tracks with a `~` requirement, so
-# a caret range here lets an unlocked build (`cargo install --git`, which
-# ignores Cargo.lock) pick up an experimental release the source does not
-# compile against. Bump deliberately, with the currency / relative-time
-# call sites in lumen-i18n.
-icu = { version = "=2.3.0", features = ["unstable", "sync"] }
+icu_calendar = "2.3.0"
+icu_datetime = "2.3.0"
+icu_decimal = "2.3.0"
+icu_locale = "2.3.0"
+icu_provider = { version = "2.3.0", features = ["sync"] }
+# Exact pin, on purpose. `icu_experimental` makes no API promise, so a caret
+# range here lets an unlocked build (`cargo install --git`, which ignores
+# Cargo.lock) pick up an experimental release the source does not compile
+# against. Bump deliberately, with the currency / relative-time call sites in
+# lumen-i18n.
+icu_experimental = "=0.6.0"
 # Separate pin so the `ryu` feature on `fixed_decimal` is enabled -
-# the icu umbrella doesn't re-export it, and Decimal::try_from_f64 is
+# icu_decimal doesn't turn it on, and Decimal::try_from_f64 is
 # gated behind it. Both icu_decimal and this pin resolve to the same
 # fixed_decimal 0.7.x major.
 fixed_decimal = { version = "0.7", features = ["ryu"] }
