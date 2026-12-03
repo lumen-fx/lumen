@@ -401,12 +401,7 @@ fn python_specs(dir: &Path, mode: Mode) -> Result<Vec<CommandSpec>, String> {
 /// holding the runtime library.
 pub const LIB_DIR_ENV: &str = "LUMEN_LIB_DIR";
 
-/// The variable naming the directories an SDK app's registry compiler
-/// plugins sit in, as a list in the platform's `PATH` syntax (`:` apart, `;`
-/// on Windows). `lumenc run` resolves the plugins through `lpm` and points
-/// this at the directories `lpm` keeps them in; the runtime searches it before
-/// the `plugins/` folder `lumenc package` stages.
-pub const PLUGIN_DIR_ENV: &str = "LUMEN_PLUGIN_DIR";
+pub use lumen_modules::PLUGIN_DIR_ENV;
 
 /// The [`PLUGIN_DIR_ENV`] setting that hands `dirs` to an SDK app's process,
 /// or `None` when there is nothing to hand over or the variable is set

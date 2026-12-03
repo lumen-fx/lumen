@@ -142,6 +142,13 @@ impl ResolvedModules {
     }
 }
 
+/// The variable naming the directories an SDK app's registry compiler
+/// plugins sit in, as a list in the platform's `PATH` syntax (`:` apart, `;`
+/// on Windows). `lumenc run` resolves the plugins through `lpm` and points
+/// this at the directories `lpm` keeps them in; the runtime searches it before
+/// the `plugins/` folder `lumenc package` stages.
+pub const PLUGIN_DIR_ENV: &str = "LUMEN_PLUGIN_DIR";
+
 /// The directories Lumen's shared libraries, its runtime modules and the data
 /// that travels beside them are looked for in, in order: `explicit` (a
 /// `--lib-dir` flag), the directory of the running executable, the directory
