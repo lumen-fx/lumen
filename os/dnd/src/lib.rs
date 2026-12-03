@@ -276,7 +276,7 @@ impl DropEffect {
 /// Translate inbound platform `FileDropped` events into [`DropAccepted`]
 /// when the target carries a [`DropAccept`] filter. Targets without a
 /// `DropAccept` keep the old "accept anything" behaviour, so
-/// `apps/drop-target` keeps working.
+/// `fixtures/drop-target` keeps working.
 ///
 /// This is the inbound half, the drag the platform hands the window. The
 /// in-app half - a drag that starts on a [`DragSource`] in the same app -
@@ -339,7 +339,7 @@ pub struct ActiveDragData {
 /// the source's advertised `effects` are intersected with the target's
 /// [`DropAccept::effects`], then [`DropEffect::pick`] resolves the single
 /// action. A target with no [`DropAccept`] keeps the legacy "accept
-/// anything, Copy" behaviour so the file-drop path and `apps/drop-target`
+/// anything, Copy" behaviour so the file-drop path and `fixtures/drop-target`
 /// are unchanged.
 #[allow(clippy::type_complexity)]
 fn topmost_target(

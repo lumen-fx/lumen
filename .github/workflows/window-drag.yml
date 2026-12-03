@@ -16,8 +16,8 @@ on:
     paths:
       - std/dock/**
       - backends/window-winit/**
-      - backends/window-winit-drag/**
-      - capabilities/window-winit-drag/**
+      - backends/window-winit/drag/**
+      - capabilities/window-winit/drag/**
       - core/src/surface_drag.rs
       - core/src/window_backend.rs
       - fixtures/dock-drag/**

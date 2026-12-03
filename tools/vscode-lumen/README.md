@@ -145,6 +145,3 @@ cargo build -p lumen-lsp -p lumenc   # binaries land in target/{debug,release}
 
 If `lumen-lsp` cannot be found, syntax highlighting still works and a status-bar
 item plus a notification point you at `lumen.serverPath`.
-
-See [`DESIGN.md`](DESIGN.md) for the architecture and the Slint and
-rust-analyzer inspirations.

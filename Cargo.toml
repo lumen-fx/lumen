@@ -149,6 +149,9 @@ resolver = "2"
 # `src`/`tests` directories.
 members = [
     "capabilities/*",
+    # The cross-window drag half of the winit backend, nested in the crate it
+    # extends, and its registration mark.
+    "capabilities/window-winit/drag",
     "core",
     "core/animations",
     "core/assets",
@@ -158,7 +161,6 @@ members = [
     "core/input",
     "core/ir",
     "core/launcher",
-    "core/mcp",
     "core/module-registry",
     "core/modules",
     "core/paint",
@@ -180,6 +182,7 @@ members = [
     "web/server",
     "web/ssr",
     "backends/*",
+    "backends/window-winit/drag",
     "dev/*",
     "os/*",
     "os/crash/helper",
@@ -200,7 +203,7 @@ members = [
     "public/lumen-module",
     "public/lumen-module/macros",
     "public/lumen-module/fixture",
-    "public/lumen-module/fixture-host",
+    "public/lumen-module/fixture/host",
     "public/lumen-plugin",
     "public/lumen-plugin/fixture",
     "public/lumenc",
@@ -283,7 +286,7 @@ lumen-ir = { path = "core/ir" }
 lumen-js = { path = "std/js", default-features = false }
 lumen-layout-taffy = { path = "backends/layout-taffy" }
 lumen-lua = { path = "std/lua", default-features = false }
-lumen-mcp = { path = "core/mcp" }
+lumen-mcp = { path = "dev/mcp" }
 lumen-animations = { path = "core/animations" }
 lumen-animations-capability = { path = "capabilities/animations" }
 # The module SDK. Defaults off: a module crate forwards its own `engine-dylib`
@@ -307,7 +310,7 @@ lumen-render-gpu-capability = { path = "capabilities/render-gpu" }
 lumen-render-cpu-capability = { path = "capabilities/render-cpu" }
 lumen-layout-taffy-capability = { path = "capabilities/layout-taffy" }
 lumen-window-winit-capability = { path = "capabilities/window-winit" }
-lumen-window-winit-drag-capability = { path = "capabilities/window-winit-drag" }
+lumen-window-winit-drag-capability = { path = "capabilities/window-winit/drag" }
 lumen-capability-macros = { path = "core/capability/macros" }
 lumen-module-registry = { path = "core/module-registry" }
 lumen-modules = { path = "core/modules" }
@@ -358,7 +361,7 @@ lumen-websocket = { path = "std/websocket", default-features = false }
 lumen-widget = { path = "core/widget" }
 lumen-widget-macros = { path = "core/widget/macros" }
 lumen-window-winit = { path = "backends/window-winit" }
-lumen-window-winit-drag = { path = "backends/window-winit-drag" }
+lumen-window-winit-drag = { path = "backends/window-winit/drag" }
 # A default lumenc links the whole runtime. The launcher stub and the LSP each
 # take one feature of it instead, so defaults are off here and the engine, which
 # wants the parser, asks for them back.

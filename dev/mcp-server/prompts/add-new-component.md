@@ -31,8 +31,8 @@ world.
 - Two-world split: components mutating render-only data go in
   `app.render_world`, not `app.world`. Cross-world data passes through
   the extract step.
-- Snapshot coverage: add the new component to `core/mcp/src/plugin.rs`
-  (the `snap_*` sweeps) and `core/mcp/src/snapshot.rs` (an `EntityInspect`
+- Snapshot coverage: add the new component to `dev/mcp/src/plugin.rs`
+  (the `snap_*` sweeps) and `dev/mcp/src/snapshot.rs` (an `EntityInspect`
   field) so MCP introspection sees it from day one.
 - Docs: document the new tag or attribute on the reference page that owns it,
   in the same change.

@@ -33,7 +33,7 @@ External scripts
       (tag_name))))
 
 ================================================================================
-Inline body (apps/scroll-tiles/main.lmn)
+Inline body (fixtures/scroll-tiles/src/main.lmn)
 ================================================================================
 
 <root>
