@@ -214,9 +214,9 @@ impl Signals<'_> {
 
     // -- File-based-pages navigation ------------------------------------------
     //
-    // Navigation rides the shared `lumen_core::nav` bus - the SAME command
-    // surface the script `page()` builtin and the C-ABI `lumen_navigate`
-    // reach. A system navigates by calling these; the runtime's resolver
+    // Navigation rides the shared `lumen_core::nav` bus, the command
+    // surface the script `page()` builtin and the C-ABI
+    // `lumen_window_set_href` reach. A system navigates by calling these; the runtime's resolver
     // switches the active page (and its `route.path` / `route.segment`
     // signals) on the next tick.
 
