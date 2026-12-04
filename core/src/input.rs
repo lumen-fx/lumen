@@ -1081,7 +1081,10 @@ pub fn reconcile_chain<M: Component + Default>(
         .filter(|e| !want.contains(e))
         .map(|e| (parents.iter_ancestors(e).count(), e))
         .collect();
-    stale.sort_unstable_by(|a, b| b.cmp(a));
+    // Deepest first.
+    crate::order::sort_by_rank(&mut stale, |&(depth, e)| {
+        !crate::order::rank_then_entity(depth as u32, e)
+    });
     for (_, e) in stale {
         commands.entity(e).try_remove::<M>();
     }

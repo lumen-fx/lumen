@@ -955,11 +955,13 @@ impl ScriptValue {
                 format!("[{}]", parts.join(", "))
             }
             Self::Map(m) => {
-                let mut keys: Vec<&String> = m.keys().collect();
+                // Owned keys: the runtime already carries a sort of `String`;
+                // one of `&String` would be another copy of it.
+                let mut keys: Vec<String> = m.keys().cloned().collect();
                 keys.sort();
                 let parts: Vec<String> = keys
                     .iter()
-                    .map(|k| format!("{}: {}", k, m[*k].stringify()))
+                    .map(|k| format!("{}: {}", k, m[k].stringify()))
                     .collect();
                 format!("{{{}}}", parts.join(", "))
             }

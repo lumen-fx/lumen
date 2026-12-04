@@ -340,7 +340,7 @@ pub enum MenuEntrySpec {
 }
 
 /// One node in the IR tree.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub struct Element {
     /// Tag name (`root`, `column`, `tile`, `label`, ...).
     pub tag: String,
@@ -384,6 +384,20 @@ pub struct FragmentUse {
     /// slot. The children themselves stay on [`Element::children`]; this
     /// says they are slot content rather than the element's own subtree.
     pub slot_children: bool,
+}
+
+/// Written out so the attribute bag goes through
+/// [`Attributes::boxed_clone`].
+impl Clone for Element {
+    fn clone(&self) -> Self {
+        Self {
+            tag: self.tag.clone(),
+            attrs: self.attrs.boxed_clone(),
+            children: self.children.clone(),
+            interpolations: self.interpolations.clone(),
+            frag_use: self.frag_use.clone(),
+        }
+    }
 }
 
 impl Default for Element {
@@ -1486,6 +1500,17 @@ pub struct Attributes {
     /// for the tag. `Some` with an empty list is a custom element written
     /// without attributes, which still gets its widget.
     pub widget_attributes: Option<Vec<(String, String)>>,
+}
+
+impl Attributes {
+    /// A boxed copy of the bag, as [`Element::attrs`] holds it. Prefer it
+    /// to cloning a `Box<Attributes>`: the bag's clone is large, and a box's
+    /// clone gets a second copy of it inlined, which the web runtime pays
+    /// for in bytes.
+    #[inline(never)]
+    pub fn boxed_clone(&self) -> Box<Self> {
+        Box::new(self.clone())
+    }
 }
 
 /// One attribute of a fragment body element, kept as authored.

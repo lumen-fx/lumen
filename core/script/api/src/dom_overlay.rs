@@ -23,7 +23,7 @@
 //! subtrees appear on the next tick; a clone shows its own node at once and
 //! its subtree on the next tick.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use bevy_ecs::entity::Entity;
@@ -623,16 +623,14 @@ impl Tree {
 
     /// Whether `node` is `of` or one of its ancestors.
     fn is_ancestor(&self, node: u64, of: u64) -> bool {
+        // A chain longer than the tree has records is a cycle: stop there.
         let mut cur = Some(of);
-        let mut seen = HashSet::new();
-        while let Some(h) = cur {
-            if h == node {
-                return true;
+        for _ in 0..=self.records.len() {
+            match cur {
+                Some(h) if h == node => return true,
+                Some(h) => cur = self.parent_of(h),
+                None => return false,
             }
-            if !seen.insert(h) {
-                return false;
-            }
-            cur = self.parent_of(h);
         }
         false
     }

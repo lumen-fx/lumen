@@ -200,9 +200,11 @@ pub fn frames_of(value: &ScriptValue) -> Result<Vec<ScriptFrame>, String> {
                 return Err("animations::animate: each keyframe must be a map".to_string());
             };
             let mut out = ScriptFrame::default();
-            let mut keys: Vec<&String> = map.keys().collect();
+            // Owned keys: the runtime already carries a sort of `String`;
+            // one of `&String` would be another copy of it.
+            let mut keys: Vec<String> = map.keys().cloned().collect();
             keys.sort();
-            for key in keys {
+            for key in &keys {
                 let value = &map[key];
                 match key.as_str() {
                     "offset" => {
