@@ -1610,9 +1610,10 @@ enum Shape {
 /// only: a runtime module loads beside a Windows executable into nothing, so
 /// `dependency_refusal` stops the package before any of this runs.
 ///
-/// For a target other than this machine's, a `bundled` library comes from the
-/// release's modules archive for that target, fetched and cached the way the
-/// target's toolchain files are, and a `path` source is refused up front.
+/// A `bundled` library is looked for where the target's toolchain files are,
+/// and otherwise comes from the release's modules archive for the target,
+/// fetched and cached the way those files are. For a target other than this
+/// machine's, a `path` source is refused up front.
 fn stage_modules(
     src: &Path,
     out: &Path,
@@ -1629,7 +1630,7 @@ fn stage_modules(
         return Ok(0);
     }
     let modules_dir = out.join("modules");
-    let mut cross_modules = None;
+    let mut release_modules = None;
     let mut staged = 0usize;
     for dep in &deps.0 {
         let staged_name = module_file_names(&dep.name, target)
@@ -1638,23 +1639,8 @@ fn stage_modules(
             .expect("a name always has at least one spelling");
         let file = match &dep.source {
             ModuleSource::Path(declared) => resolve_module_path(src, declared, &dep.name)?,
-            ModuleSource::Bundled if target != Target::host() => {
-                cross_bundled_module(&dep.name, target, lib_dir, deps, &mut cross_modules)?
-            }
             ModuleSource::Bundled => {
-                let dirs = search_dirs(lib_dir, true);
-                library_spellings(&dep.name)
-                    .iter()
-                    .flat_map(|name| dirs.iter().map(move |dir| dir.join(name)))
-                    .find(|candidate| candidate.is_file())
-                    .ok_or_else(|| {
-                        format!(
-                            "dependency '{}': no bundled module library found beside this \
-                             toolchain. Looked in: {}.",
-                            dep.name,
-                            searched(&dirs)
-                        )
-                    })?
+                bundled_module(&dep.name, target, lib_dir, deps, &mut release_modules)?
             }
             ModuleSource::Version(req) => match resolved.modules.get(&dep.name) {
                 Some(file) => file.clone(),
@@ -1706,60 +1692,63 @@ fn find_in_dir(dir: &Path, names: &[String]) -> Option<PathBuf> {
         .find(|c| c.is_file())
 }
 
-/// The release modules archive a cross-target package stages `bundled`
-/// dependencies from, resolved at most once per package and downloaded at
-/// most once per cache.
-struct CrossModules {
+/// The release modules archive a package stages `bundled` dependencies from
+/// when no directory on this machine holds them, resolved at most once per
+/// package and downloaded at most once per cache.
+struct ReleaseModules {
     version: Release,
     dir: PathBuf,
     fetched: bool,
 }
 
-/// Resolve a `bundled` module for a target other than this machine's. The
-/// `--lib-dir` flag wins when it holds the library; otherwise the modules
+/// Resolve a `bundled` module for `target`. The directories the target's
+/// toolchain files are searched in answer first (for this machine's own
+/// platform that includes the ones beside `lumenc`); otherwise the modules
 /// archive the release publishes for the target answers, cached and fetched
 /// exactly the way the target's toolchain archive is. A module the archive
 /// does not carry fails the package naming both.
-fn cross_bundled_module(
+fn bundled_module(
     name: &str,
     target: Target,
     lib_dir: Option<&Path>,
     deps: &DependenciesCfg,
-    cross: &mut Option<CrossModules>,
+    release_modules: &mut Option<ReleaseModules>,
 ) -> Result<PathBuf, String> {
     let names = module_file_names(name, target);
-    let dirs = search_dirs(lib_dir, false);
+    let dirs = search_dirs(lib_dir, target == Target::host());
     if let Some(hit) = dirs.iter().find_map(|dir| find_in_dir(dir, &names)) {
         return Ok(hit);
     }
-    let cross = match cross {
-        Some(cross) => cross,
+    let cached = match release_modules {
+        Some(cached) => cached,
         None => {
             let (version, dir) = component_cache(target.name).map_err(|why| {
                 format!(
-                    "dependency '{name}': no {} module library on this machine, and none \
-                     could be fetched: {why}. Pass --lib-dir at a directory holding it.",
-                    target.name
+                    "dependency '{name}': no {} module library on this machine (looked in: \
+                     {}), and none could be fetched: {why}. Pass --lib-dir at a directory \
+                     holding it.",
+                    target.name,
+                    searched(&dirs)
                 )
             })?;
-            cross.insert(CrossModules {
+            release_modules.insert(ReleaseModules {
                 version,
                 dir,
                 fetched: false,
             })
         }
     };
-    if let Some(hit) = find_in_dir(&cross.dir, &names) {
+    if let Some(hit) = find_in_dir(&cached.dir, &names) {
         return Ok(hit);
     }
-    if !cross.fetched {
-        fetch_modules_archive(&cross.version, target, &cross.dir, deps)?;
-        cross.fetched = true;
-        if let Some(hit) = find_in_dir(&cross.dir, &names) {
+    if !cached.fetched {
+        fetch_modules_archive(&cached.version, target, &cached.dir, deps)?;
+        cached.fetched = true;
+        if let Some(hit) = find_in_dir(&cached.dir, &names) {
             return Ok(hit);
         }
     }
-    Err(missing_from_archive(name, target, &cross.version, &names))
+    Err(missing_from_archive(name, target, &cached.version, &names))
 }
 
 /// A module the release's modules archive does not carry. Naming the archive
@@ -2271,26 +2260,33 @@ struct Toolchain {
     stub: PathBuf,
     lib: PathBuf,
     dir: PathBuf,
+    /// Whether the files came from a published release (the download
+    /// cache) rather than from a directory on this machine.
+    from_release: bool,
 }
 
 /// Find the launcher stub and the shared runtime library for `target`.
 ///
-/// `--lib-dir` wins outright. Otherwise a package for this machine's own
-/// platform uses the files shipped with the running `lumenc`, which is what an
-/// installed toolchain has beside it and what `LUMEN_LIB_DIR` points at in a
-/// source tree. A package for another platform comes from the cache for the
-/// release [`release::resolve`] names, and is fetched from that release when
-/// the cache is empty.
+/// The directories [`search_dirs`] lists come first: `--lib-dir`, and for
+/// this machine's own platform the files shipped with the running `lumenc`
+/// (what an installed toolchain has beside it) and `LUMEN_LIB_DIR` (a source
+/// tree's build). When none holds them, they come from the cache for the
+/// release [`release::resolve`] names, and are fetched from that release when
+/// the cache is empty. That is the only way another platform's files arrive,
+/// and it is how a `lumenc` with nothing beside it, such as a `cargo install`,
+/// packages for its own.
 ///
-/// A library for another platform is checked for reading the artifact format
-/// this `lumenc` writes; one that does not is refused.
+/// A library for another platform, or one that came from a release, is
+/// checked for reading the artifact format this `lumenc` writes; one that
+/// does not is refused.
 fn locate_toolchain(target: Target, lib_dir: Option<&Path>) -> Result<Toolchain, String> {
     let toolchain = find_toolchain(target, lib_dir)?;
     // Another platform's library is one the app is never run against here,
-    // so a format it cannot read would only show on the machine the package
-    // is shipped to. It is checked before anything is written. This
-    // platform's comes with the installation that built the artifact.
-    if target != Target::host() {
+    // and a release's may not be the build of this `lumenc`, so a format it
+    // cannot read would only show on the machine the package is shipped to.
+    // It is checked before anything is written. This platform's files beside
+    // this `lumenc` come with the installation that builds the artifact.
+    if target != Target::host() || toolchain.from_release {
         crate::package::runtime_format::check_library(&toolchain.lib)?;
     }
     Ok(toolchain)
@@ -2307,60 +2303,47 @@ fn find_toolchain(target: Target, lib_dir: Option<&Path>) -> Result<Toolchain, S
             stub: dir.join(&wanted[0]),
             lib: dir.join(&wanted[1]),
             dir,
+            from_release: false,
         });
     }
-    // Another platform's files are not on this machine until they are
-    // fetched; this machine's own come with the installation, so an empty
-    // search there is a real failure rather than a cache miss.
-    if target != Target::host() {
-        let (version, dir) = component_cache(target.name)
-            .map_err(|why| cannot_fetch(&wanted, Some(target.name), &dirs, &why))?;
-        // The script standard library is part of what a package takes from
-        // here, so a cache an older lumenc filled without it is as incomplete
-        // as an empty one. A fetch always leaves the tree's root behind, so a
-        // release that carries no library answers from the cache rather than
-        // being downloaded again for every package.
-        if first_dir_with(std::slice::from_ref(&dir), &wanted).is_none()
-            || !dir.join(SCRIPT_LIBRARY_DIR).is_dir()
-        {
-            let optional: Vec<String> = dynamic_runtime_patterns(target)
-                .into_iter()
-                .chain(std::iter::once(target.crash_helper_name()))
-                .chain(license_members())
-                .collect();
-            fetch_release_files(
-                &version,
-                &target.archive_name(),
-                &Members {
-                    wanted: &wanted,
-                    optional: &optional,
-                    trees: &[SCRIPT_LIBRARY_DIR],
-                    layout: Unpack::Flat,
-                },
-                &dir,
-                &format!(
-                    "A release older than app packaging ships no launcher; build the {} files \
-                     yourself and pass --lib-dir instead.",
-                    target.name
-                ),
-            )?;
-        }
-        return Ok(Toolchain {
-            stub: dir.join(&wanted[0]),
-            lib: dir.join(&wanted[1]),
-            dir,
-        });
+    let (version, dir) = component_cache(target.name)
+        .map_err(|why| cannot_fetch(&wanted, Some(target.name), &dirs, &why))?;
+    // The script standard library is part of what a package takes from
+    // here, so a cache an older lumenc filled without it is as incomplete as
+    // an empty one. A fetch always leaves the tree's root behind, so a
+    // release that carries no library answers from the cache rather than
+    // being downloaded again for every package.
+    if first_dir_with(std::slice::from_ref(&dir), &wanted).is_none()
+        || !dir.join(SCRIPT_LIBRARY_DIR).is_dir()
+    {
+        let optional: Vec<String> = dynamic_runtime_patterns(target)
+            .into_iter()
+            .chain(std::iter::once(target.crash_helper_name()))
+            .chain(license_members())
+            .collect();
+        fetch_release_files(
+            &version,
+            &target.archive_name(),
+            &Members {
+                wanted: &wanted,
+                optional: &optional,
+                trees: &[SCRIPT_LIBRARY_DIR],
+                layout: Unpack::Flat,
+            },
+            &dir,
+            &format!(
+                "A release older than app packaging ships no launcher; build the {} files \
+                 yourself and pass --lib-dir instead.",
+                target.name
+            ),
+        )?;
     }
-
-    Err(format!(
-        "cannot find {} and {} for {}. Looked in: {}. Set LUMEN_LIB_DIR (or pass \
-         --lib-dir) to the directory holding them; in a Lumen source tree that is \
-         target/release after `cargo build --release -p lumen-launcher -p lumen`.",
-        wanted[0],
-        wanted[1],
-        target.name,
-        searched(&dirs)
-    ))
+    Ok(Toolchain {
+        stub: dir.join(&wanted[0]),
+        lib: dir.join(&wanted[1]),
+        dir,
+        from_release: true,
+    })
 }
 
 /// The prebuilt runtime a web build copies beside the pages it emits.
@@ -4093,25 +4076,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
-    /// This machine's own files come with the installation, so an empty search
-    /// is a failure rather than a reason to download: the error names the
-    /// files, the directories it looked in, and how to point at them.
-    #[test]
-    fn this_machines_own_platform_is_never_fetched() {
-        let host = Target::host();
-        let empty = std::env::temp_dir().join(format!("lumen-empty-{}", std::process::id()));
-        std::fs::create_dir_all(&empty).expect("mkdir");
-
-        let error = locate_toolchain(host, Some(&empty)).expect_err("the directory is empty");
-        assert!(error.contains(&host.stub_name()), "{error}");
-        assert!(error.contains(host.lib_name()), "{error}");
-        assert!(error.contains(host.name), "{error}");
-        assert!(error.contains(&empty.display().to_string()), "{error}");
-        assert!(error.contains("LUMEN_LIB_DIR"), "{error}");
-
-        let _ = std::fs::remove_dir_all(&empty);
-    }
-
     /// The checksum decides whether anything is installed at all, so the
     /// verified path and every way it can fail are checked with the bytes in
     /// hand rather than over a network.
@@ -4475,6 +4439,7 @@ mod tests {
                 stub: tmp.join("unused"),
                 lib: source,
                 dir: tmp.clone(),
+                from_release: false,
             },
         )
         .expect("copy");

@@ -854,6 +854,180 @@ fn a_cross_target_package_that_cannot_read_the_releases_page_says_so() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// This machine's platform name, as `--target` spells it.
+fn host_target() -> String {
+    let os = if cfg!(target_os = "windows") {
+        "windows"
+    } else if cfg!(target_os = "macos") {
+        "macos"
+    } else {
+        "linux"
+    };
+    format!("{os}-{}", std::env::consts::ARCH)
+}
+
+/// Put `from` at `to`: a hard link when both sit on one filesystem, which
+/// saves copying a debug `lumenc`, and a copy otherwise.
+fn link_or_copy(from: &Path, to: &Path) {
+    if std::fs::hard_link(from, to).is_err() {
+        std::fs::copy(from, to).expect("copy file");
+    }
+}
+
+/// A `lumenc` with no launcher and no runtime library beside it, as a
+/// `cargo install` leaves it, packages for its own platform from the release
+/// it belongs to, through the cache a `--target` package fills. Files beside
+/// `lumenc` still win when they are there.
+///
+/// No network is used: an install receipt names the release, so nothing asks
+/// the releases page which one it is, and the cache already holds that
+/// release's files, so nothing is downloaded. The repository is one that
+/// cannot exist, so a request that slipped through would fail the package.
+#[test]
+fn a_lumenc_with_nothing_beside_it_packages_from_its_release() {
+    if !toolchain_present() {
+        eprintln!(
+            "skipping: no {} / {} in {} (build the workspace to get them)",
+            stub_name(),
+            lib_name(),
+            build_dir().display()
+        );
+        return;
+    }
+    if cfg!(target_os = "macos") && Command::new("cc").arg("--version").output().is_err() {
+        eprintln!("skipping: cc is not installed, and a macOS package is built with it");
+        return;
+    }
+
+    // Under cargo's target directory, so the copy of `lumenc` can be a hard
+    // link to the one cargo built.
+    let root = Scratch(
+        PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("package-host-fetch-{}", std::process::id())),
+    );
+    let _ = std::fs::remove_dir_all(&root);
+    let bin = root.join("prefix").join("bin");
+    std::fs::create_dir_all(&bin).expect("create bin dir");
+    let lumenc = bin.join(
+        PathBuf::from(env!("CARGO_BIN_EXE_lumenc"))
+            .file_name()
+            .unwrap(),
+    );
+    link_or_copy(Path::new(env!("CARGO_BIN_EXE_lumenc")), &lumenc);
+    // A version no build of this lumenc carries, so no engine kit is
+    // fetched to relink against it either.
+    let receipt = root.join("prefix").join("share").join("lumen");
+    std::fs::create_dir_all(&receipt).expect("create receipt dir");
+    std::fs::write(receipt.join("lumen.receipt"), "version 0.0.1\n").expect("write receipt");
+
+    // That release's files, already in the cache.
+    let cache = root.join("cache");
+    let cache_base = if cfg!(target_os = "macos") {
+        cache.join("Library").join("Caches")
+    } else {
+        cache.clone()
+    };
+    let cached = cache_base
+        .join("lumen")
+        .join("toolchain")
+        .join("0.0.1")
+        .join(host_target());
+    std::fs::create_dir_all(cached.join("libs")).expect("create cache dir");
+    std::fs::write(cached.join("libs").join("from-the-release"), "std").expect("write std");
+    for entry in std::fs::read_dir(build_dir())
+        .expect("read build dir")
+        .flatten()
+    {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let companion = name.starts_with("liblumen_engine.") || name.starts_with("libstd-");
+        if name == stub_name() || name == lib_name() || companion {
+            link_or_copy(&entry.path(), &cached.join(&name));
+        }
+    }
+
+    let app = root.join("demo");
+    std::fs::create_dir_all(app.join("src")).expect("create app dir");
+    std::fs::write(
+        app.join("src").join("main.lmn"),
+        "<root>\n  <label text=\"fetched\"/>\n</root>\n",
+    )
+    .expect("write markup");
+    std::fs::write(app.join("lumen.toml"), "[mcp]\nport = 0\n").expect("write config");
+
+    let package = |out: &Path| {
+        Command::new(&lumenc)
+            .arg("package")
+            .args([
+                app.to_str().expect("utf-8 path"),
+                out.to_str().expect("utf-8 path"),
+                "--name",
+                "Demo",
+            ])
+            .env("LUMEN_GH_REPO", UNREACHABLE_REPO)
+            .env("HOME", &cache)
+            .env("XDG_CACHE_HOME", &cache)
+            .env("LOCALAPPDATA", &cache)
+            .env_remove("LUMEN_LIB_DIR")
+            .output()
+            .expect("run lumenc package")
+    };
+
+    let out = root.join("out");
+    let result = package(&out);
+    assert!(
+        result.status.success(),
+        "packaging from the release failed: {}{}",
+        String::from_utf8_lossy(&result.stdout),
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert_eq!(
+        std::fs::read(out.join(lib_name())).expect("read packaged library"),
+        std::fs::read(cached.join(lib_name())).expect("read cached library"),
+        "the runtime library comes from the release's files"
+    );
+    assert!(
+        out.join("libs").join("from-the-release").is_file(),
+        "the script library comes from the same release"
+    );
+    let exe = out.join(if cfg!(target_os = "windows") {
+        "Demo.exe"
+    } else {
+        "Demo"
+    });
+    let run = Command::new(&exe)
+        .args(["--headless", "--ticks", "3"])
+        .current_dir(&root)
+        .output()
+        .expect("start the packaged app");
+    assert!(
+        run.status.success(),
+        "the packaged app failed: {}{}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    );
+
+    // Files beside lumenc win over the release: the cached library is broken
+    // now, and the package never reads it.
+    std::fs::remove_file(cached.join(lib_name())).expect("remove cached library");
+    std::fs::write(cached.join(lib_name()), b"not a library").expect("break cached library");
+    for name in [stub_name(), lib_name()] {
+        link_or_copy(&build_dir().join(name), &bin.join(name));
+    }
+    let beside = root.join("beside");
+    let result = package(&beside);
+    assert!(
+        result.status.success(),
+        "packaging from beside lumenc failed: {}{}",
+        String::from_utf8_lossy(&result.stdout),
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert_eq!(
+        std::fs::read(beside.join(lib_name())).expect("read packaged library"),
+        std::fs::read(build_dir().join(lib_name())).expect("read built library"),
+        "the library beside lumenc is the one packaged"
+    );
+}
+
 /// Cross-compiling a C++ app is CMake's job and needs a toolchain file for the
 /// other platform, which nothing here can stand in for. Without one, say so
 /// instead of building this machine's binary.
