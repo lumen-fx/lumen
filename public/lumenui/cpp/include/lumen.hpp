@@ -24,8 +24,9 @@
 // the C boundary and printed to stderr; it never unwinds into the runtime.
 //
 // Element reads (text, attributes, classes, children, queries) come from a
-// snapshot the runtime rebuilds every tick, so an edit shows in reads on the
-// next tick.
+// snapshot the runtime rebuilds every tick, with the edits queued since
+// replayed over it, so a read made after an edit already sees it. Computed
+// style and geometry update on the next tick.
 
 #ifndef LUMEN_SDK_HPP
 #define LUMEN_SDK_HPP
@@ -648,8 +649,8 @@ public:
     friend bool operator==(const Node& a, const Node& b) noexcept { return a.handle_ == b.handle_; }
     friend bool operator!=(const Node& a, const Node& b) noexcept { return a.handle_ != b.handle_; }
 
-    /// Whether the element is in the current snapshot. A removed element
-    /// reads false from the next tick on.
+    /// Whether the handle names an element in the tree, one created this
+    /// tick included. A removed element reads false at once.
     bool valid() const {
         int out = 0;
         detail::check(lumen_node_valid(handle_, &out), "Node::valid");

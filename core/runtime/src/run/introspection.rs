@@ -435,6 +435,7 @@ pub(crate) fn publish_node_details(
         && !sheet.as_ref().is_some_and(|s| s.is_changed())
         && !media.as_ref().is_some_and(|m| m.is_changed());
     if unchanged {
+        lumen_script::node_query::confirm_dom_details();
         return;
     }
     *published = Some(count);

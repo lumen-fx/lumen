@@ -128,9 +128,12 @@ callback stalls rendering, input and timers until it returns.
 ### The per-tick snapshot
 
 Reads (queries, traversal, introspection, signal getters) see the app as of
-the last finished tick. Writes (DOM edits, signal sets, navigation) queue and
-apply on the next tick, which is also when they show on screen. A handle to an
-element removed since reads as invalid.
+the last finished tick, with the DOM edits queued since replayed over it:
+after `lumen_node_append`, `lumen_node_children` includes the child, and a
+handle to a removed element reads as invalid at once. Values a restyle or a
+layout derives (computed style, geometry) update on the next tick. Writes (DOM
+edits, signal sets, navigation) apply on the next tick, which is also when
+they show on screen.
 
 The snapshot belongs to the app the calling thread ticks: inside a callback,
 the app that fired it; after `lumen_app_run_headless` returns, the app it
@@ -407,7 +410,7 @@ later tick. The window manager may refuse or adjust a size.
 | `lumen_node_first_child` / `lumen_node_last_child` / `lumen_node_next` / `lumen_node_prev` | `(LumenNode node, LumenNode *out)`: the first child, last child, next and previous sibling, or `0`. |
 | `lumen_node_children(LumenNode node, LumenNodeList *out_list)` | The children in document order. |
 | `lumen_node_closest(LumenNode node, const char *selector, LumenNode *out)` | The nearest ancestor-or-self matching the selector, or `0`. |
-| `lumen_node_valid(LumenNode node, int *out)` | `1` when the element is in the current snapshot, else `0`. |
+| `lumen_node_valid(LumenNode node, int *out)` | `1` when the handle names an element in the tree, one created this tick included, else `0`. |
 | `lumen_nodelist_get(LumenNodeList list, size_t index, LumenNode *out)` | One handle from a list; walk `0` to `list.len`. Out of range returns `LUMEN_ERR_BAD_ARG`. |
 | `void lumen_nodelist_free(LumenNodeList list)` | Release a list. |
 

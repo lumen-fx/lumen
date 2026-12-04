@@ -90,6 +90,40 @@ fn query_mutate_read_back_through_node_handles() {
     );
 }
 
+/// A read sees the writes made before it, before the tick applies them, and
+/// once the tick has applied them the tree holds each write once.
+#[test]
+fn reads_see_writes_before_the_tick_applies_them() {
+    let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let _ = lumenui::lumen_script::node_query::drain_external_dom_commands();
+    let dir = app_dir(r#"<root id="app"><column id="list"><label id="first"/></column></root>"#);
+    let (mut app, _window) = build_headless_app(RunOptions::new(&dir)).expect("build headless app");
+    settle(&mut app);
+
+    let list = dom::get_by_id("list").expect("#list");
+    let first = dom::get_by_id("first").expect("#first");
+    let row = dom::spawn("label")
+        .set_id("fresh")
+        .set_text("Row 2")
+        .add_class("toggled");
+    list.append(row);
+    row.toggle_class("toggled");
+    assert_eq!(list.children(), vec![first, row]);
+    assert_eq!(row.text().as_deref(), Some("Row 2"));
+    assert_eq!(dom::get_by_id("fresh"), Some(row));
+    assert!(!row.has_class("toggled"));
+    first.remove();
+    assert!(!first.is_valid(), "a removed node is gone at once");
+    assert_eq!(list.children(), vec![row]);
+
+    settle(&mut app);
+    let fresh = dom::get_by_id("fresh").expect("the created label is in the tree");
+    assert_eq!(list.children(), vec![fresh], "each write lands once");
+    assert_eq!(fresh.text().as_deref(), Some("Row 2"));
+    assert!(!fresh.has_class("toggled"));
+    assert!(!first.is_valid());
+}
+
 #[test]
 fn set_inner_markup_parses_and_replaces_children() {
     let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());

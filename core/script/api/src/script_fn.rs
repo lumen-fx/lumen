@@ -613,8 +613,10 @@ impl<'a> ScriptFnCx<'a> {
     }
 
     /// Queue a command. The host forwards it to the ECS message bus on the tick
-    /// the call happened.
+    /// the call happened; a DOM write is also staged, so a read after it sees
+    /// it ([`crate::dom_overlay::stage`]).
     pub fn emit(&mut self, cmd: ScriptCommand) {
+        crate::dom_overlay::stage(&cmd);
         self.out.push(cmd);
     }
 }

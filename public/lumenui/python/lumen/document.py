@@ -1,9 +1,10 @@
 """The app's document: find elements, and create new ones.
 
 Mirrors the ``document`` namespace a script uses. Lookups read the tree as of
-the last finished tick and return ``None`` when nothing matches; a created
-element exists at once, shows once it is appended, and appears in lookups on
-the next tick::
+the last finished tick, with the edits queued since replayed over it, and
+return ``None`` when nothing matches; a created element exists at once, and
+once it is appended it appears in lookups at once and on screen on the next
+tick::
 
     from lumen import document
 
