@@ -887,4 +887,23 @@ mod tests {
         assert!(dispatch(AppKind::Markup, &dir, Mode::Run).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// The plugin directories travel as one list in the platform's PATH
+    /// syntax, nothing is set for an app with none, and a directory the list
+    /// cannot carry is refused rather than split.
+    #[test]
+    fn plugin_dirs_reach_the_app_as_one_path_list() {
+        if std::env::var_os(PLUGIN_DIR_ENV).is_some() {
+            eprintln!("skipping: {PLUGIN_DIR_ENV} is set in this environment");
+            return;
+        }
+        assert_eq!(plugin_dir_env(&[]).unwrap(), None);
+        let dirs = [PathBuf::from("/cache/a"), PathBuf::from("/cache/b")];
+        let (key, value) = plugin_dir_env(&dirs).unwrap().expect("a setting");
+        assert_eq!(key, PLUGIN_DIR_ENV);
+        let back: Vec<PathBuf> = std::env::split_paths(&value).collect();
+        assert_eq!(back, dirs);
+        let separator = if cfg!(windows) { "x;y" } else { "x:y" };
+        assert!(plugin_dir_env(&[PathBuf::from(separator)]).is_err());
+    }
 }
