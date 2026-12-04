@@ -14,7 +14,8 @@
 //! inherit the matcher's conservative-fail behavior.
 
 use lumen_core::node::{
-    DomIndex, DomRecord, DomStates, NodeHandle, dom_index_snapshot, dom_states_snapshot,
+    DomIndex, DomRecord, DomStates, NodeHandle, dom_index_snapshot, dom_slot, dom_slot_for_write,
+    dom_states_snapshot,
 };
 use lumen_ir::css::AncestorInfo;
 
@@ -365,27 +366,27 @@ impl DomDetails {
     }
 }
 
-static DOM_DETAILS: OnceLock<RwLock<Arc<DomDetails>>> = OnceLock::new();
-
-fn dom_details_cell() -> &'static RwLock<Arc<DomDetails>> {
-    DOM_DETAILS.get_or_init(|| RwLock::new(Arc::new(DomDetails::default())))
-}
+/// The app's published detail snapshot, one per [`lumen_core::node::AppDom`].
+#[derive(Default)]
+struct DetailsSlot(RwLock<Arc<DomDetails>>);
 
 /// Publish a freshly-built detail snapshot for cross-thread readers. The
 /// runtime calls this each tick from the same system that publishes the
-/// [`DomIndex`].
+/// [`DomIndex`], with the app's DOM entered, so it lands in that app's
+/// [`lumen_core::node::AppDom`].
 pub fn publish_dom_details(details: DomDetails) {
-    if let Ok(mut g) = dom_details_cell().write() {
+    let slot = dom_slot_for_write::<DetailsSlot>();
+    if let Ok(mut g) = slot.0.write() {
         *g = Arc::new(details);
     }
 }
 
-/// Read the current detail snapshot (cheap `Arc` clone).
+/// Read the current detail snapshot (cheap `Arc` clone) of the app a lookup
+/// on this thread reads; empty when there is none.
 pub fn dom_details_snapshot() -> Arc<DomDetails> {
-    dom_details_cell()
-        .read()
-        .map(|g| g.clone())
-        .unwrap_or_else(|_| Arc::new(DomDetails::default()))
+    dom_slot::<DetailsSlot>()
+        .and_then(|slot| slot.0.read().ok().map(|g| g.clone()))
+        .unwrap_or_else(|| Arc::new(DomDetails::default()))
 }
 
 /// `node.text()`: the node's current text content, or `None`.
@@ -528,30 +529,37 @@ pub fn resolved_attributes(handle: u64) -> lumen_ir::layout_ir::Attributes {
 // packed handles.
 // ---------------------------------------------------------------------------
 
-static FOCUS_STATE: OnceLock<RwLock<(Option<u64>, Option<u64>)>> = OnceLock::new();
+/// The app's focused and hovered elements (packed handles).
+#[derive(Default)]
+struct FocusSlot(RwLock<(Option<u64>, Option<u64>)>);
 
-fn focus_cell() -> &'static RwLock<(Option<u64>, Option<u64>)> {
-    FOCUS_STATE.get_or_init(|| RwLock::new((None, None)))
+/// The published focus and hover targets of the app a lookup on this thread
+/// reads.
+fn focus_state() -> (Option<u64>, Option<u64>) {
+    dom_slot::<FocusSlot>()
+        .and_then(|slot| slot.0.read().ok().map(|g| *g))
+        .unwrap_or_default()
 }
 
 /// Publish the current focus / hover targets (packed handles). The runtime
-/// calls this each tick.
+/// calls this each tick, with the app's DOM entered.
 pub fn publish_focus(focused: Option<u64>, hovered: Option<u64>) {
-    if let Ok(mut g) = focus_cell().write() {
+    let slot = dom_slot_for_write::<FocusSlot>();
+    if let Ok(mut g) = slot.0.write() {
         *g = (focused, hovered);
     }
 }
 
 /// `document.focused()`: the focused node handle, or `None`.
 pub fn focused_node() -> Option<u64> {
-    focus_cell().read().ok().and_then(|g| g.0)
+    focus_state().0
 }
 
 /// `document.hovered()`: the innermost node under the pointer (packed
 /// handle), or `None`. Its ancestors count as hovered for `:hover`, but
 /// this names the hit target alone, like `event.target`.
 pub fn hovered_node() -> Option<u64> {
-    focus_cell().read().ok().and_then(|g| g.1)
+    focus_state().1
 }
 
 // ---------------------------------------------------------------------------
@@ -768,11 +776,7 @@ mod tests {
 
     #[test]
     fn snapshot_entry_points_and_liveness() {
-        // The published snapshot is process-wide; the DOM event tests
-        // publish one of their own under the same lock.
-        let _guard = crate::event::TEST_GUARD
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
+        let _dom = lumen_core::node::AppDom::default().enter();
         let (idx, root, card, save, cancel) = fixture();
         publish_dom_index(idx);
         let q = run_query(".row").unwrap();

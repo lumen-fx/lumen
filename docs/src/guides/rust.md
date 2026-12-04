@@ -273,11 +273,13 @@ raises an element event of its own with a `CustomEvent` message. See
 [Composing the built-in widgets](../contributing/plugins.md#composing-the-built-in-widgets)
 and [Raising element events](../contributing/plugins.md#raising-element-events).
 
-A system that looks elements up (`dom::get_by_id`, `dom::query`, `Node`
-traversal) takes `Res<AppDom>` and holds `dom.enter()` while it runs, so the
-lookup reads its own app's tree. A system that does not reads the tree of the
-process's only app, and an empty tree while several apps run in one process,
-such as the tests of a test binary.
+A system that looks elements up or reads them (`dom::get_by_id`,
+`dom::query`, `Node` traversal, a node's text, style or computed style, the
+focused node) or binds a listener (`Node::on`) takes `Res<AppDom>` and holds
+`dom.enter()` while it runs, so the call reaches its own app. A system that
+does not reaches the process's only app; while several apps run in one
+process, such as the tests of a test binary, its reads come back empty and its
+listeners reach no app.
 
 ```rust
 fn mark_done(mut clicks: MessageReader<ClickEvent>, dom: Res<AppDom>) {

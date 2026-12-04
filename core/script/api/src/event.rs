@@ -2,9 +2,10 @@
 //! the dynamic DOM API (phase 4).
 //!
 //! `n.on("click", handler)` binds a handler to a node for an event type and
-//! returns an off token; `off()` unbinds. Bindings live in a process-global
-//! registry keyed by token so the generic dispatcher (and the C-ABI, which
-//! has no script host) share one source of truth. The handler itself is
+//! returns an off token; `off()` unbinds. Bindings live in a registry keyed
+//! by token, one per app (a slot of its [`lumen_core::node::AppDom`]), so the
+//! generic dispatcher and the C-ABI, which has no script host, share one
+//! source of truth, and two apps in one process never see each other's. The handler itself is
 //! either a closure held by the active [`crate::ScriptHost`] (keyed by the
 //! same token) or a native Rust callback (the C-ABI / SDK path).
 //!
@@ -21,10 +22,11 @@
 //! current node's handlers finish; `stop_immediate_propagation` also halts
 //! the remaining handlers on the current node.
 
+use lumen_core::node::{dom_slot, dom_slot_for_write};
 use std::cell::RefCell;
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, OnceLock, RwLock};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
 
 /// The full event payload delivered to a handler. Positional / key / button /
 /// delta / value fields carry meaning only for the event types that produce
@@ -317,10 +319,26 @@ pub struct EventBinding {
 }
 
 static EVENT_TOKEN: AtomicU64 = AtomicU64::new(1);
-static BINDINGS: OnceLock<RwLock<Vec<EventBinding>>> = OnceLock::new();
 
-fn bindings() -> &'static RwLock<Vec<EventBinding>> {
-    BINDINGS.get_or_init(|| RwLock::new(Vec::new()))
+/// The app's binding registry.
+#[derive(Default)]
+struct Bindings(RwLock<Vec<EventBinding>>);
+
+/// Read the bindings of the app a lookup on this thread reads; nothing
+/// when there is none.
+fn read_bindings<R: Default>(f: impl FnOnce(&[EventBinding]) -> R) -> R {
+    dom_slot::<Bindings>()
+        .and_then(|slot| slot.0.read().ok().map(|b| f(&b)))
+        .unwrap_or_default()
+}
+
+/// Change the bindings of the app a write on this thread goes to.
+fn write_bindings<R: Default>(f: impl FnOnce(&mut Vec<EventBinding>) -> R) -> R {
+    let slot = dom_slot_for_write::<Bindings>();
+    let Ok(mut b) = slot.0.write() else {
+        return R::default();
+    };
+    f(&mut b)
 }
 
 /// Mint a fresh, process-unique bind / off token (always `>= 1`).
@@ -360,26 +378,25 @@ pub fn register_native_binding(
 }
 
 fn register(binding: EventBinding) {
-    if let Ok(mut b) = bindings().write() {
+    write_bindings(|b| {
         // A re-registered token replaces its prior binding (idempotent).
         b.retain(|e| e.token != binding.token);
         b.push(binding);
-    }
+    });
 }
 
 /// Remove the binding for `token`, returning it when present.
 pub fn unregister_binding(token: u64) -> Option<EventBinding> {
-    let mut b = bindings().write().ok()?;
-    let idx = b.iter().position(|e| e.token == token)?;
-    Some(b.remove(idx))
+    write_bindings(|b| {
+        let idx = b.iter().position(|e| e.token == token)?;
+        Some(b.remove(idx))
+    })
 }
 
-/// Drop every host-closure binding. Called on host reset, and on hot reload
-/// before the script re-runs and re-binds.
+/// Drop every host-closure binding of the app. Called on host reset, and on
+/// hot reload before the script re-runs and re-binds.
 pub fn clear_host_bindings() {
-    if let Ok(mut b) = bindings().write() {
-        b.retain(|e| !matches!(e.handler, EventHandler::Host));
-    }
+    write_bindings(|b| b.retain(|e| !matches!(e.handler, EventHandler::Host)));
 }
 
 /// Remove every host-closure binding and return it, in registration order.
@@ -389,19 +406,18 @@ pub fn clear_host_bindings() {
 /// did not re-bind keep firing. Native bindings are left in place; they belong
 /// to the C-ABI / SDK caller, not to the script.
 pub fn take_host_bindings() -> Vec<EventBinding> {
-    let Ok(mut b) = bindings().write() else {
-        return Vec::new();
-    };
-    let mut taken = Vec::new();
-    b.retain(|e| {
-        if matches!(e.handler, EventHandler::Host) {
-            taken.push(e.clone());
-            false
-        } else {
-            true
-        }
-    });
-    taken
+    write_bindings(|b| {
+        let mut taken = Vec::new();
+        b.retain(|e| {
+            if matches!(e.handler, EventHandler::Host) {
+                taken.push(e.clone());
+                false
+            } else {
+                true
+            }
+        });
+        taken
+    })
 }
 
 /// Carry `prior` bindings forward past a hot reload, and report the tokens
@@ -417,54 +433,45 @@ pub fn take_host_bindings() -> Vec<EventBinding> {
 /// Carried bindings go back in front of the new ones, preserving the order
 /// handlers ran in before the reload.
 pub fn restore_host_bindings(prior: Vec<EventBinding>) -> Vec<u64> {
-    let Ok(mut b) = bindings().write() else {
-        return Vec::new();
-    };
-    let mut dropped = Vec::new();
-    let mut carried = Vec::new();
-    for e in prior {
-        let superseded = b
-            .iter()
-            .any(|n| n.node == e.node && n.event_type == e.event_type && n.capture == e.capture);
-        if superseded {
-            dropped.push(e.token);
-        } else {
-            carried.push(e);
+    write_bindings(|b| {
+        let mut dropped = Vec::new();
+        let mut carried = Vec::new();
+        for e in prior {
+            let superseded = b.iter().any(|n| {
+                n.node == e.node && n.event_type == e.event_type && n.capture == e.capture
+            });
+            if superseded {
+                dropped.push(e.token);
+            } else {
+                carried.push(e);
+            }
         }
-    }
-    carried.append(&mut b);
-    *b = carried;
-    dropped
+        carried.append(b);
+        *b = carried;
+        dropped
+    })
 }
 
-/// Drop all bindings, and every pointer capture with them (mainly for test
-/// isolation).
+/// Drop all of the app's bindings, and every pointer capture with them (a
+/// reset).
 pub fn clear_all_bindings() {
-    if let Ok(mut b) = bindings().write() {
-        b.clear();
-    }
+    write_bindings(Vec::clear);
     clear_pointer_captures();
 }
 
 /// Snapshot of the bindings for `event_type`, in registration order.
 fn bindings_for(event_type: &str) -> Vec<EventBinding> {
-    bindings()
-        .read()
-        .map(|b| {
-            b.iter()
-                .filter(|e| e.event_type == event_type)
-                .cloned()
-                .collect()
-        })
-        .unwrap_or_default()
+    read_bindings(|b| {
+        b.iter()
+            .filter(|e| e.event_type == event_type)
+            .cloned()
+            .collect()
+    })
 }
 
 /// Whether any binding exists for `event_type` (fast dispatch gate).
 pub fn has_bindings_for(event_type: &str) -> bool {
-    bindings()
-        .read()
-        .map(|b| b.iter().any(|e| e.event_type == event_type))
-        .unwrap_or(false)
+    read_bindings(|b| b.iter().any(|e| e.event_type == event_type))
 }
 
 // ---------------------------------------------------------------------------
@@ -475,19 +482,18 @@ pub fn has_bindings_for(event_type: &str) -> bool {
 // runtime's `navigate_on_anchor_click`; `contextmenu`'s is the menu the
 // browser would open on a page. The dispatcher records here which targets had
 // their default cancelled, per event type, so whoever runs the default can
-// skip them. The set is cleared at the start of every dispatch pass.
+// skip them. The set is the app's own, and is cleared at the start of each of
+// its dispatch passes.
 // ---------------------------------------------------------------------------
 
-static PREVENTED_DEFAULTS: OnceLock<RwLock<HashSet<(String, u64)>>> = OnceLock::new();
-
-fn prevented_defaults() -> &'static RwLock<HashSet<(String, u64)>> {
-    PREVENTED_DEFAULTS.get_or_init(|| RwLock::new(HashSet::new()))
-}
+/// The app's default-prevented `(event type, target)` pairs.
+#[derive(Default)]
+struct PreventedDefaults(RwLock<HashSet<(String, u64)>>);
 
 /// Reset the per-tick prevented-default set. The dispatcher calls this before
 /// processing a tick's events.
 pub fn clear_prevented_defaults() {
-    if let Ok(mut s) = prevented_defaults().write() {
+    if let Ok(mut s) = dom_slot_for_write::<PreventedDefaults>().0.write() {
         s.clear();
     }
 }
@@ -495,7 +501,7 @@ pub fn clear_prevented_defaults() {
 /// Record that an `event_type` event on `target` (packed handle) had its
 /// default action cancelled via `prevent_default`.
 pub fn mark_default_prevented(event_type: &str, target: u64) {
-    if let Ok(mut s) = prevented_defaults().write() {
+    if let Ok(mut s) = dom_slot_for_write::<PreventedDefaults>().0.write() {
         s.insert((event_type.to_string(), target));
     }
 }
@@ -505,10 +511,11 @@ pub fn mark_default_prevented(event_type: &str, target: u64) {
 /// `click`, and a page asks it for `contextmenu` before the browser opens its
 /// own menu.
 pub fn is_default_prevented(event_type: &str, target: u64) -> bool {
-    prevented_defaults()
-        .read()
-        .map(|s| s.contains(&(event_type.to_string(), target)))
-        .unwrap_or(false)
+    dom_slot::<PreventedDefaults>().is_some_and(|slot| {
+        slot.0
+            .read()
+            .is_ok_and(|s| s.contains(&(event_type.to_string(), target)))
+    })
 }
 
 /// Whether `event_type` has a default action a handler can cancel.
@@ -619,8 +626,21 @@ pub fn dispatch(
 // Pointer lock: `node.request_pointer_lock()` / `document::exit_pointer_lock()`.
 // ---------------------------------------------------------------------------
 
-static POINTER_LOCK_ASKS: std::sync::Mutex<Vec<Option<u64>>> = std::sync::Mutex::new(Vec::new());
-static POINTER_LOCK_ELEMENT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// The app's pointer-lock asks, oldest first, and the node holding the lock
+/// (`0` for none).
+#[derive(Default)]
+struct PointerLock {
+    asks: Mutex<Vec<Option<u64>>>,
+    element: AtomicU64,
+}
+
+fn ask_pointer_lock(ask: Option<u64>) {
+    dom_slot_for_write::<PointerLock>()
+        .asks
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(ask);
+}
 
 /// `node.request_pointer_lock()`: ask for the pointer to be locked to
 /// `node`. The input layer decides on the next tick; the answer arrives as a
@@ -631,10 +651,7 @@ pub fn request_pointer_lock(node: u64) {
     if cfg!(target_arch = "wasm32") {
         return;
     }
-    POINTER_LOCK_ASKS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .push(Some(node));
+    ask_pointer_lock(Some(node));
 }
 
 /// `document::exit_pointer_lock()`: release the pointer lock, whoever holds
@@ -643,29 +660,30 @@ pub fn exit_pointer_lock() {
     if cfg!(target_arch = "wasm32") {
         return;
     }
-    POINTER_LOCK_ASKS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .push(None);
+    ask_pointer_lock(None);
 }
 
 /// The asks made since the last call, oldest first.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn take_pointer_lock_asks() -> Vec<Option<u64>> {
-    std::mem::take(&mut *POINTER_LOCK_ASKS.lock().unwrap_or_else(|e| e.into_inner()))
+    dom_slot::<PointerLock>()
+        .map(|slot| std::mem::take(&mut *slot.asks.lock().unwrap_or_else(|e| e.into_inner())))
+        .unwrap_or_default()
 }
 
 /// `document::pointer_lock_element()`: the node holding the pointer lock, or
 /// `0` for none.
 pub fn pointer_lock_element() -> u64 {
-    POINTER_LOCK_ELEMENT.load(std::sync::atomic::Ordering::Relaxed)
+    dom_slot::<PointerLock>().map_or(0, |slot| slot.element.load(Ordering::Relaxed))
 }
 
 /// Record which node holds the pointer lock, as the event layer saw it
 /// change.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn set_pointer_lock_element(node: Option<u64>) {
-    POINTER_LOCK_ELEMENT.store(node.unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
+    dom_slot_for_write::<PointerLock>()
+        .element
+        .store(node.unwrap_or(0), Ordering::Relaxed);
 }
 
 // `node.set_pointer_capture(id)` aims every later event of pointer `id` at
@@ -674,8 +692,8 @@ pub(crate) fn set_pointer_lock_element(node: Option<u64>) {
 // steps: a call sets the *pending* target, which `has_pointer_capture` reads
 // at once; the event driver turns pending into *active* just before it
 // delivers that pointer's next event, firing `lostpointercapture` at the old
-// target and `gotpointercapture` at the new one. Process-wide like the
-// bindings, so every host and the C ABI share it.
+// target and `gotpointercapture` at the new one. Per app like the bindings,
+// so every host and the C ABI share it within one app.
 // ---------------------------------------------------------------------------
 
 /// One pointer's capture state.
@@ -691,23 +709,33 @@ struct PointerCapture {
     active: Option<u64>,
 }
 
-static CAPTURES: std::sync::Mutex<Vec<PointerCapture>> = std::sync::Mutex::new(Vec::new());
-
-/// Set while any capture is pending or active, so a pointer move with none
-/// skips the lock.
-static ANY_CAPTURE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The app's pointer captures.
+#[derive(Default)]
+struct Captures {
+    list: Mutex<Vec<PointerCapture>>,
+    /// Set while any capture is pending or active, so a pointer move with
+    /// none skips the lock.
+    any: AtomicBool,
+}
 
 fn with_captures<R>(f: impl FnOnce(&mut Vec<PointerCapture>) -> R) -> R {
-    let mut guard = CAPTURES.lock().unwrap_or_else(|e| e.into_inner());
+    let slot = dom_slot_for_write::<Captures>();
+    let mut guard = slot.list.lock().unwrap_or_else(|e| e.into_inner());
     let r = f(&mut guard);
     guard.retain(|c| c.down || c.pending.is_some() || c.active.is_some());
-    ANY_CAPTURE.store(
+    slot.any.store(
         guard
             .iter()
             .any(|c| c.pending.is_some() || c.active.is_some()),
         Ordering::Relaxed,
     );
     r
+}
+
+/// Whether the app a lookup on this thread reads has any capture pending or
+/// active.
+fn any_capture() -> bool {
+    dom_slot::<Captures>().is_some_and(|slot| slot.any.load(Ordering::Relaxed))
 }
 
 fn entry(captures: &mut Vec<PointerCapture>, id: u64) -> &mut PointerCapture {
@@ -763,7 +791,7 @@ pub fn has_pointer_capture(node: u64, pointer_id: u64) -> bool {
 /// Every pointer whose events go to a node now, as `(pointer id, node)`.
 /// A page reads this to hand the same capture to the browser.
 pub fn active_pointer_captures() -> Vec<(u64, u64)> {
-    if !ANY_CAPTURE.load(Ordering::Relaxed) {
+    if !any_capture() {
         return Vec::new();
     }
     with_captures(|captures| {
@@ -776,7 +804,7 @@ pub fn active_pointer_captures() -> Vec<(u64, u64)> {
 
 /// Whether any pointer is captured or about to be.
 pub(crate) fn any_pointer_capture() -> bool {
-    ANY_CAPTURE.load(Ordering::Relaxed)
+    any_capture()
 }
 
 /// Pointer `id` went down: captures can be set on it from here.
@@ -796,7 +824,7 @@ pub(crate) fn pointer_capture_up(id: u64) {
 
 /// The node pointer `id`'s events go to now, if one holds it.
 pub(crate) fn active_pointer_capture(id: u64) -> Option<u64> {
-    if !ANY_CAPTURE.load(Ordering::Relaxed) {
+    if !any_capture() {
         return None;
     }
     with_captures(|captures| captures.iter().find(|c| c.id == id).and_then(|c| c.active))
@@ -805,7 +833,7 @@ pub(crate) fn active_pointer_capture(id: u64) -> Option<u64> {
 /// Make pointer `id`'s pending capture the active one. Returns the node that
 /// lost it and the node that got it, when that changed anything.
 pub(crate) fn take_pointer_capture_change(id: u64) -> Option<(Option<u64>, Option<u64>)> {
-    if !ANY_CAPTURE.load(Ordering::Relaxed) {
+    if !any_capture() {
         return None;
     }
     with_captures(|captures| {
@@ -833,17 +861,10 @@ pub fn clear_pointer_captures() {
     with_captures(Vec::clear);
 }
 
-/// Serialises the process-global binding registry across every test that
-/// touches it: the ones in this module and the
-/// dispatch tests in [`crate::dom_events`]. One lock, or a
-/// `clear_all_bindings` in one module wipes what another just registered.
-#[cfg(test)]
-pub(crate) static TEST_GUARD: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
 #[cfg(test)]
 mod tests {
-    use super::TEST_GUARD as GUARD;
     use super::*;
+    use lumen_core::node::AppDom;
     use std::sync::Mutex;
 
     fn record(log: &Arc<Mutex<Vec<String>>>, tag: &'static str) -> Arc<dyn Fn() + Send + Sync> {
@@ -856,7 +877,7 @@ mod tests {
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn drag_data_reads_by_kind_and_writes_only_in_dragstart() {
-        let _g = GUARD.lock().unwrap();
+        let _dom = AppDom::default().enter();
         let data = EventData {
             event_type: "dragstart".into(),
             data: lumen_os_dnd::mime::MimePayload::from("card-3"),
@@ -881,7 +902,7 @@ mod tests {
 
     #[test]
     fn native_handler_fires_with_event_fields() {
-        let _g = GUARD.lock().unwrap();
+        let _dom = AppDom::default().enter();
         clear_all_bindings();
         let seen = Arc::new(Mutex::new((0u64, String::new())));
         let s = seen.clone();
@@ -904,7 +925,7 @@ mod tests {
     /// event it runs for.
     #[test]
     fn a_handler_reads_the_key_code_and_the_motion() {
-        let _g = GUARD.lock().unwrap();
+        let _dom = AppDom::default().enter();
         clear_all_bindings();
         let seen = Arc::new(Mutex::new((String::new(), (0.0, 0.0))));
         let s = seen.clone();
@@ -932,7 +953,7 @@ mod tests {
     /// them, and the lock's owner reads back as it was recorded.
     #[test]
     fn pointer_lock_asks_queue_and_the_owner_reads_back() {
-        let _g = GUARD.lock().unwrap();
+        let _dom = AppDom::default().enter();
         let _ = take_pointer_lock_asks();
         request_pointer_lock(7);
         exit_pointer_lock();
@@ -946,7 +967,7 @@ mod tests {
 
     #[test]
     fn capture_then_target_then_bubble_order() {
-        let _g = GUARD.lock().unwrap();
+        let _dom = AppDom::default().enter();
         clear_all_bindings();
         let log = Arc::new(Mutex::new(Vec::new()));
         // Tree: root(1) -> mid(2) -> leaf(3). Bind capture + bubble at each.
@@ -975,7 +996,7 @@ mod tests {
 
     #[test]
     fn stop_propagation_halts_after_current_node() {
-        let _g = GUARD.lock().unwrap();
+        let _dom = AppDom::default().enter();
         clear_all_bindings();
         let log = Arc::new(Mutex::new(Vec::new()));
         let l = log.clone();
@@ -1002,7 +1023,7 @@ mod tests {
 
     #[test]
     fn stop_immediate_halts_remaining_on_same_node() {
-        let _g = GUARD.lock().unwrap();
+        let _dom = AppDom::default().enter();
         clear_all_bindings();
         let log = Arc::new(Mutex::new(Vec::new()));
         let l = log.clone();
@@ -1028,7 +1049,7 @@ mod tests {
 
     #[test]
     fn prevent_default_records_on_returned_event() {
-        let _g = GUARD.lock().unwrap();
+        let _dom = AppDom::default().enter();
         clear_all_bindings();
         register_native_binding(7, "click".into(), false, Arc::new(event_prevent_default));
         let data = EventData {
@@ -1043,7 +1064,7 @@ mod tests {
 
     #[test]
     fn unbind_stops_delivery() {
-        let _g = GUARD.lock().unwrap();
+        let _dom = AppDom::default().enter();
         clear_all_bindings();
         let log = Arc::new(Mutex::new(Vec::new()));
         let tok = register_native_binding(9, "click".into(), false, record(&log, "hit"));
@@ -1060,7 +1081,7 @@ mod tests {
 
     #[test]
     fn non_bubbling_event_skips_ancestors() {
-        let _g = GUARD.lock().unwrap();
+        let _dom = AppDom::default().enter();
         clear_all_bindings();
         let log = Arc::new(Mutex::new(Vec::new()));
         register_native_binding(1, "focus".into(), false, record(&log, "root-bub"));

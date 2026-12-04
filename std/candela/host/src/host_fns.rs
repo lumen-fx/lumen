@@ -393,8 +393,8 @@ impl Registries {
         self.event_handlers.write().unwrap().remove(&token);
     }
 
-    /// Drop every registration and queued command, and clear the process-wide
-    /// event bindings this host owns.
+    /// Drop every registration and queued command, and clear the app's
+    /// host event bindings.
     pub fn reset(&self) {
         self.sink.lock().unwrap().clear();
         self.mirror.lock().unwrap().clear();

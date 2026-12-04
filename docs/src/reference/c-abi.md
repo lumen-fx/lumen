@@ -135,7 +135,9 @@ element removed since reads as invalid.
 The snapshot belongs to the app the calling thread ticks: inside a callback,
 the app that fired it; after `lumen_app_run_headless` returns, the app it
 ran. Any other thread reads the process's only app, and an empty tree while
-several apps run in one process.
+several apps run in one process. Event listeners, pointer capture and the
+pointer lock belong to an app the same way: a listener added on a thread that
+ticks no app, while several apps run, reaches none of them.
 
 ### ABI version
 

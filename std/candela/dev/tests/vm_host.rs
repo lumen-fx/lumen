@@ -9,7 +9,7 @@
 use lumen_candela::{CandelaVmHost, ScriptCandelaVmPlugin};
 use lumen_candela_dev::CandelaHost;
 use lumen_core::input::{ClickEvent, PointerButton};
-use lumen_core::node::{DomIndex, DomRecord, NodeHandle, publish_dom_index};
+use lumen_core::node::{AppDom, DomIndex, DomRecord, NodeHandle, publish_dom_index};
 use lumen_core::prelude::{App, TickStage};
 use lumen_core::property_store::PropertyStore;
 use lumen_script::event;
@@ -21,12 +21,6 @@ use lumen_script::{
 use bevy_ecs::entity::Entity;
 use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_ecs::world::World;
-
-/// The event-binding registry is process-global, so the tests that bind
-/// through it, or clear it through `clear_all_bindings` or a host `reset`,
-/// run one at a time: otherwise one test drops a binding another is about
-/// to dispatch through.
-static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Reaches for the whole builtin surface through the prelude, so the load only
 /// succeeds if every declaration binds.
@@ -378,7 +372,7 @@ fn calling_an_export_with_the_wrong_argument_count_is_an_error_not_a_miss() {
 
 #[test]
 fn reset_drops_the_program_and_everything_the_script_registered() {
-    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let _dom = AppDom::default().enter();
     let mut host = loaded(SMOKE, "smoke.cdlb");
     host.call("on_start", &[]).expect("on_start runs");
     assert!(host.mirror_get("greeting").is_some());
@@ -674,8 +668,7 @@ fn a_native_fn_registered_after_the_load_is_refused_by_name() {
 
 #[test]
 fn a_bound_event_reaches_its_handler_until_the_binding_is_dropped() {
-    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    event::clear_all_bindings();
+    let _dom = AppDom::default().enter();
     let btn = publish_button();
 
     let mut host = loaded(EVENTS, "events.cdlb");
@@ -707,7 +700,6 @@ fn a_bound_event_reaches_its_handler_until_the_binding_is_dropped() {
             .expect("an unbound token is not an error"),
         "a dropped binding delivers nothing"
     );
-    event::clear_all_bindings();
 }
 
 /// A builtin that fails the way an internal VM assertion does.
@@ -784,8 +776,7 @@ fn a_vm_panic_in_a_closure_call_is_contained() {
 /// reaches: the runtime dispatches a bound token straight into the host.
 #[test]
 fn a_vm_panic_in_an_event_handler_is_contained() {
-    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    event::clear_all_bindings();
+    let _dom = AppDom::default().enter();
     publish_button();
     let mut host = exploding_host();
 
@@ -810,15 +801,12 @@ fn a_vm_panic_in_an_event_handler_is_contained() {
             .expect("a later dispatch answers rather than dying"),
         "the handler is gone with the image it lived in"
     );
-    event::clear_all_bindings();
 }
 
 /// The whole thing under a real app: the fault happens where a user meets it,
 /// during the app's own start-up, and the app outlives it and keeps ticking.
 #[test]
 fn an_app_outlives_a_panic_out_of_its_image() {
-    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    event::clear_all_bindings();
     let image = CandelaHost::new()
         .compile_bytecode(EXPLODES, "explodes.cdl")
         .expect("the fixture compiles")
@@ -848,7 +836,6 @@ fn an_app_outlives_a_panic_out_of_its_image() {
             .found,
         "the image went with the panic, so every later call is a miss"
     );
-    event::clear_all_bindings();
 }
 
 /// The path that ends the process today: a click on a bound element, carried
@@ -856,8 +843,6 @@ fn an_app_outlives_a_panic_out_of_its_image() {
 /// happens on returns, the next tick runs, and a write after the fault lands.
 #[test]
 fn a_click_whose_handler_panics_the_vm_leaves_the_app_ticking() {
-    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    event::clear_all_bindings();
     let btn = publish_button();
     let image = CandelaHost::new()
         .compile_bytecode(EXPLODES_ON_CLICK, "explodes-on-click.cdl")
@@ -892,7 +877,11 @@ fn a_click_whose_handler_panics_the_vm_leaves_the_app_ticking() {
         })
         .expect("event_on emits BindEvent");
     assert_eq!(node, btn, "bound against the button's real handle");
-    event::register_host_binding(token, node, "click".to_owned(), false);
+    // Into the app's own registry, where its dispatcher looks.
+    {
+        let _dom = app.world.resource::<AppDom>().enter();
+        event::register_host_binding(token, node, "click".to_owned(), false);
+    }
 
     // The click, as the input pipeline reports one.
     app.world.write_message(ClickEvent {
@@ -924,7 +913,6 @@ fn a_click_whose_handler_panics_the_vm_leaves_the_app_ticking() {
             .found,
         "the image went with the panic"
     );
-    event::clear_all_bindings();
 }
 
 #[test]

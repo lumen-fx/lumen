@@ -15,18 +15,10 @@
 use lumen_candela_dev::CandelaHost;
 use lumen_script::{ScriptCommand, ScriptHost, ScriptValue};
 
-/// The event-binding registry is process-global, and `replace()` walks it in
-/// the carry-forward, so tests in this binary mutate it concurrently and can
-/// wipe a binding another test registered. Serialise every test and start it
-/// from an empty registry.
-static GLOBAL_EVENT_STATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-fn serialise() -> std::sync::MutexGuard<'static, ()> {
-    let guard = GLOBAL_EVENT_STATE
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    lumen_script::event::clear_all_bindings();
-    guard
+/// A DOM of the test's own, entered on its thread: `replace()` walks the
+/// event bindings in the carry-forward, and these are the test's alone.
+fn own_dom() -> lumen_core::node::DomScope {
+    lumen_core::node::AppDom::default().enter()
 }
 
 /// A program that registers its click handler from `main` (candela's module
@@ -56,7 +48,7 @@ fn main() {{}}
 
 #[test]
 fn replace_with_compile_error_preserves_old_handlers() {
-    let _serial = serialise();
+    let _dom = own_dom();
     let mut host = CandelaHost::new();
     host.load(&main_registered("save_v1", 1), "app.cdl")
         .expect("initial load");
@@ -78,7 +70,7 @@ fn replace_with_compile_error_preserves_old_handlers() {
 /// the program that was already running keeps running.
 #[test]
 fn replace_with_a_broken_handler_body_preserves_old_handlers() {
-    let _serial = serialise();
+    let _dom = own_dom();
     let mut host = CandelaHost::new();
     host.load(&main_registered("save_v1", 1), "app.cdl")
         .expect("initial load");
@@ -103,7 +95,7 @@ fn replace_with_a_broken_handler_body_preserves_old_handlers() {
 
 #[test]
 fn replace_with_runtime_error_preserves_old_handlers() {
-    let _serial = serialise();
+    let _dom = own_dom();
     let mut host = CandelaHost::new();
     host.load(&main_registered("save_v1", 1), "app.cdl")
         .expect("initial load");
@@ -126,7 +118,7 @@ fn replace_with_runtime_error_preserves_old_handlers() {
 
 #[test]
 fn replace_success_swaps_handlers() {
-    let _serial = serialise();
+    let _dom = own_dom();
     let mut host = CandelaHost::new();
     host.load(&main_registered("save_v1", 1), "app.cdl")
         .expect("initial load");
@@ -150,7 +142,7 @@ fn replace_success_swaps_handlers() {
 /// the carried handler must dispatch against the reloaded program.
 #[test]
 fn on_start_registered_handler_survives_reload() {
-    let _serial = serialise();
+    let _dom = own_dom();
     let mut host = CandelaHost::new();
     host.load(&on_start_registered(1), "counter.cdl")
         .expect("initial load");
@@ -185,7 +177,7 @@ fn on_start_registered_handler_survives_reload() {
 }
 
 /// The same contract for the dynamic-DOM event side, which dispatches through
-/// the process-global binding table rather than the per-id handler map: an
+/// the app's binding table rather than the per-id handler map: an
 /// `event_on` bind made from `on_start` still fires after a reload, and runs
 /// the reloaded handler body.
 ///
@@ -195,12 +187,10 @@ fn on_start_registered_handler_survives_reload() {
 /// longer exists and goes inert rather than firing twice.
 #[test]
 fn on_start_event_binding_survives_reload() {
-    let _serial = serialise();
+    let _dom = own_dom();
     use bevy_ecs::world::World;
     use lumen_core::node::{DomIndex, DomRecord, NodeHandle, publish_dom_index};
     use lumen_script::event::{self, EventData};
-
-    event::clear_all_bindings();
 
     // Minimal two-node tree so `node_get_by_id("btn")` resolves.
     let mut w = World::new();
@@ -278,5 +268,4 @@ fn main() {{}}
         vec!["v2".to_string()],
         "the carried binding dispatched once, into the reloaded body"
     );
-    event::clear_all_bindings();
 }

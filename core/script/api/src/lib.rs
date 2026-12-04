@@ -82,6 +82,9 @@ pub mod text_parse;
 /// [`ScriptCommand::SetProperty`] carries.
 pub mod wire;
 
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod per_app_tests;
+
 use std::collections::HashSet;
 
 use lumen_core::warn_line;

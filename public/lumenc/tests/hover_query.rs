@@ -4,8 +4,7 @@
 
 //! A script's `query(":hover")` and `closest(":hover")` follow the pointer, as
 //! in a browser: the element under it and every ancestor of it, nothing else.
-//! The other state pseudo-classes follow their state the same way. Its own
-//! test binary, because the DOM snapshot a query reads is process-global.
+//! The other state pseudo-classes follow their state the same way.
 
 use bevy_ecs::entity::Entity;
 use lumen_core::app::App;
