@@ -532,16 +532,14 @@ impl UserData for Node {
 
         // -- mutators (phases 2 + 3) -----------------------------------
         //
-        // Lua `UserData` methods cannot capture the per-host sink, so
-        // mutations route through the process-global external DOM bus.
-        // The runtime drains it into the same FIFO applier as the sink,
-        // this same tick, so a fluent chain still materializes together.
+        // Lua `UserData` methods cannot capture the host, so mutations
+        // reach its sink through the `Lua` they run in ([`queue_dom`]).
         // Every mutator returns the receiver so `n:set_attr(..):set_text(..)`
         // chains; read-backs return a value.
         macro_rules! mutate {
             ($name:literal, |$this:ident $(, $arg:ident : $ty:ty)*| $build:expr) => {
-                methods.add_method($name, |_, $this, ($($arg,)*): ($($ty,)*)| {
-                    lumen_script::node_query::push_external_dom_command($build);
+                methods.add_method($name, |lua, $this, ($($arg,)*): ($($ty,)*)| {
+                    queue_dom(lua, $build);
                     Ok(*$this)
                 });
             };
@@ -652,22 +650,23 @@ impl UserData for Node {
                 before: reference.handle,
             }
         });
-        methods.add_method("replace_with", |_, this, new: Node| {
-            lumen_script::node_query::push_external_dom_command(ScriptCommand::ReplaceWith {
-                old: this.handle,
-                new: new.handle,
-            });
+        methods.add_method("replace_with", |lua, this, new: Node| {
+            queue_dom(
+                lua,
+                ScriptCommand::ReplaceWith {
+                    old: this.handle,
+                    new: new.handle,
+                },
+            );
             Ok(new)
         });
-        methods.add_method("remove", |_, this, ()| {
-            lumen_script::node_query::push_external_dom_command(ScriptCommand::RemoveNode {
-                node: this.handle,
-            });
+        methods.add_method("remove", |lua, this, ()| {
+            queue_dom(lua, ScriptCommand::RemoveNode { node: this.handle });
             Ok(())
         });
-        methods.add_method("clone_deep", |_, this, ()| {
+        methods.add_method("clone_deep", |lua, this, ()| {
             let (handle, cmd) = node_query::build_clone(this.handle);
-            lumen_script::node_query::push_external_dom_command(cmd);
+            queue_dom(lua, cmd);
             Ok(Node { handle })
         });
 
@@ -858,7 +857,7 @@ impl UserData for Node {
         // closure to the node; `on_capture(type, handler)` is the
         // capture-phase form. The handler is stashed in the Lua global
         // handler table keyed by token (UserData methods cannot capture the
-        // host), the binding metadata rides the external DOM bus as a
+        // host), the binding metadata goes to the host's sink as a
         // `BindEvent`, and the call returns an `off()` closure that unbinds.
         methods.add_method(
             "on",
@@ -875,6 +874,17 @@ impl UserData for Node {
     }
 }
 
+/// Queue a command into the sink of the host whose `Lua` runs the call,
+/// staged so a read after it in the same script sees it. The sink rides on
+/// the `Lua` as app data ([`build_lua`]), so a builtin that cannot capture the
+/// host still reaches its app and no other.
+fn queue_dom(lua: &Lua, cmd: ScriptCommand) {
+    lumen_script::dom_overlay::stage(&cmd);
+    if let Some(sink) = lua.app_data_ref::<Sink>() {
+        sink.lock().push(cmd);
+    }
+}
+
 /// Stash `handler` in the Lua handler table, emit a `BindEvent`, and return
 /// an `off()` closure that unbinds (removes the handler + emits
 /// `UnbindEvent`). Shared by `on` / `on_capture`.
@@ -888,17 +898,20 @@ fn bind_lua_event(
     let token = lumen_script::event::mint_event_token();
     let table = lua_handler_table(lua)?;
     table.set(token as i64, handler)?;
-    lumen_script::node_query::push_external_dom_command(ScriptCommand::BindEvent {
-        node,
-        event_type: event_type.to_string(),
-        capture,
-        token,
-    });
+    queue_dom(
+        lua,
+        ScriptCommand::BindEvent {
+            node,
+            event_type: event_type.to_string(),
+            capture,
+            token,
+        },
+    );
     lua.create_function(move |lua, ()| {
         if let Ok(t) = lua_handler_table(lua) {
             let _ = t.set(token as i64, LuaValue::Nil);
         }
-        lumen_script::node_query::push_external_dom_command(ScriptCommand::UnbindEvent { token });
+        queue_dom(lua, ScriptCommand::UnbindEvent { token });
         Ok(())
     })
 }
@@ -1785,6 +1798,8 @@ fn build_lua(
     pending: &PendingSet,
 ) -> mlua::Result<Lua> {
     let lua = Lua::new();
+    // What the builtins queue goes to this host's sink; see [`queue_dom`].
+    lua.set_app_data(sink.clone());
     let g = lua.globals();
 
     // print(...) - override to capture into the command sink instead of
@@ -1885,9 +1900,9 @@ fn build_lua(
         )?;
         document.set(
             "create",
-            lua.create_function(|_, tag: String| {
+            lua.create_function(|lua, tag: String| {
                 let (handle, cmd) = node_query::build_spawn(&tag);
-                node_query::push_external_dom_command(cmd);
+                queue_dom(lua, cmd);
                 Ok(Node { handle })
             })?,
         )?;
@@ -1933,9 +1948,9 @@ fn build_lua(
     // Global `create(tag)` create verb.
     g.set(
         "create",
-        lua.create_function(|_, tag: String| {
+        lua.create_function(|lua, tag: String| {
             let (handle, cmd) = lumen_script::node_query::build_spawn(&tag);
-            lumen_script::node_query::push_external_dom_command(cmd);
+            queue_dom(lua, cmd);
             Ok(Node { handle })
         })?,
     )?;
@@ -1967,8 +1982,9 @@ fn build_lua(
         )?;
         window.set(
             "set_title",
-            lua.create_function(|_, title: String| {
-                lumen_script::node_query::push_external_dom_command(
+            lua.create_function(|lua, title: String| {
+                queue_dom(
+                    lua,
                     ScriptCommand::WindowSetTitle {
                         window: lumen_core::window_state::current(),
                         title,
@@ -1989,12 +2005,15 @@ fn build_lua(
         )?;
         window.set(
             "set_size",
-            lua.create_function(|_, (w, h): (f32, f32)| {
-                lumen_script::node_query::push_external_dom_command(ScriptCommand::WindowSetSize {
-                    window: lumen_core::window_state::current(),
-                    width: w,
-                    height: h,
-                });
+            lua.create_function(|lua, (w, h): (f32, f32)| {
+                queue_dom(
+                    lua,
+                    ScriptCommand::WindowSetSize {
+                        window: lumen_core::window_state::current(),
+                        width: w,
+                        height: h,
+                    },
+                );
                 Ok(())
             })?,
         )?;
@@ -2005,10 +2024,13 @@ fn build_lua(
         // Close this window through the veto path its close button takes.
         window.set(
             "close",
-            lua.create_function(|_, ()| {
-                lumen_script::node_query::push_external_dom_command(ScriptCommand::WindowClose {
-                    window: lumen_core::window_state::current(),
-                });
+            lua.create_function(|lua, ()| {
+                queue_dom(
+                    lua,
+                    ScriptCommand::WindowClose {
+                        window: lumen_core::window_state::current(),
+                    },
+                );
                 Ok(())
             })?,
         )?;
@@ -2062,8 +2084,8 @@ fn build_lua(
         let app = lua.create_table()?;
         app.set(
             "quit",
-            lua.create_function(|_, ()| {
-                lumen_script::node_query::push_external_dom_command(ScriptCommand::AppQuit);
+            lua.create_function(|lua, ()| {
+                queue_dom(lua, ScriptCommand::AppQuit);
                 Ok(())
             })?,
         )?;
@@ -2599,9 +2621,9 @@ mod window_tests {
         let mut host = LuaHost::new();
         host.load("function bye() window.close(); app.quit() end")
             .expect("compile inline script");
-        let _ = lumen_script::node_query::drain_external_dom_commands();
-        ScriptHost::call(&mut host, "bye", &[]).expect("bye runs");
-        let queued = lumen_script::node_query::drain_external_dom_commands();
+        let queued = ScriptHost::call(&mut host, "bye", &[])
+            .expect("bye runs")
+            .commands;
         let close = queued
             .iter()
             .any(|c| matches!(c, ScriptCommand::WindowClose { .. }));
