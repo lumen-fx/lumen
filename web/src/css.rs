@@ -426,7 +426,11 @@ impl Tokens {
         let mut images: BTreeSet<String> = BTreeSet::new();
         for rule in &sheet.rules {
             for declaration in &rule.declarations {
-                let referenced = var_names(&declaration.value);
+                // A token read inside a `calc()` is a term of the expression,
+                // whose type the expression decides: `calc(var(--gap) *
+                // var(--scale))` reads `--scale` as a number however the
+                // result is used, so such a read says nothing either way.
+                let referenced = var_names(&outside_calc(&declaration.value));
                 if declaration.name.starts_with("--") {
                     if declaration.value.to_ascii_lowercase().contains("url(") {
                         images.insert(declaration.name.clone());
@@ -522,6 +526,35 @@ impl Tokens {
             value.to_string()
         }
     }
+}
+
+/// `value` with every `calc()` in it left out.
+fn outside_calc(value: &str) -> String {
+    let lower = value.to_ascii_lowercase();
+    let mut out = String::with_capacity(value.len());
+    let mut at = 0;
+    while let Some(found) = lower[at..].find("calc(") {
+        let open = at + found + "calc".len();
+        out.push_str(&value[at..at + found]);
+        let mut depth = 0usize;
+        let mut end = value.len();
+        for (i, b) in value.bytes().enumerate().skip(open) {
+            match b {
+                b'(' => depth += 1,
+                b')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = i + 1;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        at = end;
+    }
+    out.push_str(&value[at..]);
+    out
 }
 
 /// The custom properties `value` reads, in the order they appear.

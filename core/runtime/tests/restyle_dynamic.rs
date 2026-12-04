@@ -309,6 +309,36 @@ fn an_inline_value_reads_var() {
     );
 }
 
+/// A script's style write folds a `calc()` the way a stylesheet's does,
+/// after the `var()` in it resolves, and one that does not fold is dropped.
+#[test]
+fn an_inline_value_folds_calc() {
+    use lumen_core::components::{Length, Style};
+    let mut h = Harness::new(vec![rule("root", &[("--unit", "8px")], 0)], "");
+    push_external_dom_command(lumen_script::ScriptCommand::SetStyleProp {
+        node: h.box_handle(),
+        name: "width".to_string(),
+        value: "calc(var(--unit) * 5 + 2px)".to_string(),
+    });
+    h.settle();
+    let entity = h.box_entity();
+    let style = h.app.world.get::<Style>(entity).expect("style");
+    assert_eq!(style.width, Length::Px(42.0));
+
+    push_external_dom_command(lumen_script::ScriptCommand::SetStyleProp {
+        node: h.box_handle(),
+        name: "width".to_string(),
+        value: "calc(100% - 8px)".to_string(),
+    });
+    h.settle();
+    let style = h.app.world.get::<Style>(entity).expect("style");
+    assert_eq!(
+        style.width,
+        Length::Auto,
+        "a calc() that does not fold is dropped, not read in part"
+    );
+}
+
 /// An app with no stylesheet at all still applies its inline layer, so
 /// `set_style` works on a tree that was never styled by CSS.
 #[test]

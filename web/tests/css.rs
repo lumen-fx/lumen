@@ -288,6 +288,41 @@ fn a_token_read_both_ways_is_left_as_authored_and_reported() {
 }
 
 #[test]
+fn calc_is_written_as_authored_and_its_factors_stay_numbers() {
+    let emitted = css(vec![
+        rule(":root", &[("--gap", "8px"), ("--ui", "1.25")]),
+        rule(
+            ".card",
+            &[
+                ("padding", "calc(var(--gap) * var(--ui)) 4"),
+                ("font-size", "calc(13px * var(--ui))"),
+                ("gap", "calc(var(--gap) / 2)"),
+            ],
+        ),
+    ]);
+    assert!(emitted.contains("--ui: 1.25;"), "{emitted}");
+    assert!(
+        emitted.contains("padding: calc(var(--gap) * var(--ui)) 4px;"),
+        "{emitted}"
+    );
+    assert!(
+        emitted.contains("font-size: calc(13px * var(--ui));"),
+        "{emitted}"
+    );
+    assert!(emitted.contains("gap: calc(var(--gap) / 2);"), "{emitted}");
+    // A read inside a calc() is a term of the expression, so `--ui` here is
+    // read one way only: as the number `grow` takes.
+    let sheet = sheet(vec![
+        rule(":root", &[("--ui", "1.25")]),
+        rule(
+            ".card",
+            &[("radius", "calc(4px * var(--ui))"), ("grow", "var(--ui)")],
+        ),
+    ]);
+    assert!(lumen_web::token_warnings(Some(&sheet), CssMode::Sheet).is_empty());
+}
+
+#[test]
 fn a_token_that_stands_for_another_is_fixed_where_the_number_is() {
     let emitted = css(vec![
         rule(":root", &[("--base", "8"), ("--gap", "var(--base)")]),
