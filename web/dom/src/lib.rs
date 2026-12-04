@@ -155,7 +155,11 @@ impl Plugin for WebDomPlugin {
                 &mut app.world,
             );
         }
-        let table = NodeTable::adopting(self.root, self.root_entity);
+        let mut table = NodeTable::adopting(self.root, self.root_entity);
+        // The plugin goes in once the page's tree is spawned and before the
+        // first tick, so what the world holds now is the tree the page was
+        // rendered from; whatever a script builds later is the app's own.
+        table.spawned_with_page(app.world.query::<Entity>().iter(&app.world));
         app.world.insert_non_send(table);
         // A dialog the browser dismisses writes the signal it hangs off, so
         // the store has to be there before the first event is drained.
