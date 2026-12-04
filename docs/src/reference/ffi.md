@@ -293,8 +293,11 @@ window is restored to take a new size.
 ## Query and traverse
 
 `LumenNode` is an opaque packed handle; `0` means "no node". Reads resolve
-against a snapshot rebuilt each tick, so a handle to a removed element reads as
-invalid. The snapshot belongs to the app the calling thread ticks: inside a
+against a snapshot rebuilt each tick, with the mutations queued since replayed
+over it: after `lumen_node_append`, `lumen_node_children` includes the child,
+and a handle to a removed element reads as invalid at once. Values a restyle or
+a layout derives (computed style, geometry) update on the next tick. The
+snapshot belongs to the app the calling thread ticks: inside a
 callback, the app that fired it; after `lumen_app_run_headless` returns, the
 app it ran. Any other thread reads the process's only app, and an empty tree
 while several apps run in one process. Event listeners, pointer capture and
@@ -311,7 +314,7 @@ that ticks no app, while several apps run, reaches none of them.
 | `lumen_node_parent` / `_first_child` / `_last_child` / `_next` / `_prev` | Traversal; `0` when absent. |
 | `lumen_node_children(LumenNode node, LumenNodeList *out_list)` | Children in document order. Free the list. |
 | `lumen_node_closest(LumenNode node, const char *selector, LumenNode *out)` | Nearest ancestor-or-self matching the selector, or `0`. |
-| `lumen_node_valid(LumenNode node, int *out)` | Whether the handle is in the current snapshot. |
+| `lumen_node_valid(LumenNode node, int *out)` | Whether the handle names an element in the tree, one created this tick included. |
 | `lumen_nodelist_get(LumenNodeList list, size_t index, LumenNode *out)` | Read one handle. Walk `0..list.len`. |
 | `lumen_nodelist_free(LumenNodeList list)` | Release a list. Call once. |
 
@@ -335,7 +338,8 @@ that ticks no app, while several apps run, reaches none of them.
 | `lumen_node_replace_with(LumenNode old, LumenNode new_)` | Replace `old`, despawning its subtree. |
 | `lumen_node_remove(LumenNode node)` | Detach and despawn the element and its subtree. |
 
-Mutations queue on a bus the runtime drains each tick.
+Mutations queue on a bus the runtime drains each tick. Reads made after a
+mutation already see it.
 
 ## Introspection
 

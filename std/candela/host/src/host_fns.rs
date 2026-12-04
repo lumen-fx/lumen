@@ -609,11 +609,13 @@ fn register_fragments<S: HostFnSink>(engine: &mut S, r: &Registries) {
     let sink = r.sink.clone();
     engine.register_host_fn(HOST_NAMESPACE, "mount", move |node: i64| {
         if let (Some(node), Some(parent)) = (cd_id_to_raw(node), node_query::run_document()) {
-            sink.lock().unwrap().push(ScriptCommand::Insert {
+            let cmd = ScriptCommand::Insert {
                 parent,
                 node,
                 before: 0,
-            });
+            };
+            lumen_script::dom_overlay::stage(&cmd);
+            sink.lock().unwrap().push(cmd);
         }
     });
 }
@@ -1046,6 +1048,7 @@ fn register_web_namespaces<S: HostFnSink>(engine: &mut S, r: &Registries) {
         let sink = r.sink.clone();
         engine.register_host_fn("document", "create", move |tag: String| -> i64 {
             let (handle, cmd) = node_query::build_spawn(&tag);
+            lumen_script::dom_overlay::stage(&cmd);
             sink.lock().unwrap().push(cmd);
             cd_intern_raw(handle)
         });

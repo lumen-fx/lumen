@@ -566,8 +566,10 @@ let a = animations::animate("toast",
 
 ## Query and traverse the element tree
 
-Node handles are `int` ids; `0` means "no node". Reads resolve against the
-snapshot rebuilt each tick, so a handle to a removed element reads as invalid.
+Node handles are `int` ids; `0` means "no node". Reads see the writes made
+before them, so a handle to a removed element reads as invalid at once. Values
+a restyle or a layout derives update on the next frame; see
+[building elements at runtime](../guides/scripting.md#building-elements-at-runtime).
 
 | Builtin | Returns | Behaviour |
 | --- | --- | --- |
@@ -581,11 +583,12 @@ snapshot rebuilt each tick, so a handle to a removed element reads as invalid.
 | `lumen::node_prev(node: int)` | `int` | Previous sibling, or `0`. |
 | `lumen::node_children(node: int)` | `int[]` | Children in document order. |
 | `lumen::node_closest(node: int, selector: string)` | `int` | Nearest ancestor-or-self matching the selector, or `0`. |
-| `lumen::node_valid(node: int)` | `bool` | Whether the handle is in the current snapshot. |
+| `lumen::node_valid(node: int)` | `bool` | Whether the handle names an element in the tree, one created this tick included. |
 
 ## Mutate the element tree
 
-Mutations queue a command applied later in the same tick.
+Mutations queue a command applied later in the same tick. Reads made after a
+mutation already see it.
 
 | Builtin | Returns | Behaviour |
 | --- | --- | --- |
@@ -885,7 +888,7 @@ names every host uses: `exists`, `valid`, `parent`, `first_child`,
 `outer_markup`, `inner_markup`, `on`, `on_capture`, `set_pointer_capture`,
 `release_pointer_capture`, `has_pointer_capture`, `request_pointer_lock`.
 `exists()` tests the
-handle against `0`; `valid()` tests it against the current snapshot.
+handle against `0`; `valid()` tests whether it names an element in the tree.
 
 `ArraySignal` methods mirror the `signal_array_*` builtins with the prefix
 dropped: `set`, `push`, `get`, `all`, `len`, `remove`, `clear`. Construct one

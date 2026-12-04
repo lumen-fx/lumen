@@ -1129,7 +1129,7 @@ pub const BUILTINS: &[BuiltinFn] = &[
             ty: "int",
         }],
         ret: "bool",
-        doc: "Whether the node id is present in the current snapshot.",
+        doc: "Whether the node id names an element in the tree, one created this tick included.",
     },
     BuiltinFn {
         name: "node_spawn",

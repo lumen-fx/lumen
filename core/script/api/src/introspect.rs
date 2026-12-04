@@ -23,6 +23,7 @@ use lumen_core::node::{
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
+use crate::dom_overlay::{view, view_entity};
 use crate::node_query::{
     NodeRef, ancestor_infos, attributes_of_handle, dom_details_snapshot, resolved_attributes,
 };
@@ -290,15 +291,15 @@ pub fn node_matched_rules(handle: u64) -> Vec<MatchedRuleView> {
 
 /// `n.inline_style()`: the `element.style` override map.
 pub fn node_inline_style(handle: u64) -> Vec<(String, String)> {
-    dom_details_snapshot().inline_style_of(handle)
+    crate::node_query::inline_style_of_handle(handle)
 }
 
 /// `n.attrs()`: the full attribute map, `id` / `class` (from the index),
 /// `text`, then every generic attribute.
 pub fn node_attrs(handle: u64) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
-    let index = dom_index_snapshot();
-    if let Some(entity) = NodeRef(handle).entity()
+    let index = view().index;
+    if let Some(entity) = view_entity(handle)
         && let Some(rec) = index.record(entity)
     {
         if let Some(id) = &rec.id {
@@ -317,10 +318,11 @@ pub fn node_attrs(handle: u64) -> Vec<(String, String)> {
 
 /// `n.classes()`: the full class list.
 pub fn node_classes(handle: u64) -> Vec<String> {
-    let Some(entity) = NodeRef(handle).entity() else {
+    let Some(entity) = view_entity(handle) else {
         return Vec::new();
     };
-    dom_index_snapshot()
+    view()
+        .index
         .record(entity)
         .map(|r| r.classes.clone())
         .unwrap_or_default()
@@ -373,10 +375,10 @@ pub fn node_component(handle: u64, name: &str) -> Result<Option<Vec<(String, Str
 
 /// `n.outer_markup()`: serialize this subtree to `.lmn`-ish text.
 pub fn outer_markup(handle: u64) -> String {
-    let Some(entity) = NodeRef(handle).entity() else {
+    let Some(entity) = view_entity(handle) else {
         return String::new();
     };
-    let index = dom_index_snapshot();
+    let index = view().index;
     let mut out = String::new();
     write_markup(&index, entity, 0, &mut out);
     out
@@ -386,10 +388,10 @@ pub fn outer_markup(handle: u64) -> String {
 /// to `.lmn`-ish text. The read half of `set_inner_markup`; reuses the same
 /// serializer over the child range.
 pub fn inner_markup(handle: u64) -> String {
-    let Some(entity) = NodeRef(handle).entity() else {
+    let Some(entity) = view_entity(handle) else {
         return String::new();
     };
-    let index = dom_index_snapshot();
+    let index = view().index;
     let Some(rec) = index.record(entity) else {
         return String::new();
     };

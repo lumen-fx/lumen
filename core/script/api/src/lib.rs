@@ -27,6 +27,11 @@ pub mod clipboard;
 /// traversal over the per-tick [`lumen_core::node::DomIndex`] snapshot.
 pub mod node_query;
 
+/// Reads that see the writes queued before them: the DOM commands a handler
+/// or the C ABI issued, replayed over the published snapshot until the
+/// snapshot carries them.
+pub mod dom_overlay;
+
 /// Host-neutral event object, binding registry, and propagation driver
 /// (phase 4): `n.on(type, handler)` / `off()`, the current-event cell, and
 /// the capture -> target -> bubble dispatch.

@@ -7,6 +7,10 @@ use lumen_core::node::{DomIndex, DomRecord, publish_dom_index};
 use lumen_core::prelude::{Entity, World};
 use std::ffi::CString;
 
+/// The external DOM command bus is process-wide: the tests that push to it
+/// and count what they drain take turns.
+static BUS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn rec(
     entity: Entity,
     tag: &str,
@@ -166,6 +170,7 @@ fn c_abi_dom_query_surface() {
 #[test]
 fn c_abi_dom_mutation_round_trip() {
     use lumen_script::ScriptCommand;
+    let _bus = BUS.lock().unwrap_or_else(|e| e.into_inner());
     // Clear anything a prior test left on the bus.
     let _ = lumen_script::node_query::drain_external_dom_commands();
 
@@ -199,4 +204,89 @@ fn c_abi_dom_mutation_round_trip() {
 
     // The ABI advertises the write-side minor.
     assert_eq!((lumen_abi_version() >> 8) & 0xFF, LUMEN_ABI_MINOR);
+}
+
+/// Reads over the C ABI see the writes queued before them: an appended
+/// child is counted, its text reads back, a removed node is gone, and
+/// `lumen_get_by_id` finds an element created and appended a call earlier.
+#[test]
+fn c_abi_reads_see_queued_writes() {
+    let _bus = BUS.lock().unwrap_or_else(|e| e.into_inner());
+    let dom = lumen_core::node::AppDom::default();
+    let _dom = dom.enter();
+    let mut w = World::new();
+    let root = w.spawn_empty().id();
+    let column = w.spawn_empty().id();
+    let save = w.spawn_empty().id();
+    dom.publish_index(DomIndex::build(vec![
+        rec(root, "root", Some("app"), &["app"], None, &[column]),
+        rec(
+            column,
+            "column",
+            Some("list"),
+            &["list"],
+            Some(root),
+            &[save],
+        ),
+        rec(save, "button", Some("save"), &["row"], Some(column), &[]),
+    ]));
+    let column_h = lumen_core::node::NodeHandle::new(column).pack();
+    let save_h = lumen_core::node::NodeHandle::new(save).pack();
+
+    let children = |node: LumenNode| -> Vec<LumenNode> {
+        unsafe {
+            let mut list = std::mem::zeroed::<LumenNodeList>();
+            assert_eq!(lumen_node_children(node, &mut list), LumenStatus::Ok);
+            let out = (0..list.len).map(|i| *list.ptr.add(i)).collect();
+            lumen_nodelist_free(list);
+            out
+        }
+    };
+    let attr = |node: LumenNode, key: &str| -> Option<String> {
+        unsafe {
+            let mut list = std::mem::zeroed::<LumenKVList>();
+            assert_eq!(lumen_node_attrs(node, &mut list), LumenStatus::Ok);
+            let found = (0..list.len).find_map(|i| {
+                let kv = &*list.ptr.add(i);
+                let k = std::ffi::CStr::from_ptr(kv.key).to_str().unwrap();
+                (k == key).then(|| {
+                    std::ffi::CStr::from_ptr(kv.value)
+                        .to_str()
+                        .unwrap()
+                        .to_string()
+                })
+            });
+            lumen_kvlist_free(list);
+            found
+        }
+    };
+
+    let tag = CString::new("label").unwrap();
+    let id = CString::new("id").unwrap();
+    let fresh = CString::new("fresh").unwrap();
+    let text = CString::new("Row 2").unwrap();
+    unsafe {
+        let mut row: LumenNode = 0;
+        assert_eq!(lumen_node_spawn(tag.as_ptr(), &mut row), LumenStatus::Ok);
+        assert_eq!(
+            lumen_node_set_attr(row, id.as_ptr(), fresh.as_ptr()),
+            LumenStatus::Ok
+        );
+        assert_eq!(lumen_node_append(column_h, row), LumenStatus::Ok);
+        assert_eq!(lumen_node_set_text(row, text.as_ptr()), LumenStatus::Ok);
+
+        assert_eq!(children(column_h), [save_h, row]);
+        assert_eq!(attr(row, "text").as_deref(), Some("Row 2"));
+        let mut found: LumenNode = 0;
+        assert_eq!(lumen_get_by_id(fresh.as_ptr(), &mut found), LumenStatus::Ok);
+        assert_eq!(found, row);
+
+        assert_eq!(lumen_node_remove(save_h), LumenStatus::Ok);
+        let mut valid: std::ffi::c_int = -1;
+        assert_eq!(lumen_node_valid(save_h, &mut valid), LumenStatus::Ok);
+        assert_eq!(valid, 0, "a removed node is gone at once");
+        assert_eq!(children(column_h), [row]);
+    }
+    // Leave nothing on the process-wide bus for the other tests.
+    let _ = lumen_script::node_query::drain_external_dom_commands();
 }
