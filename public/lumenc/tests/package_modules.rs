@@ -707,11 +707,13 @@ fn a_windows_target_ships_a_portable_plugin() {
 
 /// A candela package is script source the app's own scripts compile
 /// against, so it ships wherever the app does: the Windows package compiles
-/// the import in and carries nothing for it.
+/// the import in and carries nothing for it. The `lumen.toml` it carries no
+/// longer declares the package, so the runtime does not look for a library
+/// of it at startup; the rest of the file travels as written.
 #[test]
 fn a_windows_target_ships_an_app_using_a_candela_package() {
     let root = scratch("windows-candela");
-    let app = write_app(&root, "strutil = \"0.1\"\n");
+    let app = write_app(&root, "strutil = \"0.1\"\n\n[mcp]\nport = 0\n");
     write(
         &app,
         "src/main.lmn",
@@ -757,6 +759,14 @@ fn a_windows_target_ships_an_app_using_a_candela_package() {
     assert!(
         !out.join("modules").exists(),
         "nothing staged for a script library"
+    );
+    let shipped = std::fs::read_to_string(out.join("lumen.toml")).expect("packaged lumen.toml");
+    assert!(!shipped.contains("strutil"), "{shipped}");
+    assert!(shipped.contains("[mcp]\nport = 0"), "{shipped}");
+    let source = std::fs::read_to_string(app.join("lumen.toml")).expect("app lumen.toml");
+    assert!(
+        source.contains("strutil"),
+        "the app's own file is untouched"
     );
 
     let _ = std::fs::remove_dir_all(&root);

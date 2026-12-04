@@ -31,7 +31,7 @@ use std::path::{Path, PathBuf};
 
 use lumen_modules::addon::{AddonPackage, read_web_half, web_half};
 pub use lumen_modules::manifest::bundled_module;
-use lumen_modules::{DepCfg, DependenciesCfg, ModuleSource, ResolvedModules, Target};
+use lumen_modules::{DepCfg, DependenciesCfg, ModuleSource, Resolution, ResolvedModules, Target};
 use lumen_runtime::CompileDeps;
 use lumen_runtime::app_kind::{self, AppKind};
 
@@ -239,13 +239,21 @@ fn compile_deps_reading(
 }
 
 /// What `lpm` resolved for the `version` sources, in the form the module
-/// loader reads.
+/// loader reads: the library of each `lumen`-platform package, and each
+/// `candela`-platform package as one that compiled into the app's program,
+/// which the loader passes over.
 pub fn resolved_modules(resolved: &Resolved) -> ResolvedModules {
     ResolvedModules(
         resolved
             .modules
             .iter()
-            .map(|(name, file)| (name.clone(), Ok(file.clone())))
+            .map(|(name, file)| (name.clone(), Resolution::Library(file.clone())))
+            .chain(
+                resolved
+                    .candela_roots
+                    .iter()
+                    .map(|(name, _)| (name.clone(), Resolution::Compiled)),
+            )
             .collect(),
     )
 }
