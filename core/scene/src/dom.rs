@@ -220,7 +220,8 @@ fn install_dom_events(app: &mut App) {
 
 /// Rebuild the [`DomIndex`] snapshot from the live tree and publish it into
 /// the app's [`AppDom`] for the readers that hold no world (script hosts, the
-/// C-ABI).
+/// C-ABI). The writes the index now carries leave the read overlay
+/// ([`lumen_script::dom_overlay`]).
 ///
 /// Every spawned element carries a [`LumenTag`], so the query walks all
 /// selector-reachable entities; a parent or child that is not itself tagged,
@@ -275,6 +276,9 @@ pub fn build_dom_index(
         + removed.4.read().count()
         + removed.5.read().count();
     if *built && removals == 0 && changed.is_empty() {
+        // The published index still holds: the writes applied since it was
+        // built changed nothing in it.
+        lumen_script::dom_overlay::publish_index(&dom, None);
         return;
     }
     *built = true;
@@ -319,7 +323,7 @@ pub fn build_dom_index(
             doc_order: 0,
         });
     }
-    dom.publish_index(DomIndex::build(records));
+    lumen_script::dom_overlay::publish_index(&dom, Some(DomIndex::build(records)));
 }
 
 /// The marker `:active` reads: the press chain on the desktop. A page's
@@ -465,6 +469,11 @@ pub fn apply_dom_commands(world: &mut World) {
         }
         std::mem::take(&mut pending.0)
     };
+    // Each write a read already sees through the overlay leaves it once the
+    // next publish carries it.
+    if let Some(dom) = world.get_resource::<AppDom>() {
+        lumen_script::dom_overlay::mark_applied(dom, &commands);
+    }
 
     // Reserved token -> spawned entity, filled as `Spawn` / `CloneNode`
     // materialize; subsequent commands in the same tick resolve through it.

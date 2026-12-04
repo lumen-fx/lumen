@@ -61,7 +61,7 @@
  [`lumen_node_set_text`], class-list edits
  ([`lumen_node_class_add`] / `_remove` / `_toggle`), inline style
  ([`lumen_node_set_style`] / [`lumen_node_remove_style`]), structure
- (`lumen_node_spawn`, [`lumen_node_clone`], [`lumen_node_append`],
+ ([`lumen_document_create`], [`lumen_node_clone`], [`lumen_node_append`],
  [`lumen_node_insert_before`], [`lumen_node_set_parent`],
  [`lumen_node_replace_with`], [`lumen_node_remove`]), and the window /
  history / document entry points ([`lumen_window_set_href`],
@@ -711,9 +711,10 @@ extern "C" {
  LumenStatus lumen_node_closest(LumenNode node, const char *selector, LumenNode *out) ;
 
 /*
- Whether `node` is present in the current snapshot (`1`) or not (`0`),
- written to `*out`. The snapshot rebuilds each tick, so a despawned node
- reads `0`. Thread-safe.
+ Whether `node` names an element in the tree (`1`) or not (`0`), written to
+ `*out`. A node removed by a queued `lumen_node_remove` reads `0` at once,
+ and one created by [`lumen_document_create`] reads `1` for the rest of the
+ tick. Thread-safe.
  */
  LumenStatus lumen_node_valid(LumenNode node, int *out) ;
 

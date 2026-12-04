@@ -2,9 +2,10 @@
 receives, and the :class:`Listener` that unbinds it.
 
 A node is a handle on one element, the same one a script's ``document``
-calls reach. Reads come from the tree as of the last finished tick, so an edit
-shows in reads on the next tick. Edits queue for the app to apply on its next
-tick, which is also when they show on screen. A call the runtime refuses
+calls reach. Reads come from the tree as of the last finished tick, with the
+edits queued since replayed over it, so a read made after an edit already sees
+it; computed style and geometry update on the next tick. Edits queue for the
+app to apply on its next tick, which is also when they show on screen. A call the runtime refuses
 raises a :class:`~lumen.errors.LumenError` subclass.
 
 Get nodes from :mod:`lumen.document`::
