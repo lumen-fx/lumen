@@ -2,7 +2,7 @@ import "lumen.cdl";
 
 // `greet` is the C++ function main.cpp exposes with app.expose("greet", ...).
 host "native" {
-    any greet(...);
+    fn greet(...) -> any;
 }
 
 fn on_start() {

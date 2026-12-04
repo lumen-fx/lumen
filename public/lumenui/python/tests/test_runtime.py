@@ -214,7 +214,7 @@ class PageScriptTests(unittest.TestCase):
 import "lumen.cdl";
 
 host "native" {
-    any greeting(...);
+    fn greeting(...) -> any;
 }
 
 fn on_start() {

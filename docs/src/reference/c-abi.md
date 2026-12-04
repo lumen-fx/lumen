@@ -233,7 +233,7 @@ script calls it as `native::name(...)`:
 
 ```rust
 host "native" {
-    any now_ms(...);
+    fn now_ms(...) -> any;
 }
 
 fn on_start() {
