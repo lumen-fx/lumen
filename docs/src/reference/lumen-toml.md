@@ -550,6 +550,12 @@ what the app wants it for:
 A package for any other platform is an error naming both the package and the
 platform.
 
+A package can require a version of what runs it. A `lumen` package's
+requirement is checked against this `lumenc`'s Lumen version, and a `candela`
+package's against the candela `lumenc` compiles scripts with, so a package
+that needs a newer one fails to resolve with a message naming the version it
+needs.
+
 Windows is the one gap: an engine-locked runtime module from the registry
 does not load there, because there is no shared engine for one to load into.
 Portable plugins, compiler plugins, and candela packages work everywhere.
