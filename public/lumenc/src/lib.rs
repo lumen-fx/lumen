@@ -70,6 +70,10 @@ pub mod parse;
 /// The compiler side of the injected compiler-plugin boundary: builds an
 /// app's `[[plugins]]` chain over the `lumenc-plugin` loader.
 pub mod plugin_host;
+// The build script's reading of which candela the build links. The library
+// compiles it only to test it, as with the placement below.
+#[cfg(test)]
+mod linked_candela;
 // The build script's placement of the candela standard library beside a
 // `lumenc` installed from crates.io. The library compiles it only to test it;
 // cargo runs a build script but never tests one.
