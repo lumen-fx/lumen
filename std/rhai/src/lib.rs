@@ -2514,7 +2514,7 @@ impl ScriptHost for RhaiHost {
             return Ok(false);
         };
         // The handler receives the `Event` handle; its accessors read the
-        // process-global current-event cell the dispatcher populated.
+        // current-event cell the dispatcher populated.
         self.call_fn_ptr(&closure, vec![rhai::Dynamic::from(Event)])
             .map(|_| true)
     }

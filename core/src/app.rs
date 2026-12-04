@@ -282,6 +282,17 @@ impl Default for App {
     }
 }
 
+/// [`App::tick`] leaves the app's DOM installed on the ticking thread;
+/// dropping the app takes it off again, so the tree and the listeners in
+/// its slots go with the app.
+impl Drop for App {
+    fn drop(&mut self) {
+        if let Some(dom) = self.world.get_resource::<crate::node::AppDom>() {
+            crate::node::uninstall_dom(dom);
+        }
+    }
+}
+
 impl App {
     /// Constructs a fresh app with both worlds, both schedules and the command queue.
     ///

@@ -117,6 +117,10 @@ pub(crate) fn publish_introspection(
     };
     use std::collections::HashMap;
 
+    let _dom = world
+        .get_resource::<lumen_core::node::AppDom>()
+        .map(lumen_core::node::AppDom::enter);
+
     // Frame counters.
     let dirty_count = {
         let mut q = world.query_filtered::<Entity, With<DirtyLayout>>();
@@ -410,8 +414,10 @@ pub(crate) fn publish_node_details(
     hovered: Query<Entity, With<lumen_core::input::Hovered>>,
     sheet: Option<Res<RuntimeStylesheet>>,
     media: Option<Res<LastMediaContext>>,
+    dom: Option<Res<lumen_core::node::AppDom>>,
     mut published: Local<Option<u32>>,
 ) {
+    let _dom = dom.as_deref().map(lumen_core::node::AppDom::enter);
     let pack = |e: Entity| lumen_core::node::NodeHandle::new(e).pack();
     lumen_script::node_query::publish_focus(
         focused.iter().next().map(pack),
