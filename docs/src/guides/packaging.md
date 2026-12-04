@@ -434,9 +434,9 @@ loads, a generated data file, a downloaded asset. Declare those as hooks in
 [[hooks]]
 when    = "prebuild"
 os      = "linux"
-run     = "cc -shared -fPIC -O2 -o libmd.so md.c"
-inputs  = ["md.c"]
-outputs = ["libmd.so"]
+run     = "cc -shared -fPIC -O2 -o libmargin_md.so margin_md.c"
+inputs  = ["margin_md.c"]
+outputs = ["libmargin_md.so"]
 ```
 
 A `prebuild` hook runs before `lumenc run`, `build`, `bundle`, and `package`. A

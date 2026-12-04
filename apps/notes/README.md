@@ -16,8 +16,8 @@ cargo run -p lumenc -- run apps/notes
 ## What it demonstrates
 
 - **Markdown parsed in C** - the preview's markdown is classified by a small
-  C library (`md.c`, built to `lib/libmd.so`). The candela script imports it with
-  a `dylib "md"` block, splits the note body into lines, and calls
+  C library (`margin_md.c`, built to `lib/libmargin_md.so`). The candela script
+  imports it with a `dylib "margin_md"` block, splits the note body into lines, and calls
   `md_class` / `md_text` per line to get each block's CSS class and text. This
   is candela calling a bundled C library on the host runtime.
 - **Element-wise DOM lists** - the sidebar note list and the preview blocks
@@ -34,22 +34,24 @@ cargo run -p lumenc -- run apps/notes
 
 ## The C markdown library
 
-`md.c` is a self-contained, line-at-a-time markdown classifier: ATX headings
+`margin_md.c` is a self-contained, line-at-a-time markdown classifier: ATX headings
 (levels 4 to 6 render as level 3), unordered list items, thematic breaks,
-indented code, and paragraphs. candela resolves the bare name `md` to
-`libmd.so` (Linux), `libmd.dylib` (macOS), or `md.dll` (Windows, which takes
-no `lib` prefix) in the app's `lib/`.
+indented code, and paragraphs. candela resolves the bare name `margin_md`
+to `libmargin_md.so` (Linux), `libmargin_md.dylib` (macOS), or `margin_md.dll`
+(Windows, which takes no `lib` prefix) in the app's `lib/`. The library carries
+the app's own name because a bare name the app's `lib/` lacks falls through to
+the system loader, and a short name such as `md` matches a system library.
 
 None of those are committed; they are build artifacts, not source.
 `lumen.toml` declares a `[[hooks]]` entry per OS that compiles the library
-from `md.c` into `lib/` before the app runs. `lumenc run` fires it
+from `margin_md.c` into `lib/` before the app runs. `lumenc run` fires it
 automatically; pass `--no-hooks` to skip it:
 
 ```
 mkdir -p apps/notes/lib
-cc -shared -fPIC -O2 -o apps/notes/lib/libmd.so apps/notes/md.c    # Linux
-cc -shared -fPIC -O2 -o apps/notes/lib/libmd.dylib apps/notes/md.c # macOS
-cc -shared -O2 -o apps/notes/lib/md.dll apps/notes/md.c            # Windows
+cc -shared -fPIC -O2 -o apps/notes/lib/libmargin_md.so apps/notes/margin_md.c    # Linux
+cc -shared -fPIC -O2 -o apps/notes/lib/libmargin_md.dylib apps/notes/margin_md.c # macOS
+cc -shared -O2 -o apps/notes/lib/margin_md.dll apps/notes/margin_md.c            # Windows
 ```
 
 The Windows line assumes a MinGW-flavored `cc` (MSYS2 or MinGW-w64) is on

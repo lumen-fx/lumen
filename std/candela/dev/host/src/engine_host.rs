@@ -895,7 +895,7 @@ impl ScriptCandelaPlugin {
     }
 
     /// Set the directory a `dylib "..."` import resolves its library in, so a
-    /// bare `dylib "md"` finds `lib/libmd.so` at the app root.
+    /// bare `dylib "margin_md"` finds `lib/libmargin_md.so` at the app root.
     #[must_use]
     pub fn with_library_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.library_dir = Some(dir.into());

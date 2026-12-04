@@ -16,10 +16,11 @@
  * single reused static buffer is safe: md_class's result is copied before
  * md_text runs, and each call overwrites the buffer for the next copy.
  *
- * Build (Linux):   cc -shared -fPIC -O2 -o lib/libmd.so md.c
- * Build (macOS):   cc -shared -fPIC -O2 -o lib/libmd.dylib md.c
- * The library sits in the app's lib/; candela resolves a bare `dylib "md"` to
- * libmd.so / libmd.dylib there.
+ * Build (Linux):   cc -shared -fPIC -O2 -o lib/libmargin_md.so margin_md.c
+ * Build (macOS):   cc -shared -fPIC -O2 -o lib/libmargin_md.dylib margin_md.c
+ * The library sits in the app's lib/; candela resolves a bare
+ * `dylib "margin_md"` to libmargin_md.so / libmargin_md.dylib there. The name
+ * is the app's own so it cannot collide with a system library (BSD libmd).
  */
 
 #include <stdio.h>

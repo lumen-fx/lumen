@@ -8,12 +8,12 @@
 //! against the shipped markup, CSS and script rather than a synthetic
 //! stand-in.
 //!
-//! The app's script imports `md.c` as a `dylib "md"` that its prebuild hook
-//! compiles into `lib/`. `build_headless_app` fires no hooks, so the suite
-//! runs them itself, on a copy of the app so the source tree stays as it
-//! is, and checks that the script loaded: a bare library name the app's
-//! `lib/` lacks falls through to the system loader, which on a machine with
-//! the BSD `libmd` installed opens a library without the app's symbols.
+//! The app's script imports `margin_md.c` as a `dylib "margin_md"` that its
+//! prebuild hook compiles into `lib/`. `build_headless_app` fires no hooks,
+//! so the suite runs them itself, on a copy of the app so the source tree
+//! stays as it is, and checks that the script loaded: a bare library name the
+//! app's `lib/` lacks falls through to the system loader, so a missing hook
+//! output shows up as a script that failed to compile.
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
