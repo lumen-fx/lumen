@@ -2614,9 +2614,10 @@ pub unsafe extern "C" fn lumen_node_closest(
     })
 }
 
-/// Whether `node` is present in the current snapshot (`1`) or not (`0`),
-/// written to `*out`. The snapshot rebuilds each tick, so a despawned node
-/// reads `0`. Thread-safe.
+/// Whether `node` names an element in the tree (`1`) or not (`0`), written to
+/// `*out`. A node removed by a queued `lumen_node_remove` reads `0` at once,
+/// and one created by `lumen_node_spawn` reads `1` for the rest of the tick.
+/// Thread-safe.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn lumen_node_valid(node: LumenNode, out: *mut c_int) -> LumenStatus {
     catch(|| {
@@ -4998,15 +4999,10 @@ mod tests {
         assert_eq!(status, LumenStatus::ErrBadArg, "no name");
     }
 
-    /// The current event is one process-wide cell; the tests that set it
-    /// take turns.
-    static CURRENT_EVENT: Mutex<()> = Mutex::new(());
-
     /// A custom event's detail reaches a callback as an owned map; a
     /// built-in event's is an empty one.
     #[test]
     fn lumen_event_detail_reads_the_current_event() {
-        let _event = CURRENT_EVENT.lock().unwrap_or_else(|e| e.into_inner());
         let _last_error = LAST_ERROR.lock().unwrap_or_else(|e| e.into_inner());
         let mut detail = HashMap::new();
         detail.insert("reason".to_string(), ScriptValue::Str("user".into()));
@@ -5041,7 +5037,6 @@ mod tests {
     /// `dragstart` callback adds to it.
     #[test]
     fn lumen_event_drag_data_reads_and_writes_the_payload() {
-        let _event = CURRENT_EVENT.lock().unwrap_or_else(|e| e.into_inner());
         let _last_error = LAST_ERROR.lock().unwrap_or_else(|e| e.into_inner());
         lumen_script::event::set_current_event(lumen_script::event::EventData {
             event_type: "dragstart".into(),
@@ -5109,7 +5104,8 @@ mod tests {
     /// pointer-lock calls answer.
     #[test]
     fn lumen_event_code_and_the_pointer_lock_calls() {
-        let _event = CURRENT_EVENT.lock().unwrap_or_else(|e| e.into_inner());
+        // The pointer lock is per app; this test's lives on its thread.
+        let _dom = lumen_core::node::AppDom::default().enter();
         lumen_script::event::set_current_event(lumen_script::event::EventData {
             event_type: "keydown".into(),
             code: "KeyW".into(),

@@ -1160,8 +1160,9 @@ private:
 // than throwing, matching the "stale handle is an ordinary absent value"
 // contract of the signal getters above. Mutations are fire-and-forget:
 // each queues on the command bus the app drains once per tick, so a
-// `spawn` plus its chained edits materialize together on the next tick;
-// they return the node for chaining and do not throw on a queue error.
+// `spawn` plus its chained edits materialize together on the next tick,
+// while a read made after them already sees them; they return the node for
+// chaining and do not throw on a queue error.
 // =====================================================================
 
 namespace dom {

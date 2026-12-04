@@ -528,14 +528,14 @@ startup. It comes from wherever that package's engine came
 from. A Rust app takes the copy its own cargo build staged beside the
 executable when there is one, and the toolchain's otherwise. Every other kind
 takes the toolchain's, from the
-directory beside `lumenc`, from `--lib-dir`, or from the release archive for a
-`--target`. A source holding no `libs/` warns and packages without it, since an
+directory beside `lumenc`, from `--lib-dir`, or from the release archive the
+runtime library came from. A source holding no `libs/` warns and packages without it, since an
 app importing nothing from the library needs none of it.
 
 The `lumen-crash` helper goes beside the executable for every kind of app,
 `--static` included, from the same places: a Rust app's own build directory
-first, then beside `lumenc`, `--lib-dir`, or the release archive for a
-`--target`. A source without it warns and packages without it; the app then
+first, then beside `lumenc`, `--lib-dir`, or the release archive the runtime
+library came from. A source without it warns and packages without it; the app then
 writes its own short crash report, with no minidump.
 
 `--static` writes the same folder with one executable in it: no runtime
@@ -589,16 +589,18 @@ shape, since `--static` refuses it too.
 The launcher stub and the runtime library are looked up in this order:
 `--lib-dir`, then, for this machine's own platform, the directory holding the
 running `lumenc` and then `$LUMEN_LIB_DIR`, then the download cache. When none
-of them has both files and the target is another platform, the archive for that
-platform is downloaded from
+of them has both files, for this machine's platform as for another one, the
+archive for that platform is downloaded from
 [the release this toolchain uses](#which-release-toolchain-files-come-from),
 checked against the `sha256sums.txt` published with it, and unpacked into the
 cache; a release that publishes no checksum for the archive, or no launcher in
 it, exits 1 rather than installing anything. When nothing can be found and
 nothing can be fetched, the error names every directory it looked in and why
-the download could not happen. Another platform's runtime library that reads a
-different compiled-app format than this `lumenc` writes exits 1 before
-anything is written, wherever it was found.
+the download could not happen. A runtime library for another platform, or one
+downloaded for this platform, that reads a different compiled-app format than
+this `lumenc` writes exits 1 before anything is written, wherever it was found.
+A `bundled` module no directory holds comes from the release's module archive
+for the platform the same way.
 
 Windows and Linux packages carry the compiled app appended to the executable. A
 macOS package built on macOS links it in as a Mach-O section, which needs `cc`
@@ -942,8 +944,8 @@ The check never changes the command's exit code.
 ## Which release toolchain files come from
 
 `package`, `package --target`, `package --static`, and `web` download files
-that were published with a release: another platform's launcher stub and
-runtime library, a platform's engine kit (`lumen-enginekit-<target>.tar.gz`)
+that were published with a release: the launcher stub and runtime library
+(another platform's, or this one's when nothing beside `lumenc` has them), a platform's engine kit (`lumen-enginekit-<target>.tar.gz`)
 and link kit (`lumen-linkkit-<target>.tar.gz`), and the browser runtime. Which release they come from is read from the releases page,
 never from the version `lumenc --version` prints. A version number on its own says
 what a copy of `lumenc` is, and a copy can be newer than anything published.
@@ -969,8 +971,9 @@ so repeated builds make no new request and a machine that goes offline keeps
 building. When a copy resolves to a release it is not, the build says which
 release the files come from.
 
-Before writing anything, `web`, `package --target <other>`, and
-`package --static` check that the runtime they found reads the compiled-app
+Before writing anything, `web`, `package --target <other>`, `package` with a
+downloaded runtime library, and `package --static` check that the runtime they
+found reads the compiled-app
 format this `lumenc` writes. Every runtime records the format it reads: the
 browser runtime and the runtime library in their own files, a link kit in its
 manifest. A runtime that reads another format, or records none because it

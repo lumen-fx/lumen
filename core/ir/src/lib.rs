@@ -38,6 +38,7 @@
 pub mod addon;
 pub mod animation;
 pub mod artifact;
+pub mod calc;
 pub mod css;
 pub mod css_vars;
 pub mod format_marker;

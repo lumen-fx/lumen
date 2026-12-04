@@ -1489,11 +1489,13 @@ fn spawn_node(world: &mut World, el: &Element, parent: Option<Entity>) -> (Entit
             row_items: Vec::new(),
         });
     } else if el.tag == "tab" && !el.children.is_empty() {
-        // A tab's content mounts the first time the tab shows, as an
-        // `<if mode="hide">` body does: a tab nobody opens costs nothing.
+        // A tab's content is in the document from the start, as a browser
+        // has it, and is styled and laid out the first time the tab shows:
+        // a tab nobody opens costs no cascade pass and no layout.
         world
             .entity_mut(id)
-            .insert(crate::widgets::PendingTabBody(el.children.clone()));
+            .insert(lumen_core::components::DeferredContent);
+        return (id, true);
     } else if (el.tag == "if" || el.tag == "dialog" || el.attrs.popover.is_some())
         && let Some(name) = &el.attrs.if_signal
     {
@@ -1531,8 +1533,7 @@ fn spawn_node(world: &mut World, el: &Element, parent: Option<Entity>) -> (Entit
 /// there attaches. Writes queued on the external buses (a host's typed
 /// signal builtins, an embedder writing before the run) are taken in first.
 ///
-/// One pass: an `<if>` inside a body mounted here mounts on the first tick,
-/// as does a `<tabs>` inside a tab mounted here.
+/// One pass: an `<if>` inside a body mounted here mounts on the first tick.
 pub fn settle_tree(world: &mut bevy_ecs::world::World) {
     use bevy_ecs::system::RunSystemOnce;
     // A world missing what a pass reads (a bare test app) skips that pass;
@@ -1541,10 +1542,11 @@ pub fn settle_tree(world: &mut bevy_ecs::world::World) {
     let _ = world.run_system_once(lumen_core::signals::drain_external_signals);
     let _ = world.run_system_once(reconcile_for_blocks);
     let _ = world.run_system_once(reconcile_if_blocks);
-    // The tab each `<tabs>` opens on, with its content mounted.
+    // The tab each `<tabs>` opens on, with its content released to the
+    // cascade and layout.
     let _ = world.run_system_once(crate::widgets::keep_widget_parts);
     let _ = world.run_system_once(lumen_primitives::sync_tabs);
-    let _ = world.run_system_once(crate::widgets::mount_shown_tabs);
+    let _ = world.run_system_once(crate::widgets::release_shown_tabs);
 }
 
 /// Reconcile every `<if>` block against the current [`PropertyStore`]
@@ -2926,7 +2928,7 @@ fn plan_row_element(
     }
     let changes = RowStringChanges::between(&old.attrs, &new.attrs);
     if changes.any() {
-        out.push((entity, new.attrs.clone(), changes));
+        out.push((entity, new.attrs.boxed_clone(), changes));
     }
     if old.children.len() != new.children.len() {
         return false;

@@ -27,6 +27,11 @@ pub mod clipboard;
 /// traversal over the per-tick [`lumen_core::node::DomIndex`] snapshot.
 pub mod node_query;
 
+/// Reads that see the writes queued before them: the DOM commands a handler
+/// or the C ABI issued, replayed over the published snapshot until the
+/// snapshot carries them.
+pub mod dom_overlay;
+
 /// Host-neutral event object, binding registry, and propagation driver
 /// (phase 4): `n.on(type, handler)` / `off()`, the current-event cell, and
 /// the capture -> target -> bubble dispatch.
@@ -81,6 +86,9 @@ pub mod text_parse;
 /// pinned at, and the adapters for the two property-store types
 /// [`ScriptCommand::SetProperty`] carries.
 pub mod wire;
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod per_app_tests;
 
 use std::collections::HashSet;
 
@@ -947,11 +955,13 @@ impl ScriptValue {
                 format!("[{}]", parts.join(", "))
             }
             Self::Map(m) => {
-                let mut keys: Vec<&String> = m.keys().collect();
+                // Owned keys: the runtime already carries a sort of `String`;
+                // one of `&String` would be another copy of it.
+                let mut keys: Vec<String> = m.keys().cloned().collect();
                 keys.sort();
                 let parts: Vec<String> = keys
                     .iter()
-                    .map(|k| format!("{}: {}", k, m[*k].stringify()))
+                    .map(|k| format!("{}: {}", k, m[k].stringify()))
                     .collect();
                 format!("{{{}}}", parts.join(", "))
             }

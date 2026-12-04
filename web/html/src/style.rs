@@ -612,20 +612,49 @@ fn join_list(value: &str, mut entry: impl FnMut(&str) -> String) -> String {
 
 /// Write every bare number in `value` as the pixel length Lumen reads it
 /// as. A term that is not a plain number, a `var()` reference included, is
-/// left as it was written.
+/// left as it was written, and so is a whole `calc()`: a number inside one
+/// is a factor or a divisor, and the browser reads it as one.
 pub fn lengths(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     let mut term = String::new();
-    for ch in value.chars() {
+    let mut at = 0;
+    while let Some(ch) = value[at..].chars().next() {
+        if ch == '(' && term.eq_ignore_ascii_case("calc") {
+            let end = closing_paren(value, at).map_or(value.len(), |close| close + 1);
+            out.push_str(&term);
+            out.push_str(&value[at..end]);
+            term.clear();
+            at = end;
+            continue;
+        }
         if ch.is_whitespace() || matches!(ch, ',' | '(' | ')' | '/') {
             push_term(&mut out, &mut term);
             out.push(ch);
         } else {
             term.push(ch);
         }
+        at += ch.len_utf8();
     }
     push_term(&mut out, &mut term);
     out
+}
+
+/// The byte index of the `)` closing the `(` at `open`.
+fn closing_paren(value: &str, open: usize) -> Option<usize> {
+    let mut depth = 0usize;
+    for (i, b) in value.bytes().enumerate().skip(open) {
+        match b {
+            b'(' => depth += 1,
+            b')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// `spring()` is Lumen's own timing function; a browser plays the
@@ -696,7 +725,7 @@ pub fn transform_lengths(value: &str) -> String {
     let mut rest = value;
     while let Some(open) = rest.find('(') {
         let name = &rest[..open];
-        let Some(close) = rest[open..].find(')').map(|i| open + i) else {
+        let Some(close) = closing_paren(rest, open) else {
             break;
         };
         out.push_str(name);
@@ -1273,6 +1302,20 @@ mod tests {
         assert_eq!(lengths("1px solid #fff"), "1px solid #fff");
         assert_eq!(lengths("var(--gap)"), "var(--gap)");
         assert_eq!(lengths("minmax(100, 1fr)"), "minmax(100px, 1fr)");
+        assert_eq!(lengths("calc(8px * 1.25)"), "calc(8px * 1.25)");
+        assert_eq!(
+            lengths("calc(var(--gap) / 2) 4"),
+            "calc(var(--gap) / 2) 4px"
+        );
+        assert_eq!(
+            lengths("minmax(calc(2 * (4px + 1px)), 1fr) 8"),
+            "minmax(calc(2 * (4px + 1px)), 1fr) 8px"
+        );
+        assert_eq!(lengths("CALC(1 + 2) 3"), "CALC(1 + 2) 3px");
+        assert_eq!(
+            transform_lengths("translate(calc(4px * 2), 10) rotate(5deg)"),
+            "translate(calc(4px * 2), 10px) rotate(5deg)"
+        );
         assert_eq!(lengths(""), "");
     }
 

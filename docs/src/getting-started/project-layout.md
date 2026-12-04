@@ -64,7 +64,9 @@ is yours to arrange.
   `[app] locale` picks the one the app starts in. See the
   [i18n guide](../guides/i18n.md).
 - `lib/` holds the native shared libraries a script imports with a `dylib`
-  block. A `[[hooks]]` command that builds one writes it here.
+  block. A `[[hooks]]` command that builds one writes it here. A name missing
+  from `lib/` falls through to the system's library search, so give your
+  library a name no system library uses (`margin_md`, not `md`).
 
 ## Running from anywhere
 

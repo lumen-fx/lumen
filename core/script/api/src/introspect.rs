@@ -2,9 +2,10 @@
 //! geometry, full computed style + cascade provenance, typed component
 //! reads, tree serialization, and global runtime state.
 //!
-//! Like the rest of the DOM read side, every getter reads a process-global
-//! snapshot the runtime publishes each tick, so a `Send + Sync` script host
-//! with no `&World` at call time can inspect the live app. Geometry,
+//! Like the rest of the DOM read side, every getter reads a snapshot the
+//! runtime publishes each tick into the app's own
+//! [`lumen_core::node::AppDom`], so a `Send + Sync` script host with no
+//! `&World` at call time can inspect the live app, and never another app's. Geometry,
 //! component maps, frame state, and the signal set are published by the
 //! runtime's introspection system, and the pointer state by
 //! [`publish_pointer_state`], which every platform installs; `computed_style()` and
@@ -16,10 +17,13 @@
 //! inspection calls, not a per-frame hot path.
 
 use bevy_ecs::entity::Entity;
-use lumen_core::node::{DomIndex, NodeHandle, dom_index_snapshot};
+use lumen_core::node::{
+    AppDom, DomIndex, NodeHandle, dom_index_snapshot, dom_slot, dom_slot_for_write,
+};
 use std::collections::HashMap;
-use std::sync::{Arc, OnceLock, RwLock};
+use std::sync::{Arc, RwLock};
 
+use crate::dom_overlay::{view, view_entity};
 use crate::node_query::{
     NodeRef, ancestor_infos, attributes_of_handle, dom_details_snapshot, resolved_attributes,
 };
@@ -161,37 +165,37 @@ impl IntrospectSnapshot {
     }
 }
 
-static FRAME_INFO: RwLock<FrameInfo> = RwLock::new(FrameInfo {
-    frame: 0,
-    dt_ms: 0.0,
-    dirty_count: 0,
-});
+/// What an app's tick publishes for the introspection reads: its frame
+/// counters, its snapshot and its pointer, one per
+/// [`lumen_core::node::AppDom`].
+#[derive(Default)]
+struct IntrospectSlot {
+    frame: RwLock<FrameInfo>,
+    snapshot: RwLock<Arc<IntrospectSnapshot>>,
+    pointer: RwLock<PointerSnapshot>,
+}
 
 /// Publish this tick's frame counters for `frame_info()`.
 pub fn publish_frame_info(frame: FrameInfo) {
-    if let Ok(mut g) = FRAME_INFO.write() {
+    let slot = dom_slot_for_write::<IntrospectSlot>();
+    if let Ok(mut g) = slot.frame.write() {
         *g = frame;
     }
 }
 
-static INTROSPECT: OnceLock<RwLock<Arc<IntrospectSnapshot>>> = OnceLock::new();
-
-fn cell() -> &'static RwLock<Arc<IntrospectSnapshot>> {
-    INTROSPECT.get_or_init(|| RwLock::new(Arc::new(IntrospectSnapshot::default())))
-}
-
 /// Publish a freshly-built introspection snapshot for cross-thread readers.
+/// It lands in the app whose DOM the calling thread has entered.
 pub fn publish_introspection(snapshot: IntrospectSnapshot) {
-    if let Ok(mut g) = cell().write() {
+    let slot = dom_slot_for_write::<IntrospectSlot>();
+    if let Ok(mut g) = slot.snapshot.write() {
         *g = Arc::new(snapshot);
     }
 }
 
 fn snapshot() -> Arc<IntrospectSnapshot> {
-    cell()
-        .read()
-        .map(|g| g.clone())
-        .unwrap_or_else(|_| Arc::new(IntrospectSnapshot::default()))
+    dom_slot::<IntrospectSlot>()
+        .and_then(|slot| slot.snapshot.read().ok().map(|g| g.clone()))
+        .unwrap_or_default()
 }
 
 // ---------------------------------------------------------------------------
@@ -287,15 +291,15 @@ pub fn node_matched_rules(handle: u64) -> Vec<MatchedRuleView> {
 
 /// `n.inline_style()`: the `element.style` override map.
 pub fn node_inline_style(handle: u64) -> Vec<(String, String)> {
-    dom_details_snapshot().inline_style_of(handle)
+    crate::node_query::inline_style_of_handle(handle)
 }
 
 /// `n.attrs()`: the full attribute map, `id` / `class` (from the index),
 /// `text`, then every generic attribute.
 pub fn node_attrs(handle: u64) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
-    let index = dom_index_snapshot();
-    if let Some(entity) = NodeRef(handle).entity()
+    let index = view().index;
+    if let Some(entity) = view_entity(handle)
         && let Some(rec) = index.record(entity)
     {
         if let Some(id) = &rec.id {
@@ -314,10 +318,11 @@ pub fn node_attrs(handle: u64) -> Vec<(String, String)> {
 
 /// `n.classes()`: the full class list.
 pub fn node_classes(handle: u64) -> Vec<String> {
-    let Some(entity) = NodeRef(handle).entity() else {
+    let Some(entity) = view_entity(handle) else {
         return Vec::new();
     };
-    dom_index_snapshot()
+    view()
+        .index
         .record(entity)
         .map(|r| r.classes.clone())
         .unwrap_or_default()
@@ -370,10 +375,10 @@ pub fn node_component(handle: u64, name: &str) -> Result<Option<Vec<(String, Str
 
 /// `n.outer_markup()`: serialize this subtree to `.lmn`-ish text.
 pub fn outer_markup(handle: u64) -> String {
-    let Some(entity) = NodeRef(handle).entity() else {
+    let Some(entity) = view_entity(handle) else {
         return String::new();
     };
-    let index = dom_index_snapshot();
+    let index = view().index;
     let mut out = String::new();
     write_markup(&index, entity, 0, &mut out);
     out
@@ -383,10 +388,10 @@ pub fn outer_markup(handle: u64) -> String {
 /// to `.lmn`-ish text. The read half of `set_inner_markup`; reuses the same
 /// serializer over the child range.
 pub fn inner_markup(handle: u64) -> String {
-    let Some(entity) = NodeRef(handle).entity() else {
+    let Some(entity) = view_entity(handle) else {
         return String::new();
     };
-    let index = dom_index_snapshot();
+    let index = view().index;
     let Some(rec) = index.record(entity) else {
         return String::new();
     };
@@ -492,18 +497,15 @@ fn write_dump(
 
 /// `pointer_state()`: window position, buttons, modifiers.
 pub fn pointer_state() -> PointerSnapshot {
-    pointer_cell().read().map(|g| *g).unwrap_or_default()
-}
-
-static POINTER: OnceLock<RwLock<PointerSnapshot>> = OnceLock::new();
-
-fn pointer_cell() -> &'static RwLock<PointerSnapshot> {
-    POINTER.get_or_init(|| RwLock::new(PointerSnapshot::default()))
+    dom_slot::<IntrospectSlot>()
+        .and_then(|slot| slot.pointer.read().ok().map(|g| *g))
+        .unwrap_or_default()
 }
 
 /// Publish the pointer state `pointer_state()` reads.
 pub fn publish_pointer(pointer: PointerSnapshot) {
-    if let Ok(mut g) = pointer_cell().write() {
+    let slot = dom_slot_for_write::<IntrospectSlot>();
+    if let Ok(mut g) = slot.pointer.write() {
         *g = pointer;
     }
 }
@@ -516,7 +518,9 @@ pub fn publish_pointer(pointer: PointerSnapshot) {
 pub fn publish_pointer_state(
     state: Option<bevy_ecs::system::Res<lumen_core::input::PointerState>>,
     modifiers: Option<bevy_ecs::system::Res<lumen_core::input::ModifiersState>>,
+    dom: Option<bevy_ecs::system::Res<AppDom>>,
 ) {
+    let _dom = dom.as_deref().map(AppDom::enter);
     let state = state.map(|s| *s).unwrap_or_default();
     let m = modifiers.map(|m| m.0).unwrap_or_default();
     let position = state.position.unwrap_or(glam::Vec2::ZERO);
@@ -534,7 +538,9 @@ pub fn publish_pointer_state(
 
 /// `frame_info()`: `{frame, dt_ms, dirty_count}`.
 pub fn frame_info() -> FrameInfo {
-    FRAME_INFO.read().map(|g| *g).unwrap_or_default()
+    dom_slot::<IntrospectSlot>()
+        .and_then(|slot| slot.frame.read().ok().map(|g| *g))
+        .unwrap_or_default()
 }
 
 /// `signals_all()`: the whole PropertyStore signal set as `(name, value)`

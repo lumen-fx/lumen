@@ -29,6 +29,7 @@ use crate::values::{
     parse_inset_edges, parse_inset_term, parse_length,
 };
 use lumen_core::node::ElementState;
+use std::borrow::Cow;
 use std::rc::Rc;
 // ---------------------------------------------------------------------------
 // Public AST
@@ -3612,6 +3613,7 @@ fn apply_decl_for_pseudo(
     attrs: &mut Attributes,
 ) -> Result<bool, ParseError> {
     let name = canonical_property_name(name);
+    let value = &*fold_calc(ctx, name, value)?;
     if pseudo.placeholder {
         // A state rule for the placeholder has no slot to go to; the
         // stylesheet reports it once (see `state_pseudo_warnings`).
@@ -4059,8 +4061,25 @@ fn parse_opacity(ctx: &str, name: &str, value: &str) -> Result<f32, ParseError> 
     Ok(parse_f32(ctx, name, value)?.clamp(0.0, 1.0))
 }
 
+/// `value` with each `calc()` in it folded to the number or pixel length it
+/// evaluates to, so the property parser that reads it next never sees one.
+/// An expression that does not fold fails the declaration.
+#[cfg(not(target_arch = "wasm32"))]
+fn fold_calc<'v>(ctx: &str, name: &str, value: &'v str) -> Result<Cow<'v, str>, ParseError> {
+    crate::calc::fold(value).map_err(|e| bad(ctx, name, value, e.to_string()))
+}
+
+/// A page's browser evaluates every `calc()` itself, from the stylesheet and
+/// from the inline styles the runtime writes through, so the page runtime
+/// does not carry the folder.
+#[cfg(target_arch = "wasm32")]
+fn fold_calc<'v>(_: &str, _: &str, value: &'v str) -> Result<Cow<'v, str>, ParseError> {
+    Ok(Cow::Borrowed(value))
+}
+
 /// Returns `Ok(true)` when the property is known, `Ok(false)` when it
-/// isn't (caller warns; declaration is ignored).
+/// isn't (caller warns; declaration is ignored). A `calc()` in `value` is
+/// folded first ([`crate::calc`]).
 #[allow(clippy::collapsible_match, clippy::collapsible_if)]
 fn apply_declaration(
     ctx: &str,
@@ -4069,6 +4088,7 @@ fn apply_declaration(
     attrs: &mut Attributes,
 ) -> Result<bool, ParseError> {
     let name = canonical_property_name(name);
+    let value = &*fold_calc(ctx, name, value)?;
     if is_motion_property(name) {
         // A page's browser plays its motion from the stylesheet it was
         // given, and nothing in the runtime there reads these.

@@ -116,17 +116,29 @@ pub fn entry_symbol(prefix: &str, name: &str) -> String {
 }
 
 /// `version`-source resolutions handed to the loader by the compiler, keyed
-/// by module name.
+/// by dependency name.
 ///
 /// The runtime never resolves a version itself - no semver, no registry, no
 /// lock in its graph. `lumenc` asks `lpm` to resolve each `version`
-/// requirement before the app builds, and hands the outcome in here: `Ok` is
-/// the library file to open, `Err` is the reason resolution failed, which the
-/// loader banners in place of its own probe. A module absent from the map
-/// falls back to the loader's on-disk probe (the `modules/` directories a
-/// build step stages into).
+/// requirement before the app builds, and hands the outcome in here as a
+/// [`Resolution`]. A dependency absent from the map falls back to the
+/// loader's on-disk probe (the `modules/` directories a build step stages
+/// into).
 #[derive(Debug, Clone, Default)]
-pub struct ResolvedModules(pub BTreeMap<String, Result<PathBuf, String>>);
+pub struct ResolvedModules(pub BTreeMap<String, Resolution>);
+
+/// What one `version` dependency resolved to, as far as the loader goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Resolution {
+    /// The library file to open.
+    Library(PathBuf),
+    /// A package with no library to load: its source compiled into the app's
+    /// program, so the loader passes it over.
+    Compiled,
+    /// Why resolution failed, which the loader banners in place of its own
+    /// probe.
+    Failed(String),
+}
 
 impl ResolvedModules {
     /// The root of each module that resolved: the directory its library is
@@ -134,9 +146,11 @@ impl ResolvedModules {
     pub fn roots(&self) -> BTreeMap<String, PathBuf> {
         self.0
             .iter()
-            .filter_map(|(name, file)| {
-                let dir = file.as_ref().ok()?.parent()?;
-                Some((name.clone(), dir.to_path_buf()))
+            .filter_map(|(name, resolution)| {
+                let Resolution::Library(file) = resolution else {
+                    return None;
+                };
+                Some((name.clone(), file.parent()?.to_path_buf()))
             })
             .collect()
     }
@@ -588,8 +602,15 @@ mod tests {
     #[test]
     fn resolved_modules_root_at_their_library_directory() {
         let resolved = ResolvedModules(BTreeMap::from([
-            ("md".to_string(), Ok(PathBuf::from("/pkgs/md/libmd.so"))),
-            ("gone".to_string(), Err("not found".to_string())),
+            (
+                "md".to_string(),
+                Resolution::Library(PathBuf::from("/pkgs/md/libmd.so")),
+            ),
+            (
+                "gone".to_string(),
+                Resolution::Failed("not found".to_string()),
+            ),
+            ("script".to_string(), Resolution::Compiled),
         ]));
         assert_eq!(
             resolved.roots(),

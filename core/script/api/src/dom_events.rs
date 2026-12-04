@@ -1035,6 +1035,15 @@ pub fn queue_pointer_and_key_events(
     }
 }
 
+/// What [`queue_state_events`] reads of the pointer lock: its changes, its
+/// refusals, and the app's DOM the lock's owner is recorded into.
+#[cfg(not(target_arch = "wasm32"))]
+type PointerLockReads<'w, 's> = (
+    Option<MessageReader<'w, 's, lumen_core::input::PointerLockChanged>>,
+    Option<MessageReader<'w, 's, lumen_core::input::PointerLockError>>,
+    Option<Res<'w, AppDom>>,
+);
+
 /// Read this tick's focus, hover, edit, commit, scroll and mounted-range
 /// changes as DOM events, for [`deliver_state_events`].
 #[allow(clippy::too_many_arguments)]
@@ -1057,11 +1066,10 @@ pub fn queue_state_events(
     // Fields edited since they last committed: leaving one raises `change`.
     mut edited: Local<Vec<Entity>>,
     // Optional: a world built without the input layer has no lock to report.
-    #[cfg(not(target_arch = "wasm32"))] (mut lock_changes, mut lock_errors): (
-        Option<MessageReader<lumen_core::input::PointerLockChanged>>,
-        Option<MessageReader<lumen_core::input::PointerLockError>>,
-    ),
+    #[cfg(not(target_arch = "wasm32"))] (mut lock_changes, mut lock_errors, dom): PointerLockReads,
 ) {
+    #[cfg(not(target_arch = "wasm32"))]
+    let _dom = dom.as_deref().map(AppDom::enter);
     // A binding keys on a node's packed handle (entity + generation), so a
     // despawned + recycled entity never matches a live binding; the
     // has-bindings gate inside `deliver` also makes an unbound remove a
@@ -1261,7 +1269,11 @@ fn deliver_drag_start(world: &mut World, hosts: &EventHosts, data: EventData, so
 /// Hand the pointer-lock asks scripts and the C ABI made since the last tick
 /// to the input layer.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn forward_pointer_lock_asks(mut asks: MessageWriter<lumen_core::input::PointerLockAsk>) {
+pub fn forward_pointer_lock_asks(
+    mut asks: MessageWriter<lumen_core::input::PointerLockAsk>,
+    dom: Option<Res<AppDom>>,
+) {
+    let _dom = dom.as_deref().map(AppDom::enter);
     for node in event::take_pointer_lock_asks() {
         let entity = match node {
             None => None,
@@ -1300,12 +1312,12 @@ pub(crate) mod text_event_tests {
     use bevy_ecs::system::RunSystemOnce;
     use lumen_core::text_events::{AppliedKind, TextEditApplied};
     use lumen_core::text_model::TextBuffer;
-    use std::sync::{Arc, Mutex, MutexGuard};
+    use std::sync::{Arc, Mutex};
 
-    /// The binding registry and the current-event cell are process-wide,
-    /// so every test that touches them takes the same turn-taking lock.
-    fn serial() -> MutexGuard<'static, ()> {
-        event::TEST_GUARD.lock().unwrap_or_else(|e| e.into_inner())
+    /// A DOM of the test's own, entered on its thread, so the bindings it
+    /// registers are no other test's.
+    fn own_dom() -> lumen_core::node::DomScope {
+        AppDom::default().enter()
     }
 
     /// A host stub with unimplemented / trivial bodies, for the tests that
@@ -1386,7 +1398,7 @@ pub(crate) mod text_event_tests {
 
     #[test]
     fn input_fires_per_edit_and_change_only_on_commit() {
-        let _guard = serial();
+        let _dom = own_dom();
         event::clear_all_bindings();
         let mut world = World::new();
         world.init_resource::<Messages<ScriptCommandEvent>>();
@@ -1449,7 +1461,7 @@ pub(crate) mod text_event_tests {
     /// or left without an edit, raises none.
     #[test]
     fn leaving_an_edited_field_raises_change() {
-        let _guard = serial();
+        let _dom = own_dom();
         event::clear_all_bindings();
         let mut world = World::new();
         world.init_resource::<Messages<ScriptCommandEvent>>();
@@ -1521,7 +1533,7 @@ pub(crate) mod text_event_tests {
     /// icon first. Entering from outside fires outermost first.
     #[test]
     fn pointerenter_and_pointerleave_follow_the_hover_chain() {
-        let _guard = serial();
+        let _dom = own_dom();
         event::clear_all_bindings();
         let mut world = World::new();
         world.init_resource::<Messages<ScriptCommandEvent>>();
@@ -1598,7 +1610,7 @@ pub(crate) mod text_event_tests {
 
     #[test]
     fn repeated_edits_in_one_tick_fire_input_once() {
-        let _guard = serial();
+        let _dom = own_dom();
         event::clear_all_bindings();
         let mut world = World::new();
         world.init_resource::<Messages<ScriptCommandEvent>>();
@@ -1638,7 +1650,7 @@ pub(crate) mod text_event_tests {
         use bevy_ecs::system::RunSystemOnce;
         use lumen_core::node::{DomIndex, DomRecord, publish_dom_index};
 
-        let _guard = serial();
+        let _dom = own_dom();
         event::clear_all_bindings();
         let mut world = World::new();
         world.init_resource::<Messages<ScriptCommandEvent>>();
@@ -1748,7 +1760,7 @@ pub(crate) mod text_event_tests {
         use lumen_core::components::DomHidden;
         use lumen_core::node::{DomIndex, DomRecord, publish_dom_index};
 
-        let _guard = serial();
+        let _dom = own_dom();
         event::clear_all_bindings();
         let mut world = World::new();
         world.init_resource::<Messages<ScriptCommandEvent>>();
@@ -1952,7 +1964,7 @@ pub(crate) mod text_event_tests {
     /// the last button comes up, and the pen's readings on every event.
     #[test]
     fn a_captured_pointer_keeps_talking_to_its_node() {
-        let _guard = serial();
+        let _dom = own_dom();
         event::clear_all_bindings();
         let (mut world, a, b) = two_boxes();
         let node_a = lumen_core::node::NodeHandle::new(a).pack();
@@ -2056,7 +2068,7 @@ pub(crate) mod text_event_tests {
     /// queues.
     #[test]
     fn a_stroke_inside_one_tick_keeps_its_order() {
-        let _guard = serial();
+        let _dom = own_dom();
         event::clear_all_bindings();
         let (mut world, a, _) = two_boxes();
         let node_a = lumen_core::node::NodeHandle::new(a).pack();
@@ -2098,7 +2110,7 @@ pub(crate) mod text_event_tests {
     /// finger's events go to the node under it, not to the hovered one.
     #[test]
     fn touches_are_captured_where_they_land_and_aimed_per_finger() {
-        let _guard = serial();
+        let _dom = own_dom();
         event::clear_all_bindings();
         let (mut world, a, b) = two_boxes();
         let node_a = lumen_core::node::NodeHandle::new(a).pack();
@@ -2176,7 +2188,7 @@ pub(crate) mod text_event_tests {
         use bevy_ecs::system::RunSystemOnce;
         use lumen_core::node::{DomIndex, DomRecord, publish_dom_index};
 
-        let _guard = serial();
+        let _dom = own_dom();
         event::clear_all_bindings();
         let mut world = World::new();
         world.init_resource::<Messages<ScriptCommandEvent>>();
@@ -2262,7 +2274,7 @@ pub(crate) mod text_event_tests {
         use lumen_core::input::{Hovered, MouseWheel, WheelDeltaMode};
         use lumen_core::node::{DomIndex, DomRecord, publish_dom_index};
 
-        let _guard = serial();
+        let _dom = own_dom();
         event::clear_all_bindings();
         let mut world = World::new();
         world.init_resource::<Messages<ScriptCommandEvent>>();
@@ -2337,7 +2349,7 @@ pub(crate) mod text_event_tests {
         use bevy_ecs::system::RunSystemOnce;
         use lumen_core::node::{DomIndex, DomRecord, publish_dom_index};
 
-        let _guard = serial();
+        let _dom = own_dom();
         event::clear_all_bindings();
         let mut world = World::new();
         world.init_resource::<Messages<ScriptCommandEvent>>();
@@ -2425,7 +2437,7 @@ pub(crate) mod text_event_tests {
     /// raises nothing of its own.
     #[test]
     fn control_input_fires_input_and_change() {
-        let _guard = serial();
+        let _dom = own_dom();
         event::clear_all_bindings();
         let mut world = World::new();
         world.init_resource::<Messages<ScriptCommandEvent>>();
@@ -2482,7 +2494,7 @@ pub(crate) mod text_event_tests {
 
     #[test]
     fn edit_without_a_buffer_fires_nothing() {
-        let _guard = serial();
+        let _dom = own_dom();
         event::clear_all_bindings();
         let mut world = World::new();
         world.init_resource::<Messages<ScriptCommandEvent>>();

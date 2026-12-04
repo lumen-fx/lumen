@@ -371,6 +371,18 @@ The surface covers:
 - **Reading a node back**: `get_attr`, `text`, `classes`, `has_class`,
   `style_get`, `computed_style`, `outer_markup`, `inner_markup`, and geometry.
 
+A read sees the writes made before it, as in a browser. After
+`list.append(row)`, `list.children()` includes `row`; after
+`row.set_text("Done")`, `row.text()` returns `"Done"`; after `row.remove()`,
+`row.exists()` is false; and `get_by_id` finds an element created and appended
+a line earlier. This holds for the tree and for what is written on a node:
+parents, children, order, tag, id, classes, text, attributes and inline style.
+What the engine derives from them waits for the next frame: `computed_style`,
+`matched_rules`, geometry and visibility answer for the tree as it was last
+styled and laid out. The children of a `clone_deep` copy, of a
+`set_inner_markup` and of a component instance also appear on the next frame;
+the node itself is there at once.
+
 A selector in `query` and `closest` tests live state the way a browser does:
 `query(":hover")` is the element under the pointer and its ancestors,
 `:focus` the focused element, and `:active`, `:checked`, `:selected`,

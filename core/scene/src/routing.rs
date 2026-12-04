@@ -201,11 +201,13 @@ pub fn navigate_on_anchor_click(
     anchors: Query<&Anchor>,
     parents: Query<&ChildOf>,
     host_follows: Option<Res<HostFollowsLinks>>,
+    dom: Option<Res<lumen_core::node::AppDom>>,
 ) {
     if host_follows.is_some() {
         clicks.clear();
         return;
     }
+    let _dom = dom.as_deref().map(lumen_core::node::AppDom::enter);
     for click in clicks.read() {
         let anchor = std::iter::once(click.entity)
             .chain(parents.iter_ancestors(click.entity))

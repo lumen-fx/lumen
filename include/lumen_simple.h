@@ -670,9 +670,10 @@ extern "C" {
  LumenStatus lumen_node_closest(LumenNode node, const char *selector, LumenNode *out) ;
 
 /*
- Whether `node` is present in the current snapshot (`1`) or not (`0`),
- written to `*out`. The snapshot rebuilds each tick, so a despawned node
- reads `0`. Thread-safe.
+ Whether `node` names an element in the tree (`1`) or not (`0`), written to
+ `*out`. A node removed by a queued `lumen_node_remove` reads `0` at once,
+ and one created by `lumen_node_spawn` reads `1` for the rest of the tick.
+ Thread-safe.
  */
  LumenStatus lumen_node_valid(LumenNode node, int *out) ;
 

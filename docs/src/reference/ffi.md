@@ -293,11 +293,16 @@ window is restored to take a new size.
 ## Query and traverse
 
 `LumenNode` is an opaque packed handle; `0` means "no node". Reads resolve
-against a snapshot rebuilt each tick, so a handle to a removed element reads as
-invalid. The snapshot belongs to the app the calling thread ticks: inside a
+against a snapshot rebuilt each tick, with the mutations queued since replayed
+over it: after `lumen_node_append`, `lumen_node_children` includes the child,
+and a handle to a removed element reads as invalid at once. Values a restyle or
+a layout derives (computed style, geometry) update on the next tick. The
+snapshot belongs to the app the calling thread ticks: inside a
 callback, the app that fired it; after `lumen_app_run_headless` returns, the
 app it ran. Any other thread reads the process's only app, and an empty tree
-while several apps run in one process.
+while several apps run in one process. Event listeners, pointer capture and
+the pointer lock belong to an app the same way: a listener added on a thread
+that ticks no app, while several apps run, reaches none of them.
 
 | Function | Behaviour |
 | --- | --- |
@@ -309,7 +314,7 @@ while several apps run in one process.
 | `lumen_node_parent` / `_first_child` / `_last_child` / `_next` / `_prev` | Traversal; `0` when absent. |
 | `lumen_node_children(LumenNode node, LumenNodeList *out_list)` | Children in document order. Free the list. |
 | `lumen_node_closest(LumenNode node, const char *selector, LumenNode *out)` | Nearest ancestor-or-self matching the selector, or `0`. |
-| `lumen_node_valid(LumenNode node, int *out)` | Whether the handle is in the current snapshot. |
+| `lumen_node_valid(LumenNode node, int *out)` | Whether the handle names an element in the tree, one created this tick included. |
 | `lumen_nodelist_get(LumenNodeList list, size_t index, LumenNode *out)` | Read one handle. Walk `0..list.len`. |
 | `lumen_nodelist_free(LumenNodeList list)` | Release a list. Call once. |
 
@@ -333,7 +338,8 @@ while several apps run in one process.
 | `lumen_node_replace_with(LumenNode old, LumenNode new_)` | Replace `old`, despawning its subtree. |
 | `lumen_node_remove(LumenNode node)` | Detach and despawn the element and its subtree. |
 
-Mutations queue on a bus the runtime drains each tick.
+Mutations queue on a bus the runtime drains each tick. Reads made after a
+mutation already see it.
 
 ## Introspection
 
@@ -904,11 +910,13 @@ raises an element event of its own with a `CustomEvent` message. See
 [Composing the built-in widgets](../contributing/plugins.md#composing-the-built-in-widgets)
 and [Raising element events](../contributing/plugins.md#raising-element-events).
 
-A system that looks elements up (`dom::get_by_id`, `dom::query`, `Node`
-traversal) takes `Res<AppDom>` and holds `dom.enter()` while it runs, so the
-lookup reads its own app's tree. A system that does not reads the tree of the
-process's only app, and an empty tree while several apps run in one process,
-such as the tests of a test binary.
+A system that looks elements up or reads them (`dom::get_by_id`,
+`dom::query`, `Node` traversal, a node's text, style or computed style, the
+focused node) or binds a listener (`Node::on`) takes `Res<AppDom>` and holds
+`dom.enter()` while it runs, so the call reaches its own app. A system that
+does not reaches the process's only app; while several apps run in one
+process, such as the tests of a test binary, its reads come back empty and its
+listeners reach no app.
 
 ```rust
 fn mark_done(mut clicks: MessageReader<ClickEvent>, dom: Res<AppDom>) {

@@ -39,6 +39,7 @@ use lumen_html::paths::walk_nodes;
 use lumen_html::style::style_value;
 use lumen_html::tags::{drawn_by_control, html_tag_for, part_from_class};
 use lumen_primitives::RadioButton;
+use lumen_scene::dom::ScriptBuilt;
 use lumen_scene::routing::Anchor;
 use lumen_scene::spawn::ForMarker;
 use wasm_bindgen::{JsCast, JsValue};
@@ -57,7 +58,10 @@ use crate::navigation::Routes;
 pub struct HydrationReport {
     /// Nodes bound to markup that was already in the page.
     pub adopted: u32,
-    /// Nodes the walk built, because no element carried their path.
+    /// Nodes the walk built, because no element carried their path. Nodes
+    /// a script built through the DOM API, such as the ones an `on_ready`
+    /// creates, are not counted: a page rendered without running the app has
+    /// no element for them by design.
     pub created: u32,
     /// Prerendered elements taken out of the page, because they stood for
     /// `<for>` rows the app does not have. Anything other than zero means
@@ -179,6 +183,9 @@ type NodeQuery<'w, 's> = Query<
     ),
 >;
 
+/// Whether a node is the root of a subtree a script built, and its parent.
+type BuiltQuery<'w, 's> = Query<'w, 's, (Has<ScriptBuilt>, Option<&'static ChildOf>)>;
+
 /// Give every entity of the scene an element: the one the page already has
 /// for it, or a new one.
 pub fn bind_new_nodes(
@@ -186,7 +193,9 @@ pub fn bind_new_nodes(
     foreign: Option<NonSend<ForeignElements>>,
     routes: Res<Routes>,
     nodes: NodeQuery<'_, '_>,
-    children: Query<&Children>,
+    // The tree's shape: every node's children, and which subtrees a script
+    // built along with every node's parent.
+    (children, built): (Query<&Children>, BuiltQuery<'_, '_>),
     rows: Query<Option<Ref<'static, Children>>, With<ForMarker>>,
     added: Query<(), Added<LumenTag>>,
 ) {
@@ -213,6 +222,7 @@ pub fn bind_new_nodes(
             nodes: &nodes,
             foreign: foreign.as_deref(),
             rows: &rows,
+            built: &built,
         },
         &children,
     );
@@ -291,6 +301,9 @@ struct Scene<'a, 'w, 's> {
     foreign: Option<&'a ForeignElements>,
     /// Every `<for>` block, and its rows.
     rows: &'a Query<'w, 's, Option<Ref<'static, Children>>, With<ForMarker>>,
+    /// The roots of the subtrees scripts built, and every node's parent, to
+    /// tell whether a node is in one.
+    built: &'a BuiltQuery<'w, 's>,
 }
 
 /// An element the walk has bound, and whether its subtree is in a `<for>`
@@ -303,6 +316,18 @@ struct Bound {
 }
 
 impl Scene<'_, '_, '_> {
+    /// Whether `entity` is in a subtree a script built through the DOM API.
+    fn script_built(&self, mut entity: Entity) -> bool {
+        while let Ok((built, parent)) = self.built.get(entity) {
+            if built {
+                return true;
+            }
+            let Some(parent) = parent else { break };
+            entity = parent.parent();
+        }
+        false
+    }
+
     /// Whether `entity` is a `<for>` block whose rows changed this tick.
     fn rows_moved(&self, entity: Entity) -> bool {
         self.rows
@@ -417,11 +442,13 @@ fn bind_one(
         return Some(element);
     }
 
-    if table.hydrating {
-        // The page was rendered from the same IR, so a node with no element
-        // means the two halves disagree about the tree. It is not fatal: the
-        // subtree is built from the entity instead, which is what a page
-        // emitted without a prerender does for every node.
+    // The page was rendered from the same IR, so a node with no element
+    // means the two halves disagree about the tree. It is not fatal: the
+    // subtree is built from the entity instead, which is what a page emitted
+    // without a prerender does for every node. A node a script built is not
+    // a disagreement: the page was rendered without running the script.
+    let mismatch = table.hydrating && !scene.script_built(entity);
+    if mismatch {
         web_sys::console::warn_1(&JsValue::from_str(&format!(
             "lumen: no prerendered element for node {text}; building it instead"
         )));
@@ -434,7 +461,9 @@ fn bind_one(
     if parent.insert_before(&element, anchor().as_ref()).is_err() {
         return None;
     }
-    table.report.created += 1;
+    if mismatch || !table.hydrating {
+        table.report.created += 1;
+    }
     bind(table, entity, text, element.clone());
     mount_foreign(table, scene, entity, &element);
     Some(element)

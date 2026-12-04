@@ -2726,8 +2726,8 @@ fn dropdown_inside_tab_opens_and_commits_on_clicks() {
     world.init_resource::<bevy_ecs::message::Messages<lumen_core::input::ControlInput>>();
     ir.spawn_into(&mut world);
 
-    // Settling the tree shows the first tab, which mounts its content:
-    // the dropdown header + panel gate.
+    // The tab's content, the dropdown header and panel gate, is in the
+    // tree from the spawn; settling shows the first tab.
     lumenc::spawn::settle_tree(&mut world);
     let header = world
         .query::<(Entity, &lumen_primitives::DropdownButton)>()

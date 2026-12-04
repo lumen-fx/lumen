@@ -479,7 +479,9 @@ fn in_document(world: &World, entity: Entity) -> bool {
 /// [`StyleDirty`] (its own classes, id, inline style or disabled state
 /// changed, or a tree edit changed its children) restyles itself and
 /// everything under it, which is every element whose styles such a change
-/// can reach. A steady tick costs one
+/// can reach. What an element carrying
+/// [`DeferredContent`](lumen_core::components::DeferredContent) holds is
+/// left alone until the marker goes. A steady tick costs one
 /// integer compare and one empty query.
 ///
 /// Each element is resolved the way the first cascade resolved it, through
@@ -495,7 +497,7 @@ fn in_document(world: &World, entity: Entity) -> bool {
 /// [`StyleOverrides`](lumen_core::style_overrides::StyleOverrides) stays on
 /// top of it.
 pub(crate) fn reapply_computed_styles(world: &mut World) {
-    use lumen_core::components::{LumenTag, StyleDirty};
+    use lumen_core::components::{DeferredContent, LumenTag, StyleDirty};
     let version = world
         .get_resource::<StyleVersion>()
         .map(|v| v.0)
@@ -549,7 +551,11 @@ pub(crate) fn reapply_computed_styles(world: &mut World) {
             .iter()
             .copied()
             .filter(|&e| document.is_none_or(|root| topmost_ancestor(world, e) == root))
-            .filter(|&e| !ancestors_of(world, e).iter().any(|a| set.contains(a)))
+            .filter(|&e| {
+                !ancestors_of(world, e)
+                    .iter()
+                    .any(|a| set.contains(a) || world.get::<DeferredContent>(*a).is_some())
+            })
             .collect::<std::collections::BTreeSet<Entity>>()
             .into_iter()
             .collect()
@@ -640,7 +646,7 @@ fn restyle_element(
     siblings: bool,
     animate: bool,
 ) {
-    use lumen_core::components::LumenTag;
+    use lumen_core::components::{DeferredContent, LumenTag};
     let children: Vec<Entity> = world
         .get::<bevy_ecs::hierarchy::Children>(entity)
         .map(|c| c.iter().collect())
@@ -658,7 +664,8 @@ fn restyle_element(
         .collect();
     let node = cascade_node(world, entity, place, !tagged.is_empty());
     resolve_element(world, walk, entity, &node, element, animate);
-    if children.is_empty() {
+    // Content held back from the cascade restyles when it is released.
+    if children.is_empty() || world.get::<DeferredContent>(entity).is_some() {
         return;
     }
     // One sibling list per parent, shared by every child of it.

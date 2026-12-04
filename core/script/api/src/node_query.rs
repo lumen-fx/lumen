@@ -14,7 +14,8 @@
 //! inherit the matcher's conservative-fail behavior.
 
 use lumen_core::node::{
-    DomIndex, DomRecord, DomStates, NodeHandle, dom_index_snapshot, dom_states_snapshot,
+    DomIndex, DomRecord, DomStates, NodeHandle, dom_index_snapshot, dom_slot, dom_slot_for_write,
+    dom_states_snapshot,
 };
 use lumen_ir::css::AncestorInfo;
 
@@ -23,6 +24,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use crate::ScriptCommand;
+use crate::dom_overlay::{view, view_entity};
 
 /// Host-neutral packed node handle. `0` is reserved for "no node".
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -194,13 +196,14 @@ pub fn closest_entity(
 }
 
 // ---------------------------------------------------------------------------
-// Snapshot-backed entry points (what the hosts and the C-ABI call). Each
-// reads the current per-tick snapshot and returns packed handles.
+// Entry points (what the hosts and the C-ABI call). Each reads the current
+// per-tick snapshot with the writes queued since replayed over it
+// (`crate::dom_overlay`), and returns packed handles.
 // ---------------------------------------------------------------------------
 
-/// `query(sel)`: run against the current snapshot, packed handles.
+/// `query(sel)`: run against the current tree, packed handles.
 pub fn run_query(selector: &str) -> Result<NodeQueryResult, String> {
-    let index = dom_index_snapshot();
+    let index = view().index;
     let nodes = query_entities(&index, &dom_states_snapshot(), selector)?
         .into_iter()
         .map(|e| NodeHandle::new(e).pack())
@@ -210,24 +213,23 @@ pub fn run_query(selector: &str) -> Result<NodeQueryResult, String> {
 
 /// `get_by_id(id)`: fast id path, packed handle or `None`.
 pub fn run_get_by_id(id: &str) -> Option<u64> {
-    dom_index_snapshot()
+    view()
+        .index
         .get_by_id(id)
         .map(|e| NodeHandle::new(e).pack())
 }
 
 /// `document()`: the root element as a packed handle.
 pub fn run_document() -> Option<u64> {
-    dom_index_snapshot()
-        .document()
-        .map(|e| NodeHandle::new(e).pack())
+    view().index.document().map(|e| NodeHandle::new(e).pack())
 }
 
 fn map_relation<F>(handle: u64, f: F) -> Option<u64>
 where
     F: FnOnce(&DomIndex, Entity) -> Option<Entity>,
 {
-    let entity = NodeRef(handle).entity()?;
-    let index = dom_index_snapshot();
+    let entity = view_entity(handle)?;
+    let index = view().index;
     f(&index, entity).map(|e| NodeHandle::new(e).pack())
 }
 
@@ -258,10 +260,11 @@ pub fn node_prev(handle: u64) -> Option<u64> {
 
 /// `node.children()`: packed handles in document order.
 pub fn node_children(handle: u64) -> Vec<u64> {
-    let Some(entity) = NodeRef(handle).entity() else {
+    let Some(entity) = view_entity(handle) else {
         return Vec::new();
     };
-    dom_index_snapshot()
+    view()
+        .index
         .children(entity)
         .into_iter()
         .map(|e| NodeHandle::new(e).pack())
@@ -270,24 +273,22 @@ pub fn node_children(handle: u64) -> Vec<u64> {
 
 /// `node.closest(sel)`: nearest matching ancestor-or-self, packed handle.
 pub fn node_closest(handle: u64, selector: &str) -> Result<Option<u64>, String> {
-    let Some(entity) = NodeRef(handle).entity() else {
+    let Some(entity) = view_entity(handle) else {
         return Ok(None);
     };
-    let index = dom_index_snapshot();
+    let index = view().index;
     Ok(
         closest_entity(&index, &dom_states_snapshot(), entity, selector)?
             .map(|e| NodeHandle::new(e).pack()),
     )
 }
 
-/// `node.exists()` / `node_valid(h)`: whether the handle is present in the
-/// current snapshot. The snapshot rebuilds each tick, so a despawned node
-/// drops out; this is the read-side liveness check without a live world.
+/// `node.exists()` / `node_valid(h)`: whether the handle names an element
+/// of the current tree: one the snapshot holds and no queued write removed,
+/// or one created this tick. This is the read-side liveness check without a
+/// live world.
 pub fn node_valid(handle: u64) -> bool {
-    match NodeRef(handle).entity() {
-        Some(entity) => dom_index_snapshot().record(entity).is_some(),
-        None => false,
-    }
+    view().entity(handle).is_some()
 }
 
 // ---------------------------------------------------------------------------
@@ -336,7 +337,7 @@ impl DomDetails {
         }
     }
 
-    fn detail(&self, handle: u64) -> Option<&NodeDetail> {
+    pub(crate) fn detail(&self, handle: u64) -> Option<&NodeDetail> {
         self.nodes.get(&handle)
     }
 
@@ -365,34 +366,42 @@ impl DomDetails {
     }
 }
 
-static DOM_DETAILS: OnceLock<RwLock<Arc<DomDetails>>> = OnceLock::new();
-
-fn dom_details_cell() -> &'static RwLock<Arc<DomDetails>> {
-    DOM_DETAILS.get_or_init(|| RwLock::new(Arc::new(DomDetails::default())))
-}
+/// The app's published detail snapshot, one per [`lumen_core::node::AppDom`].
+#[derive(Default)]
+struct DetailsSlot(RwLock<Arc<DomDetails>>);
 
 /// Publish a freshly-built detail snapshot for cross-thread readers. The
 /// runtime calls this each tick from the same system that publishes the
-/// [`DomIndex`].
+/// [`DomIndex`], with the app's DOM entered, so it lands in that app's
+/// [`lumen_core::node::AppDom`]. The writes the details now carry leave the
+/// read overlay.
 pub fn publish_dom_details(details: DomDetails) {
-    if let Ok(mut g) = dom_details_cell().write() {
-        *g = Arc::new(details);
-    }
+    crate::dom_overlay::publish_details(|| {
+        let slot = dom_slot_for_write::<DetailsSlot>();
+        if let Ok(mut g) = slot.0.write() {
+            *g = Arc::new(details);
+        }
+    });
 }
 
-/// Read the current detail snapshot (cheap `Arc` clone).
+/// Confirm the published detail snapshot still describes the tree, on a
+/// tick the runtime found nothing to republish: the writes applied since
+/// the last publish changed nothing it holds, and leave the read overlay.
+pub fn confirm_dom_details() {
+    crate::dom_overlay::publish_details(|| {});
+}
+
+/// Read the current detail snapshot (cheap `Arc` clone) of the app a lookup
+/// on this thread reads; empty when there is none.
 pub fn dom_details_snapshot() -> Arc<DomDetails> {
-    dom_details_cell()
-        .read()
-        .map(|g| g.clone())
-        .unwrap_or_else(|_| Arc::new(DomDetails::default()))
+    dom_slot::<DetailsSlot>()
+        .and_then(|slot| slot.0.read().ok().map(|g| g.clone()))
+        .unwrap_or_else(|| Arc::new(DomDetails::default()))
 }
 
 /// `node.text()`: the node's current text content, or `None`.
 pub fn node_text(handle: u64) -> Option<String> {
-    dom_details_snapshot()
-        .detail(handle)
-        .and_then(|d| d.text.clone())
+    view().detail(handle).and_then(|d| d.text.clone())
 }
 
 /// `node.get_attr(name)`. KNOWN attrs resolve from the index (`id`,
@@ -400,16 +409,12 @@ pub fn node_text(handle: u64) -> Option<String> {
 pub fn node_get_attr(handle: u64, name: &str) -> Option<String> {
     match name {
         "id" => {
-            let entity = NodeRef(handle).entity()?;
-            dom_index_snapshot()
-                .record(entity)
-                .and_then(|r| r.id.clone())
+            let entity = view_entity(handle)?;
+            view().index.record(entity).and_then(|r| r.id.clone())
         }
         "class" => {
-            let entity = NodeRef(handle).entity()?;
-            let classes = dom_index_snapshot()
-                .record(entity)
-                .map(|r| r.classes.clone())?;
+            let entity = view_entity(handle)?;
+            let classes = view().index.record(entity).map(|r| r.classes.clone())?;
             if classes.is_empty() {
                 None
             } else {
@@ -417,7 +422,7 @@ pub fn node_get_attr(handle: u64, name: &str) -> Option<String> {
             }
         }
         "text" => node_text(handle),
-        _ => dom_details_snapshot().detail(handle).and_then(|d| {
+        _ => view().detail(handle).and_then(|d| {
             d.attributes
                 .iter()
                 .find(|(k, _)| k == name)
@@ -429,7 +434,18 @@ pub fn node_get_attr(handle: u64, name: &str) -> Option<String> {
 /// The generic attribute map (attrs with no typed component) published for
 /// `handle`, ordered. Backs the introspection `attrs()` getter.
 pub fn attributes_of_handle(handle: u64) -> Vec<(String, String)> {
-    dom_details_snapshot().attributes_of(handle)
+    view()
+        .detail(handle)
+        .map(|d| d.attributes.clone())
+        .unwrap_or_default()
+}
+
+/// The inline-style overrides (`element.style`) of `handle`, ordered.
+pub fn inline_style_of_handle(handle: u64) -> Vec<(String, String)> {
+    view()
+        .detail(handle)
+        .map(|d| d.inline_style.clone())
+        .unwrap_or_default()
 }
 
 /// `node.id()`: the node's stable id, or `None`.
@@ -439,10 +455,11 @@ pub fn node_id(handle: u64) -> Option<String> {
 
 /// `node.class_list().contains(class)`.
 pub fn node_class_contains(handle: u64, class: &str) -> bool {
-    let Some(entity) = NodeRef(handle).entity() else {
+    let Some(entity) = view_entity(handle) else {
         return false;
     };
-    dom_index_snapshot()
+    view()
+        .index
         .record(entity)
         .map(|r| r.classes.iter().any(|c| c == class))
         .unwrap_or(false)
@@ -450,7 +467,7 @@ pub fn node_class_contains(handle: u64, class: &str) -> bool {
 
 /// `node.style_get(prop)`: the inline-style override for `prop`, or `None`.
 pub fn node_style_get(handle: u64, property: &str) -> Option<String> {
-    dom_details_snapshot().detail(handle).and_then(|d| {
+    view().detail(handle).and_then(|d| {
         d.inline_style
             .iter()
             .find(|(k, _)| k == property)
@@ -459,9 +476,10 @@ pub fn node_style_get(handle: u64, property: &str) -> Option<String> {
 }
 
 /// `node.computed_style(prop)`: the value of `prop` after the full cascade
-/// (stylesheet + inherited + inline). Reflects the last committed tick;
-/// an inline write issued this tick is visible next tick (commands apply
-/// at drain). Returns `None` for an unmodeled property or an unknown node.
+/// (stylesheet + inherited + inline). Reflects the last published tick:
+/// a write issued this tick shows in `style_get` at once and here on the
+/// next tick, after the restyle. Returns `None` for an unmodeled property or
+/// an unknown node.
 pub fn node_computed_style(handle: u64, property: &str) -> Option<String> {
     lumen_ir::css::computed_property(&resolved_attributes(handle), property)
 }
@@ -528,30 +546,37 @@ pub fn resolved_attributes(handle: u64) -> lumen_ir::layout_ir::Attributes {
 // packed handles.
 // ---------------------------------------------------------------------------
 
-static FOCUS_STATE: OnceLock<RwLock<(Option<u64>, Option<u64>)>> = OnceLock::new();
+/// The app's focused and hovered elements (packed handles).
+#[derive(Default)]
+struct FocusSlot(RwLock<(Option<u64>, Option<u64>)>);
 
-fn focus_cell() -> &'static RwLock<(Option<u64>, Option<u64>)> {
-    FOCUS_STATE.get_or_init(|| RwLock::new((None, None)))
+/// The published focus and hover targets of the app a lookup on this thread
+/// reads.
+fn focus_state() -> (Option<u64>, Option<u64>) {
+    dom_slot::<FocusSlot>()
+        .and_then(|slot| slot.0.read().ok().map(|g| *g))
+        .unwrap_or_default()
 }
 
 /// Publish the current focus / hover targets (packed handles). The runtime
-/// calls this each tick.
+/// calls this each tick, with the app's DOM entered.
 pub fn publish_focus(focused: Option<u64>, hovered: Option<u64>) {
-    if let Ok(mut g) = focus_cell().write() {
+    let slot = dom_slot_for_write::<FocusSlot>();
+    if let Ok(mut g) = slot.0.write() {
         *g = (focused, hovered);
     }
 }
 
 /// `document.focused()`: the focused node handle, or `None`.
 pub fn focused_node() -> Option<u64> {
-    focus_cell().read().ok().and_then(|g| g.0)
+    focus_state().0
 }
 
 /// `document.hovered()`: the innermost node under the pointer (packed
 /// handle), or `None`. Its ancestors count as hovered for `:hover`, but
 /// this names the hit target alone, like `event.target`.
 pub fn hovered_node() -> Option<u64> {
-    focus_cell().read().ok().and_then(|g| g.1)
+    focus_state().1
 }
 
 // ---------------------------------------------------------------------------
@@ -571,6 +596,7 @@ fn dom_cmd_queue() -> &'static Mutex<Vec<ScriptCommand>> {
 /// Enqueue a mutation command from a non-script surface (C-ABI / SDK).
 /// Returns `false` only if the process-global lock is poisoned.
 pub fn push_external_dom_command(cmd: ScriptCommand) -> bool {
+    crate::dom_overlay::stage(&cmd);
     match dom_cmd_queue().lock() {
         Ok(mut q) => {
             q.push(cmd);
@@ -768,11 +794,7 @@ mod tests {
 
     #[test]
     fn snapshot_entry_points_and_liveness() {
-        // The published snapshot is process-wide; the DOM event tests
-        // publish one of their own under the same lock.
-        let _guard = crate::event::TEST_GUARD
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
+        let _dom = lumen_core::node::AppDom::default().enter();
         let (idx, root, card, save, cancel) = fixture();
         publish_dom_index(idx);
         let q = run_query(".row").unwrap();

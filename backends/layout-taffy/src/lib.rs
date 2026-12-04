@@ -43,11 +43,12 @@ use bevy_ecs::resource::IsResource;
 use bevy_ecs::system::NonSendMut;
 use glam::Vec2;
 use lumen_core::components::{
-    AnonymousTextBox, DirtyLayout, EchoMode, Edges as LumenEdges, FlexAlign as LumenAlign,
-    FlexDirection as LumenFlexDir, FlexJustify as LumenJustify, ImageComponent, LayoutDirection,
-    Length as LumenLength, LineHeightSpec, Overflow as LumenOverflow, Position as LumenPosition,
-    RelayoutBoundary, ResolvedDirection, Style, TextBlockOrigin, TextContent, TextInput, TextStyle,
-    TextWrap, Transform, resolve_line_height, text_block_top,
+    AnonymousTextBox, DeferredContent, DirtyLayout, EchoMode, Edges as LumenEdges,
+    FlexAlign as LumenAlign, FlexDirection as LumenFlexDir, FlexJustify as LumenJustify,
+    ImageComponent, LayoutDirection, Length as LumenLength, LineHeightSpec,
+    Overflow as LumenOverflow, Position as LumenPosition, RelayoutBoundary, ResolvedDirection,
+    Style, TextBlockOrigin, TextContent, TextInput, TextStyle, TextWrap, Transform,
+    resolve_line_height, text_block_top,
 };
 use lumen_core::prelude::*;
 use lumen_core::text_model::TextBuffer;
@@ -830,7 +831,7 @@ pub fn sync_layout(
     // solve against their own window's viewport.
     // An element whose text sits in an anonymous box gets the box's
     // geometry here.
-    (overlay_q, surface_q, viewport_q, mut anon_box_q, partitions, boundary_q): PlacementQueries,
+    (overlay_q, surface_q, viewport_q, mut anon_box_q, partitions, boundary_q, deferred_q): PlacementQueries,
 ) {
     // Idle-tick fast path: with no dirty entities there is no relayout to
     // do, so we also skip the map/tree bookkeeping below. Entity despawns
@@ -896,12 +897,22 @@ pub fn sync_layout(
         }
     }
 
+    // What sits under a `DeferredContent` element gets no taffy node: it is
+    // laid out once the marker goes, which dirties the element.
+    let mut held: HashSet<Entity> = HashSet::new();
+    for e in &deferred_q {
+        collect_descendants(e, &children_q, &mut held);
+    }
+
     // Ensure every styled entity has a taffy node + push current
     // styles (with W2.6 diff: skip `set_style` when the lumen Style is
     // unchanged since the last sync). W5.5 folds the resolved
     // [`LayoutDirection`] into the diff key so an LTR<->RTL flip
     // invalidates the cache.
     for (entity, style) in &style_q {
+        if held.contains(&entity) {
+            continue;
+        }
         // Text beside element children goes into an anonymous box laid out
         // first among them, as CSS does; taffy measures leaves only, so the
         // element itself would be sized by its children alone. The element
@@ -990,6 +1001,7 @@ pub fn sync_layout(
     // the walk stops there.
     let mut dirty_roots: Vec<Entity> = dirty_q
         .iter()
+        .filter(|e| !held.contains(e))
         .filter(|&e| {
             if surface_q.contains(e) {
                 return true;
@@ -1009,7 +1021,7 @@ pub fn sync_layout(
         .collect();
 
     for root in &dirty_roots {
-        rebuild_taffy_subtree(layout, *root, &children_q, &surface_q);
+        rebuild_taffy_subtree(layout, *root, &children_q, &surface_q, &held);
     }
 
     // D1: a dirty root that has a (clean) parent is a RelayoutBoundary
@@ -1045,7 +1057,7 @@ pub fn sync_layout(
     // the world reads up front keeps the closure's borrow set tiny (no
     // queries inside).
     let measure_inputs: HashMap<Entity, MeasureInput> =
-        build_measure_inputs(&style_q, &text_q, &image_q);
+        build_measure_inputs(&style_q, &text_q, &image_q, &held);
 
     // W5.9 baseline writeback: collect text leaves' first-line baselines
     // during measure. Once the solve returns, `write_transforms_recursive`
@@ -1605,6 +1617,20 @@ const LAZY_TEXT_MIN_LINE_PX: f32 = 14.0;
 /// Depth-first collect the text-leaf descendants of `root` in DOM order,
 /// not descending into nested scroll containers (each scroll owns its own
 /// leaves via its own pass).
+/// Every entity under `root`, into `out`.
+fn collect_descendants(root: Entity, children_q: &Query<&Children>, out: &mut HashSet<Entity>) {
+    let mut stack = vec![root];
+    while let Some(e) = stack.pop() {
+        if let Ok(children) = children_q.get(e) {
+            for child in children.iter() {
+                if out.insert(child) {
+                    stack.push(child);
+                }
+            }
+        }
+    }
+}
+
 fn collect_text_leaves(
     root: Entity,
     children_q: &Query<&Children>,
@@ -1698,6 +1724,7 @@ type PlacementQueries<'w, 's> = (
     Query<'w, 's, &'static mut AnonymousTextBox>,
     Option<Res<'w, WindowPartitions>>,
     Query<'w, 's, (), With<RelayoutBoundary>>,
+    Query<'w, 's, Entity, With<DeferredContent>>,
 );
 
 /// An element's text and text style, with what decides whether that text
@@ -1752,10 +1779,14 @@ fn build_measure_inputs(
     style_q: &Query<(Entity, &Style)>,
     text_q: &TextQuery,
     image_q: &Query<&ImageComponent>,
+    held: &HashSet<Entity>,
 ) -> HashMap<Entity, MeasureInput> {
     let mut out = HashMap::new();
     let default_style = TextStyle::default();
     for (entity, style) in style_q.iter() {
+        if held.contains(&entity) {
+            continue;
+        }
         if let Ok((tc, ts, _, _)) = text_q.get(entity)
             && !tc.0.is_empty()
         {
@@ -1931,6 +1962,7 @@ fn rebuild_taffy_subtree(
     entity: Entity,
     children_q: &Query<&Children>,
     surface_q: &OwnRoots,
+    held: &HashSet<Entity>,
 ) {
     let Some(&parent_node) = layout.map.get(&entity) else {
         return;
@@ -1943,7 +1975,7 @@ fn rebuild_taffy_subtree(
             .chain(
                 children
                     .iter()
-                    .filter(|c| !surface_q.contains(*c))
+                    .filter(|c| !surface_q.contains(*c) && !held.contains(c))
                     .filter_map(|c| layout.map.get(&c).copied()),
             )
             .collect(),
@@ -1961,10 +1993,10 @@ fn rebuild_taffy_subtree(
     if let Ok(children) = children_q.get(entity) {
         let owned: Vec<Entity> = children
             .iter()
-            .filter(|c| !surface_q.contains(*c))
+            .filter(|c| !surface_q.contains(*c) && !held.contains(c))
             .collect();
         for child in owned {
-            rebuild_taffy_subtree(layout, child, children_q, surface_q);
+            rebuild_taffy_subtree(layout, child, children_q, surface_q, held);
         }
     }
 }

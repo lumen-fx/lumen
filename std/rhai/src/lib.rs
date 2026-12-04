@@ -215,7 +215,7 @@ fn register_dom_mutators(engine: &mut Engine, sink: Arc<Mutex<Vec<ScriptCommand>
         ($name:literal, |$n:ident $(, $arg:ident : $ty:ty)*| $build:expr) => {{
             let s = sink.clone();
             engine.register_fn($name, move |$n: &mut Node $(, $arg: $ty)*| -> Node {
-                s.lock().push($build);
+                queue_dom(&s, $build);
                 *$n
             });
         }};
@@ -349,10 +349,13 @@ fn register_dom_mutators(engine: &mut Engine, sink: Arc<Mutex<Vec<ScriptCommand>
     {
         let s = sink.clone();
         engine.register_fn("replace_with", move |n: &mut Node, new: Node| -> Node {
-            s.lock().push(ScriptCommand::ReplaceWith {
-                old: n.handle,
-                new: new.handle,
-            });
+            queue_dom(
+                &s,
+                ScriptCommand::ReplaceWith {
+                    old: n.handle,
+                    new: new.handle,
+                },
+            );
             new
         });
     }
@@ -360,7 +363,7 @@ fn register_dom_mutators(engine: &mut Engine, sink: Arc<Mutex<Vec<ScriptCommand>
     {
         let s = sink.clone();
         engine.register_fn("remove", move |n: &mut Node| {
-            s.lock().push(ScriptCommand::RemoveNode { node: n.handle });
+            queue_dom(&s, ScriptCommand::RemoveNode { node: n.handle });
         });
     }
     // `clone_deep` returns a fresh detached node.
@@ -368,7 +371,7 @@ fn register_dom_mutators(engine: &mut Engine, sink: Arc<Mutex<Vec<ScriptCommand>
         let s = sink.clone();
         engine.register_fn("clone_deep", move |n: &mut Node| -> Node {
             let (handle, cmd) = node_query::build_clone(n.handle);
-            s.lock().push(cmd);
+            queue_dom(&s, cmd);
             Node { handle }
         });
     }
@@ -766,14 +769,14 @@ fn register_web_namespaces(engine: &mut Engine, sink: Arc<Mutex<Vec<ScriptComman
         "create",
         move |_d: &mut Document, tag: rhai::ImmutableString| -> Node {
             let (handle, cmd) = node_query::build_spawn(tag.as_str());
-            s.lock().push(cmd);
+            queue_dom(&s, cmd);
             Node { handle }
         },
     );
     let s = sink.clone();
     engine.register_fn("create", move |tag: rhai::ImmutableString| -> Node {
         let (handle, cmd) = node_query::build_spawn(tag.as_str());
-        s.lock().push(cmd);
+        queue_dom(&s, cmd);
         Node { handle }
     });
 }
@@ -2514,7 +2517,7 @@ impl ScriptHost for RhaiHost {
             return Ok(false);
         };
         // The handler receives the `Event` handle; its accessors read the
-        // process-global current-event cell the dispatcher populated.
+        // current-event cell the dispatcher populated.
         self.call_fn_ptr(&closure, vec![rhai::Dynamic::from(Event)])
             .map(|_| true)
     }
@@ -2718,6 +2721,12 @@ fn rhai_arg_shapes(slots: &[&ScriptTy]) -> Vec<Vec<TypeId>> {
 ///
 /// A body that failed raises a Rhai runtime error naming the function, which a
 /// script catches with `try`/`catch` like any other.
+/// Queue a DOM write, staged so a read after it in the same script sees it.
+fn queue_dom(sink: &Arc<Mutex<Vec<ScriptCommand>>>, cmd: ScriptCommand) {
+    lumen_script::dom_overlay::stage(&cmd);
+    sink.lock().push(cmd);
+}
+
 fn invoke_into_sink(
     f: &ScriptFn,
     sink: &Arc<Mutex<Vec<ScriptCommand>>>,

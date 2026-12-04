@@ -15,6 +15,7 @@
 
 use bevy_ecs::entity::{Entities, Entity};
 use bevy_ecs::resource::Resource;
+use std::any::{Any, TypeId};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -441,12 +442,13 @@ impl DomIndex {
 // The app's published DOM
 // ---------------------------------------------------------------------------
 
-/// What one app's tick publishes for its scripts: the [`DomIndex`] and the
-/// [`DomStates`] beside it.
+/// What one app's tick publishes for its scripts: the [`DomIndex`], the
+/// [`DomStates`] beside it, and the app's slots ([`AppDom::slot`]).
 #[derive(Debug, Default)]
 struct DomCell {
     index: RwLock<Arc<DomIndex>>,
     states: RwLock<Arc<DomStates>>,
+    slots: Mutex<HashMap<TypeId, Arc<dyn Any + Send + Sync>>>,
 }
 
 /// One app's published DOM, held as a resource of the app's main world.
@@ -465,6 +467,12 @@ struct DomCell {
 /// did not enter one, reads the process's only app. With several apps
 /// alive it cannot tell which one asks, and reads an empty tree rather
 /// than another app's.
+///
+/// Beside the tree, an `AppDom` carries the app's slots: one value per
+/// type, made on first use ([`AppDom::slot`]). Any other per-app state a
+/// world-less reader needs (a script layer's event bindings, its detail
+/// snapshots) lives in a slot and is found the same way as the tree
+/// ([`dom_slot`], [`dom_slot_for_write`]).
 #[derive(Resource, Clone, Debug)]
 pub struct AppDom(Arc<DomCell>);
 
@@ -531,6 +539,26 @@ impl AppDom {
             .read()
             .map(|g| g.clone())
             .unwrap_or_else(|_| Arc::new(DomStates::default()))
+    }
+
+    /// This app's value of type `T`, made with `T::default()` the first
+    /// time any clone of this `AppDom` asks for it. Every later call gets
+    /// the same value, so `T` carries its own interior mutability.
+    pub fn slot<T: Any + Default + Send + Sync>(&self) -> Arc<T> {
+        self.slot_of(TypeId::of::<T>(), || Arc::new(T::default()))
+            .downcast::<T>()
+            .unwrap_or_else(|_| unreachable!("a slot is keyed by its own type"))
+    }
+
+    /// The slot keyed `id`, made with `make` the first time. Not generic,
+    /// so every slot type shares one copy of the map lookup.
+    fn slot_of(
+        &self,
+        id: TypeId,
+        make: fn() -> Arc<dyn Any + Send + Sync>,
+    ) -> Arc<dyn Any + Send + Sync> {
+        let mut slots = self.0.slots.lock().unwrap_or_else(|e| e.into_inner());
+        slots.entry(id).or_insert_with(make).clone()
     }
 
     /// Install this DOM on the calling thread until the returned scope is
@@ -601,6 +629,25 @@ pub fn dom_index_snapshot() -> Arc<DomIndex> {
 /// else the process's only app.
 fn lookup_dom() -> Option<AppDom> {
     current_dom().or_else(only_live_dom)
+}
+
+/// The `T` slot ([`AppDom::slot`]) of the DOM a lookup on the calling thread
+/// reads, as [`dom_index_snapshot`] finds it. `None` with several apps alive
+/// and none installed here: the caller answers as if the slot were empty.
+pub fn dom_slot<T: Any + Default + Send + Sync>() -> Option<Arc<T>> {
+    lookup_dom().map(|dom| dom.slot::<T>())
+}
+
+/// The `T` slot a write on the calling thread goes to: the DOM installed
+/// here, or else the process's only app. With neither, a fresh DOM is
+/// installed on this thread and the write lands there, never in another
+/// app's; that is also what keeps an embedder or a test that runs no app
+/// working on its own state.
+pub fn dom_slot_for_write<T: Any + Default + Send + Sync>() -> Arc<T> {
+    current_dom()
+        .or_else(only_live_dom)
+        .unwrap_or_else(current_dom_or_install)
+        .slot::<T>()
 }
 
 // ---------------------------------------------------------------------------
@@ -848,5 +895,44 @@ mod tests {
             .join()
             .unwrap();
         assert_eq!(none, None);
+    }
+
+    /// Each DOM keeps its own slot of a type; clones share it; a thread
+    /// with nothing installed and several DOMs alive reads none of them.
+    #[test]
+    fn slots_belong_to_their_dom() {
+        #[derive(Default)]
+        struct Counter(std::sync::atomic::AtomicU32);
+        let a = AppDom::default();
+        let b = AppDom::default();
+        a.slot::<Counter>().0.fetch_add(1, Ordering::Relaxed);
+        assert_eq!(a.clone().slot::<Counter>().0.load(Ordering::Relaxed), 1);
+        assert_eq!(b.slot::<Counter>().0.load(Ordering::Relaxed), 0);
+        {
+            let _b = b.enter();
+            dom_slot_for_write::<Counter>()
+                .0
+                .fetch_add(5, Ordering::Relaxed);
+            assert_eq!(
+                dom_slot::<Counter>().map(|c| c.0.load(Ordering::Relaxed)),
+                Some(5)
+            );
+        }
+        let (bare_read, bare_write) = std::thread::spawn(|| {
+            let read = dom_slot::<Counter>().is_none();
+            dom_slot_for_write::<Counter>()
+                .0
+                .fetch_add(100, Ordering::Relaxed);
+            (read, current_dom().is_some())
+        })
+        .join()
+        .unwrap();
+        assert!(
+            bare_read,
+            "no DOM installed, several alive: nothing to read"
+        );
+        assert!(bare_write, "the write landed in a DOM of the thread's own");
+        assert_eq!(a.slot::<Counter>().0.load(Ordering::Relaxed), 1);
+        assert_eq!(b.slot::<Counter>().0.load(Ordering::Relaxed), 5);
     }
 }

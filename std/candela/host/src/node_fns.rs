@@ -772,7 +772,7 @@ fn empty_map() -> ScriptValue {
 /// The event object, read through free accessors.
 ///
 /// Each takes the event id the dispatcher passed the handler and reads the
-/// process-global current-event cell. The id is accepted for the
+/// current-event cell. The id is accepted for the
 /// web-idiomatic `event_target(ev)` shape and to leave room for nested
 /// dispatch later. Binding and unbinding stay in the host: they write the
 /// handler registry, which is the host's own state.

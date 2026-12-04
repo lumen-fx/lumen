@@ -32,8 +32,19 @@ registry, so the shipped folder carries the exact library `lumen.lock` pins.
 The script host the app runs on is staged there too: `lumen-candela`, which
 runs the bytecode the package compiled the app's candela scripts to, with no
 compiler in the folder. A candela package needs no staging: its scripts
-compiled into the executable with the app's own. All of it belongs to the app;
+compiled into the executable with the app's own, so the copy of `lumen.toml`
+in the folder leaves it out of `[dependencies]`, and the app does not look
+for a library of it when it starts. All of it belongs to the app;
 keep the folder together when you move it.
+
+The launcher and the runtime library come from beside `lumenc` when your
+installation has them there, as `install.sh` and the release archives do. A
+`lumenc` with nothing beside it, such as one from `cargo install lumenc`,
+takes them from a published release instead, the same way
+[packaging for another platform](#packaging-for-another-platform) does:
+downloaded once, cached, and checked against the release's checksums. The
+release's runtime modules, crash helper and script library come from the same
+place.
 
 ### The engine is the app's own
 
@@ -423,9 +434,9 @@ loads, a generated data file, a downloaded asset. Declare those as hooks in
 [[hooks]]
 when    = "prebuild"
 os      = "linux"
-run     = "cc -shared -fPIC -O2 -o libmd.so md.c"
-inputs  = ["md.c"]
-outputs = ["libmd.so"]
+run     = "cc -shared -fPIC -O2 -o libmargin_md.so margin_md.c"
+inputs  = ["margin_md.c"]
+outputs = ["libmargin_md.so"]
 ```
 
 A `prebuild` hook runs before `lumenc run`, `build`, `bundle`, and `package`. A

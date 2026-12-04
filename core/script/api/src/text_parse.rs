@@ -50,13 +50,13 @@ fn to_json_value(value: &ScriptValue) -> serde_json::Value {
             serde_json::Value::Array(items.iter().map(to_json_value).collect())
         }
         ScriptValue::Map(fields) => {
-            let mut keys: Vec<&String> = fields.keys().collect();
-            keys.sort();
-            // Inserted rather than collected: collecting sorts the entries
-            // again, and that sort is code of its own in every binary.
+            // serde_json's map keeps its keys sorted, so the entries go in
+            // as they come. Inserted rather than collected: collecting sorts
+            // the entries first, and that sort is code of its own in every
+            // binary.
             let mut object = serde_json::Map::new();
-            for key in keys {
-                object.insert(key.clone(), to_json_value(&fields[key]));
+            for (key, field) in fields {
+                object.insert(key.clone(), to_json_value(field));
             }
             serde_json::Value::Object(object)
         }

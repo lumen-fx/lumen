@@ -44,7 +44,7 @@ use lumen_plugin::{HostHooks, PluginEvent, PluginSet, codec};
 
 use crate::{
     DepCfg, DependenciesCfg, INSTALL_PREFIX, ModuleSource, PLUGIN_ENTRY_SYMBOL, PROBE_PREFIX,
-    ResolvedModules, entry_symbol, library_spellings,
+    Resolution, ResolvedModules, entry_symbol, library_spellings,
 };
 
 pub use lumen_plugin::InitEnv;
@@ -206,6 +206,11 @@ pub fn load_modules(
         waker: Arc::clone(&waker),
     });
     for dep in &deps.0 {
+        // A dependency whose source compiled into the program has no library
+        // to load, and nothing to report.
+        if resolved.0.get(&dep.name) == Some(&Resolution::Compiled) {
+            continue;
+        }
         match load_one(
             app,
             dir,
@@ -755,7 +760,7 @@ fn resolve(dir: &Path, dep: &DepCfg, resolved: &ResolvedModules) -> Result<PathB
             // hands its answer in; failing that, the probe only finds a
             // module a build step already put in a modules directory.
             match resolved.0.get(&dep.name) {
-                Some(Ok(path)) => {
+                Some(Resolution::Library(path)) => {
                     if path.is_file() {
                         return Ok(path.clone());
                     }
@@ -764,8 +769,9 @@ fn resolve(dir: &Path, dep: &DepCfg, resolved: &ResolvedModules) -> Result<PathB
                         path.display()
                     ));
                 }
-                Some(Err(reason)) => return Err(reason.clone()),
-                None => {}
+                Some(Resolution::Failed(reason)) => return Err(reason.clone()),
+                // `load_modules` passes these over before resolving.
+                Some(Resolution::Compiled) | None => {}
             }
             push_module_dirs(dir, &dep.name, &mut probed);
             if let Some(hit) = probed.iter().find(|c| c.is_file()) {

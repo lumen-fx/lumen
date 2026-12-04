@@ -5,8 +5,8 @@
 
 //! `<tabs>` end to end: the strip the parser writes and the one the runtime
 //! builds, picking a tab by click, by script and from Rust, the `change`
-//! event, a tab's content mounting when it first shows, and the strip
-//! following tabs that move.
+//! event, a tab's content being in the document from the start and laid
+//! out when the tab first shows, and the strip following tabs that move.
 
 use bevy_ecs::entity::Entity;
 use bevy_ecs::hierarchy::Children;
@@ -136,8 +136,9 @@ fn tabs_show_one_tab_however_they_were_built() {
     markup_tabs();
 }
 
-/// A bound `<tabs>` opens on its first tab, mounts a tab's content the
-/// first time it shows, and a click on a strip button switches tabs, writes
+/// A bound `<tabs>` opens on its first tab, has every tab's content in the
+/// document from the start, lays a tab's content out the first time it
+/// shows, and a click on a strip button switches tabs, writes
 /// the signal and raises `change` on the `<tabs>`. An unbound one keeps its
 /// choice in its `value` attribute, which a script sets. A `<tabs>` a
 /// script builds gets its strip, which follows its tabs when they move, and
@@ -147,7 +148,7 @@ fn markup_tabs() {
         r#"<root>
   <tabs id="bound" bind-value="active">
     <tab id="t-a" name="a" label="Alpha"><label id="in-a" text="A"/></tab>
-    <tab id="t-b" name="b" label="Beta"><label id="in-b" text="B"/></tab>
+    <tab id="t-b" name="b" label="Beta"><label id="in-b" text="B"/><column id="rows-b"/></tab>
   </tabs>
   <tabs id="free">
     <tab id="f-x" name="x"><label text="X"/></tab>
@@ -168,6 +169,13 @@ fn markup_tabs() {
     }
     fn on_ready() {
         lumen::event_on(lumen::node_get_by_id("bound"), "change", "on_change");
+        let rows = lumen::node_get_by_id("rows-b");
+        for i in ["1", "2", "3"] {
+            let row = lumen::node_spawn("label");
+            lumen::node_set_id(row, "row-" + i);
+            lumen::node_set_text(row, "Row " + i);
+            lumen::node_append(rows, row);
+        }
         let s = lumen::node_spawn("tabs");
         lumen::node_set_id(s, "built");
         lumen::node_append(lumen::node_get_by_id("host"), s);
@@ -185,10 +193,29 @@ fn markup_tabs() {
     assert!(shows(&mut app, "t-a"));
     assert!(!shows(&mut app, "t-b"));
     assert!(find(&mut app, "in-a").is_some());
-    assert!(
-        find(&mut app, "in-b").is_none(),
-        "a tab's content waits for the tab to show"
+    let in_b = find(&mut app, "in-b").expect("an unopened tab's content is in the document");
+    let rows_b = entity(&mut app, "rows-b");
+    let rows: Vec<String> = app
+        .world
+        .get::<Children>(rows_b)
+        .map(|c| c.to_vec())
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|e| app.world.get::<LumenId>(e).map(|l| l.0.to_string()))
+        .collect();
+    assert_eq!(
+        rows,
+        ["row-1", "row-2", "row-3"],
+        "on_ready builds into an element inside an unopened tab"
     );
+    let laid_out = |app: &App, e: Entity| app.world.get::<Transform>(e).map(|t| t.size);
+    assert_eq!(
+        laid_out(&app, in_b),
+        None,
+        "an unopened tab's content is not laid out"
+    );
+    let row_1 = entity(&mut app, "row-1");
+    assert_eq!(laid_out(&app, row_1), None);
     let bound = entity(&mut app, "bound");
     assert_eq!(strip(&mut app, bound), ["Alpha", "Beta"]);
     click_button(&mut app, "Beta");
@@ -200,7 +227,13 @@ fn markup_tabs() {
     );
     assert!(shows(&mut app, "t-b"));
     assert!(!shows(&mut app, "t-a"));
-    assert!(find(&mut app, "in-b").is_some(), "mounted on first show");
+    for e in [in_b, row_1] {
+        assert!(
+            laid_out(&app, e).is_some_and(|s| s.x > 0.0 && s.y > 0.0),
+            "laid out once the tab shows: {:?}",
+            laid_out(&app, e)
+        );
+    }
     let t_b = entity(&mut app, "t-b");
     assert_eq!(app.world.get::<Tabs>(bound).unwrap().shown, Some(t_b));
 

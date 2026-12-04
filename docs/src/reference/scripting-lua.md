@@ -258,8 +258,10 @@ local a = animations.animate("toast", {{opacity = "0"}, {opacity = "1"}}, {durat
 
 ## Query and traverse the element tree
 
-`Node` is a cheap handle. Reads resolve against the snapshot rebuilt each tick,
-so a handle to a removed element stops resolving.
+`Node` is a cheap handle. Reads see the writes made before them, so a handle to
+a removed element stops resolving at once. Values a restyle or a layout derives
+update on the next frame; see
+[building elements at runtime](../guides/scripting.md#building-elements-at-runtime).
 
 | Builtin | Returns | Behaviour |
 | --- | --- | --- |
@@ -285,13 +287,14 @@ so a handle to a removed element stops resolving.
 | `next()` / `prev()` | `Node` or `nil` | Sibling. |
 | `children()` | table | Children in document order, 1-indexed. |
 | `closest(selector)` | `Node` or `nil` | Nearest ancestor-or-self matching the selector. |
-| `exists()` / `valid()` | boolean | Whether the handle is in the current snapshot. |
+| `exists()` / `valid()` | boolean | Whether the handle names an element in the tree, one created this tick included. |
 | `handle()` | integer | The raw packed handle. |
 
 ## Mutate the element tree
 
 Every mutator returns the receiver, so calls chain; read-backs end the chain.
-Mutations queue a command applied later in the same tick.
+Mutations queue a command applied later in the same tick. Reads made after a
+mutation already see it.
 
 | Builtin or method | Returns | Behaviour |
 | --- | --- | --- |
