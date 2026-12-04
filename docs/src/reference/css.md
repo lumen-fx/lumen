@@ -226,10 +226,10 @@ or markup attribute on the child overrides it.
 
 ### Error recovery
 
-A declaration with an unknown property, an unparseable value, or an
-unresolvable `var()` is dropped and reported as a warning naming the
-selector and the property. The rest of the stylesheet applies. Duplicate
-warnings are reported once.
+A declaration with an unknown property, an unparseable value, an
+unresolvable `var()` or a `calc()` that does not fold is dropped and
+reported as a warning naming the selector and the property. The rest of
+the stylesheet applies. Duplicate warnings are reported once.
 
 A declaration under a state pseudo-class that is not one of the
 state-routable properties below is accepted and has no effect.
@@ -305,6 +305,36 @@ the contrast preference yet, so `prefers-contrast` only ever matches
 | duration | `<n>ms` or `<n>s`. |
 | easing | `linear`, `ease`, `ease-in`, `ease-out`, `ease-in-out`, `cubic-bezier(a, b, c, d)`, `steps(n[, <position>])`, `step-start`, `step-end`, `linear(<stop>, ...)`, `spring(<mass> <stiffness> <damping> [<velocity>])`. The named curves are the cubic Beziers CSS defines. A `steps()` position is `jump-start` (`start`), `jump-end` (`end`, the default), `jump-none` or `jump-both`; a `linear()` stop is an output with up to two input percentages. `spring()` is Lumen's: see [Springs](#springs). |
 | track size | `<n>`, `<n>px`, `<n>fr`, `auto`, `min-content`, `max-content`, `minmax(<min>, <max>)`. |
+
+### calc()
+
+A `calc()` anywhere a number or a pixel length goes is worked out before
+the property reads the value, so every such property takes one. It runs
+after `var()` substitution, which lets a size follow a token:
+
+```css
+:root { --gap: 8px; --ui: 1.25; }
+
+.card {
+  padding: calc(var(--gap) * var(--ui));
+  font-size: calc(13px * var(--ui));
+}
+.row { gap: calc(var(--gap) / 2); }
+```
+
+An expression combines numbers and `px` lengths with `+`, `-`, `*` and `/`,
+parentheses and nested `calc()`. The types follow CSS: `+` and `-` need a
+space on each side and two values of one type, `10px / 2px` is the number
+`5`, and the result has to be a number or a length, so `4px * 4px` is
+rejected. Division by zero is rejected too. A rejected expression drops its
+declaration with a warning, like any other bad value.
+
+The desktop does not fold other units (`%`, `em`, `rem`, `vw` and the
+rest), other math functions (`min()`, `max()`, `clamp()`) or constants such
+as `pi` yet: a `calc()` using one, such as `calc(100% - 8px)`, drops its
+declaration with a warning. A web build writes `calc()` out as authored and
+the browser evaluates it, so write lengths inside one with `px`; a browser
+does not read a bare number in a `calc()` as pixels.
 
 ### Gradients
 

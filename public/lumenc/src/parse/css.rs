@@ -957,6 +957,67 @@ mod cascade_tests {
     }
 
     #[test]
+    fn calc_folds_after_var_substitution() {
+        let mut ir = tile_with_class("card");
+        let css = parse_css(
+            ":root { --gap: 8px; --ui: 1.25; } \
+             .card { padding: calc(var(--gap) * var(--ui)) calc(var(--gap) / 2); \
+                     font-size: calc(13px * var(--ui)); \
+                     gap: calc((var(--gap) + 2px) * 2); \
+                     opacity: calc(1 / 4); }",
+        )
+        .expect("css");
+        let warnings = apply_css(&mut ir, &css).expect("apply");
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let attrs = &ir.root.children[0].attrs;
+        let padding = attrs.padding.as_ref().expect("padding");
+        assert_eq!((padding.top, padding.left), (10.0, 4.0));
+        assert_eq!(attrs.font_size, Some(16.25));
+        assert_eq!(attrs.gap, Some(20.0));
+        assert_eq!(attrs.opacity, Some(0.25));
+    }
+
+    #[test]
+    fn a_calc_that_does_not_fold_drops_its_declaration_with_a_warning() {
+        let mut ir = tile_with_class("card");
+        let css = parse_css(
+            ".card { width: 40px; width: calc(100% - 8px); \
+                     height: 30px; height: calc(4px * 4px); \
+                     font-size: 12px; font-size: calc(12px / 0); }",
+        )
+        .expect("css");
+        let warnings = apply_css(&mut ir, &css).expect("apply");
+        let reason = |property: &str| {
+            warnings
+                .iter()
+                .find(|w| w.property == property)
+                .map(|w| w.message.clone())
+                .unwrap_or_else(|| panic!("no warning for {property}: {warnings:?}"))
+        };
+        assert!(reason("width").contains("`%` inside calc() is not supported on the desktop yet"));
+        assert!(reason("height").contains("neither a number nor a length"));
+        assert!(reason("font-size").contains("division by zero"));
+        // The declaration before each bad one still applies.
+        let attrs = &ir.root.children[0].attrs;
+        assert_eq!(attrs.width, Some(crate::layout_ir::LengthSpec::Px(40.0)));
+        assert_eq!(attrs.height, Some(crate::layout_ir::LengthSpec::Px(30.0)));
+        assert_eq!(attrs.font_size, Some(12.0));
+    }
+
+    #[test]
+    fn calc_folds_in_a_style_attribute() {
+        let mut ir = parse_html(
+            r#"<root><tile style="--w: 10px; width: calc(var(--w) * 3); height: calc(2px + 3px)" /></root>"#,
+        )
+        .expect("html");
+        let warnings = apply_css(&mut ir, &parse_css("").expect("css")).expect("apply");
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let attrs = &ir.root.children[0].attrs;
+        assert_eq!(attrs.width, Some(crate::layout_ir::LengthSpec::Px(30.0)));
+        assert_eq!(attrs.height, Some(crate::layout_ir::LengthSpec::Px(5.0)));
+    }
+
+    #[test]
     fn not_pseudo_excludes() {
         let mut ir = parse_html(r#"<root><tile class="x" /><tile class="x special" /></root>"#)
             .expect("html");
