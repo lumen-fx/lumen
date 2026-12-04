@@ -349,6 +349,18 @@ fn a_cross_target_package_stages_a_bundled_module_from_the_lib_dir() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// The cache root lumenc computes for a `HOME`, `XDG_CACHE_HOME` and
+/// `LOCALAPPDATA` all pointing at `cache`: macOS ignores XDG and uses
+/// `~/Library/Caches`. The update-check state and the release download cache
+/// both live under it.
+fn cache_base(cache: &Path) -> PathBuf {
+    if cfg!(target_os = "macos") {
+        cache.join("Library").join("Caches")
+    } else {
+        cache.to_path_buf()
+    }
+}
+
 /// A `bundled` module the `--lib-dir` does not hold comes from the release's
 /// modules archive. The release is faked on disk: the resolver's remembered
 /// answer names a version, and the archive's contents are already unpacked
@@ -364,7 +376,7 @@ fn a_cross_target_package_stages_a_bundled_module_from_the_release_cache() {
     let out = root.join("dist");
 
     let cache = root.join("cache");
-    let state_dir = cache.join("lumen");
+    let state_dir = cache_base(&cache).join("lumen");
     std::fs::create_dir_all(&state_dir).expect("state dir");
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -375,17 +387,12 @@ fn a_cross_target_package_stages_a_bundled_module_from_the_release_cache() {
         format!("checked {now}\nlatest 9.9.9\n"),
     )
     .expect("state file");
-    // The per-release, per-target download cache, at the path the packing
-    // host computes it (macOS ignores XDG for it).
-    let module_cache = if cfg!(target_os = "macos") {
-        cache.join("Library").join("Caches")
-    } else {
-        cache.clone()
-    }
-    .join("lumen")
-    .join("toolchain")
-    .join("9.9.9")
-    .join(cross.target);
+    // The per-release, per-target download cache, under the same root.
+    let module_cache = cache_base(&cache)
+        .join("lumen")
+        .join("toolchain")
+        .join("9.9.9")
+        .join(cross.target);
     std::fs::create_dir_all(&module_cache).expect("cache dir");
     std::fs::write(
         module_cache.join(format!("libdemo_mod.{}", cross.ext)),
@@ -443,7 +450,7 @@ fn a_cross_target_package_never_ships_silently_without_its_modules() {
     let out = root.join("dist");
 
     let cache = root.join("cache");
-    let state_dir = cache.join("lumen");
+    let state_dir = cache_base(&cache).join("lumen");
     std::fs::create_dir_all(&state_dir).expect("state dir");
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
