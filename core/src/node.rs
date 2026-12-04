@@ -545,14 +545,20 @@ impl AppDom {
     /// time any clone of this `AppDom` asks for it. Every later call gets
     /// the same value, so `T` carries its own interior mutability.
     pub fn slot<T: Any + Default + Send + Sync>(&self) -> Arc<T> {
-        let mut slots = self.0.slots.lock().unwrap_or_else(|e| e.into_inner());
-        let any = slots
-            .entry(TypeId::of::<T>())
-            .or_insert_with(|| Arc::new(T::default()) as Arc<dyn Any + Send + Sync>)
-            .clone();
-        drop(slots);
-        any.downcast::<T>()
+        self.slot_of(TypeId::of::<T>(), || Arc::new(T::default()))
+            .downcast::<T>()
             .unwrap_or_else(|_| unreachable!("a slot is keyed by its own type"))
+    }
+
+    /// The slot keyed `id`, made with `make` the first time. Not generic,
+    /// so every slot type shares one copy of the map lookup.
+    fn slot_of(
+        &self,
+        id: TypeId,
+        make: fn() -> Arc<dyn Any + Send + Sync>,
+    ) -> Arc<dyn Any + Send + Sync> {
+        let mut slots = self.0.slots.lock().unwrap_or_else(|e| e.into_inner());
+        slots.entry(id).or_insert_with(make).clone()
     }
 
     /// Install this DOM on the calling thread until the returned scope is
