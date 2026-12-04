@@ -848,9 +848,12 @@ shows raises no `change`.
 The strip goes in front of the tabs: the `<tabs>` holds a `.tab-strip` row
 of `.tab-btn` buttons, one per tab in the tabs' order, then the tabs. The
 shown tab's button is `:selected`. A hidden tab keeps its content, so focus,
-scroll and text survive switching. A tab's content mounts the first time the
-tab shows, so an element inside a tab nobody opened is not in the document
-yet. Style the container as `tabs` and each panel as `tab`.
+scroll and text survive switching. Every tab's content is in the document
+from the start, so a script finds an element inside a tab nobody opened and
+can build into it from `on_ready` on. A hidden tab's content is styled and
+laid out the first time the tab shows, so until then a geometry read finds no
+box for it.
+Style the container as `tabs` and each panel as `tab`.
 
 A `<tabs>` a script builds, with `<tab>` elements carrying `name` and
 `label` attributes, gets the same strip, and the strip follows the tabs:
