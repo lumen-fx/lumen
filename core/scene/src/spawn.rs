@@ -2928,7 +2928,7 @@ fn plan_row_element(
     }
     let changes = RowStringChanges::between(&old.attrs, &new.attrs);
     if changes.any() {
-        out.push((entity, new.attrs.clone(), changes));
+        out.push((entity, new.attrs.boxed_clone(), changes));
     }
     if old.children.len() != new.children.len() {
         return false;
