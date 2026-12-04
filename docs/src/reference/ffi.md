@@ -297,7 +297,9 @@ against a snapshot rebuilt each tick, so a handle to a removed element reads as
 invalid. The snapshot belongs to the app the calling thread ticks: inside a
 callback, the app that fired it; after `lumen_app_run_headless` returns, the
 app it ran. Any other thread reads the process's only app, and an empty tree
-while several apps run in one process.
+while several apps run in one process. Event listeners, pointer capture and
+the pointer lock belong to an app the same way: a listener added on a thread
+that ticks no app, while several apps run, reaches none of them.
 
 | Function | Behaviour |
 | --- | --- |
@@ -904,11 +906,13 @@ raises an element event of its own with a `CustomEvent` message. See
 [Composing the built-in widgets](../contributing/plugins.md#composing-the-built-in-widgets)
 and [Raising element events](../contributing/plugins.md#raising-element-events).
 
-A system that looks elements up (`dom::get_by_id`, `dom::query`, `Node`
-traversal) takes `Res<AppDom>` and holds `dom.enter()` while it runs, so the
-lookup reads its own app's tree. A system that does not reads the tree of the
-process's only app, and an empty tree while several apps run in one process,
-such as the tests of a test binary.
+A system that looks elements up or reads them (`dom::get_by_id`,
+`dom::query`, `Node` traversal, a node's text, style or computed style, the
+focused node) or binds a listener (`Node::on`) takes `Res<AppDom>` and holds
+`dom.enter()` while it runs, so the call reaches its own app. A system that
+does not reaches the process's only app; while several apps run in one
+process, such as the tests of a test binary, its reads come back empty and its
+listeners reach no app.
 
 ```rust
 fn mark_done(mut clicks: MessageReader<ClickEvent>, dom: Res<AppDom>) {

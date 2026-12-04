@@ -112,15 +112,6 @@ const LUA: &str = r#"function on_ready()
 end
 "#;
 
-/// The event binding registry and the current event are process-wide, so
-/// the tests here take turns.
-fn serial() -> std::sync::MutexGuard<'static, ()> {
-    static SERIAL: Mutex<()> = Mutex::new(());
-    let guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    lumen_script::event::clear_all_bindings();
-    guard
-}
-
 fn build() -> App {
     static SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let dir = std::env::temp_dir().join(format!(
@@ -227,7 +218,6 @@ fn hovered(app: &mut App, id: &str) -> bool {
 /// the box the user sees, not from where it sits before the scroll.
 #[test]
 fn a_click_inside_a_scrolled_container_is_local_to_the_painted_box() {
-    let _serial = serial();
     let mut app = build();
     let origin = scroll_and_place(&mut app, "any");
     let at = origin + Vec2::new(5.0, 10.0);
@@ -258,7 +248,6 @@ fn a_click_inside_a_scrolled_container_is_local_to_the_painted_box() {
 /// target with no list.
 #[test]
 fn accept_lists_decide_which_targets_light() {
-    let _serial = serial();
     let mut app = build();
     let images = scroll_and_place(&mut app, "images");
     let assets = scroll_and_place(&mut app, "assets");
@@ -293,7 +282,6 @@ fn accept_lists_decide_which_targets_light() {
 /// measure `local` from the painted box; a native handler hears the same.
 #[test]
 fn drag_events_fire_in_order_with_the_payload() {
-    let _serial = serial();
     let mut app = build();
     let assets = scroll_and_place(&mut app, "assets");
     let any = scroll_and_place(&mut app, "any");
@@ -354,14 +342,12 @@ fn drag_events_fire_in_order_with_the_payload() {
             f64::from(drop_at.y)
         )]
     );
-    lumen_script::event::clear_all_bindings();
 }
 
 /// A `dragstart` handler's `prevent_default` cancels the drag: nothing
 /// lights and nothing drops.
 #[test]
 fn a_cancelled_dragstart_drops_nothing() {
-    let _serial = serial();
     let mut app = build();
     let any = scroll_and_place(&mut app, "any");
     let plain = entity(&mut app, "plain");
@@ -376,14 +362,12 @@ fn a_cancelled_dragstart_drops_nothing() {
     assert!(!hovered(&mut app, "any"));
     end_drag(&mut app, "plain", any + Vec2::new(10.0, 10.0));
     assert_eq!(signal(&app, "global_drop"), "");
-    lumen_script::event::clear_all_bindings();
 }
 
 /// A file the OS drops reaches the DOM `drop` event as `text/uri-list` in
 /// every host, and `on_drop` gets the uri; `on_file_dropped` still fires.
 #[test]
 fn a_file_drop_reaches_the_dom_drop_event() {
-    let _serial = serial();
     let mut app = build();
     let any = scroll_and_place(&mut app, "any");
     let target = entity(&mut app, "any");
