@@ -367,6 +367,20 @@ mod tests {
     }
 
     #[test]
+    fn a_frame_folds_calc_after_its_vars_and_skips_one_that_does_not_fold() {
+        let vars = HashMap::from([("r".to_string(), "4px".to_string())]);
+        let k = resolve(
+            "from { opacity: calc(1 / 4); border-radius: calc(var(--r) * 2) }\n\
+             to { opacity: 1; border-radius: calc(100% - 2px) }",
+            &vars,
+        );
+        assert_eq!(k.frames[0].patch.opacity, Some(0.25));
+        assert_eq!(k.frames[0].patch.radius, Some((8.0, None)));
+        assert_eq!(k.frames[1].patch.opacity, Some(1.0));
+        assert_eq!(k.frames[1].patch.radius, None);
+    }
+
+    #[test]
     fn a_frame_can_zoom() {
         let p = declaration_patch("zoom", "150%").expect("zoom is animatable");
         assert_eq!(p.zoom, Some(1.5));
