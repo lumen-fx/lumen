@@ -1,6 +1,6 @@
 // expose: C++ functions the app's candela script calls.
 //
-// src/main.cdl declares `host "native" { any greet(...); }` and calls
+// src/main.cdl declares `host "native" { fn greet(...) -> any; }` and calls
 // `native::greet("Lumen")` from on_start; the result lands in the
 // `greeting` signal the label binds to. Each parameter of an exposed
 // function is a lumen::Value, and their count is the arity scripts see.

@@ -285,7 +285,7 @@ def greeting(who):
 ```rust
 // src/main.cdl
 host "native" {
-    any greeting(...);
+    fn greeting(...) -> any;
 }
 
 fn on_start() {

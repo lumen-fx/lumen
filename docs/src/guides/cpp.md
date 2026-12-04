@@ -314,7 +314,7 @@ app.expose("greet", [](const lumen::Value& name) {
 ```rust
 // src/main.cdl
 host "native" {
-    any greet(...);
+    fn greet(...) -> any;
 }
 
 fn on_start() {
