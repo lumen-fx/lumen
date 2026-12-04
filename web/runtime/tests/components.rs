@@ -216,8 +216,8 @@ fn a_filled_component_is_adopted_rather_than_built() {
     );
     let report = app.world.non_send::<NodeTable>().report();
     assert_eq!(
-        report.created, 1,
-        "only the mounted block is built; the component's body was already there: {report:?}"
+        report.created, 0,
+        "the component's body was already there, and the block the script mounts is the app's own rather than a node the page lacked: {report:?}"
     );
 }
 

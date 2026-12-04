@@ -27,7 +27,7 @@
 //! does not have. A list has a length, so a row past it belongs to no one and
 //! would sit in the page for as long as it is open.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use bevy_ecs::prelude::*;
 use lumen_core::components::{
@@ -57,7 +57,10 @@ use crate::navigation::Routes;
 pub struct HydrationReport {
     /// Nodes bound to markup that was already in the page.
     pub adopted: u32,
-    /// Nodes the walk built, because no element carried their path.
+    /// Nodes of the page's own tree the walk built, because no element
+    /// carried their path. Nodes the app made while running, such as the
+    /// ones a script's `on_ready` builds, are not counted: a page rendered
+    /// without running the app has no element for them by design.
     pub created: u32,
     /// Prerendered elements taken out of the page, because they stood for
     /// `<for>` rows the app does not have. Anything other than zero means
@@ -91,6 +94,12 @@ pub struct NodeTable {
     /// prerendered row past this count belongs to no one.
     for_rows: HashMap<String, u32>,
     report: HydrationReport,
+    /// The entities the page's tree was spawned with, when the caller said
+    /// which they are. Only these can disagree with the page: an entity
+    /// outside the set was made by the app after the spawn, and a page
+    /// rendered without running the app has no element for it. `None` treats
+    /// every entity as the page's own.
+    page_tree: Option<HashSet<Entity>>,
     /// True until the first walk finishes. During it, a node the page has no
     /// element for is a disagreement between the emitter and the runtime and
     /// is reported; after it, building is what mounting a row means.
@@ -131,8 +140,15 @@ impl NodeTable {
             unclaimed,
             for_rows: HashMap::new(),
             report: HydrationReport::default(),
+            page_tree: None,
             hydrating: true,
         }
+    }
+
+    /// Name the entities the page's tree was spawned with, so the first walk
+    /// tells a node the page should have had from one the app made since.
+    pub fn spawned_with_page(&mut self, entities: impl IntoIterator<Item = Entity>) {
+        self.page_tree = Some(entities.into_iter().collect());
     }
 
     /// The element `entity` is, if it has been bound.
@@ -221,6 +237,7 @@ pub fn bind_new_nodes(
         // After the walk, not before: an element is only an orphan once the
         // reconcilers have said what the page holds.
         sweep_orphan_rows(&mut table);
+        table.page_tree = None;
         let HydrationReport {
             adopted,
             created,
@@ -417,11 +434,18 @@ fn bind_one(
         return Some(element);
     }
 
-    if table.hydrating {
-        // The page was rendered from the same IR, so a node with no element
-        // means the two halves disagree about the tree. It is not fatal: the
-        // subtree is built from the entity instead, which is what a page
-        // emitted without a prerender does for every node.
+    // The page was rendered from the same IR, so a node of the page's own
+    // tree with no element means the two halves disagree about the tree. It
+    // is not fatal: the subtree is built from the entity instead, which is
+    // what a page emitted without a prerender does for every node. A node the
+    // app made since the spawn is not a disagreement; it is built like a row
+    // mounted later.
+    let mismatch = table.hydrating
+        && table
+            .page_tree
+            .as_ref()
+            .is_none_or(|tree| tree.contains(&entity));
+    if mismatch {
         web_sys::console::warn_1(&JsValue::from_str(&format!(
             "lumen: no prerendered element for node {text}; building it instead"
         )));
@@ -434,7 +458,9 @@ fn bind_one(
     if parent.insert_before(&element, anchor().as_ref()).is_err() {
         return None;
     }
-    table.report.created += 1;
+    if mismatch || !table.hydrating {
+        table.report.created += 1;
+    }
     bind(table, entity, text, element.clone());
     mount_foreign(table, scene, entity, &element);
     Some(element)
