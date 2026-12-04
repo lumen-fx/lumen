@@ -84,7 +84,7 @@
 
 .preview { bg: var(--surface); radius: 10; padding: 20; }
 
-/* Rendered markdown blocks. The C parser (md.c) classifies each source line
+/* Rendered markdown blocks. The C parser (margin_md.c) classifies each source line
    into one of these classes; the script sets the class and text per label. */
 .blk-h1 { font-size: 30; text-color: var(--text); wrap: word; }
 .blk-h2 { font-size: 23; text-color: var(--text); wrap: word; }

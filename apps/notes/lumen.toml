@@ -9,29 +9,30 @@ engine = "candela"
 title = "Margin - Notes"
 size  = [1000, 720]
 
-# The candela script imports `md.c` as a shared library (`dylib "md"`); build
-# it into lib/, where a `dylib` import looks, before the app runs. Only the
-# entry matching the host OS fires. See md.c:19-20 for the Linux/macOS command
-# lines. candela resolves a bare `dylib` name with no "lib" prefix on Windows,
-# hence "md.dll" (not "libmd.dll") below; the build line assumes a
+# The candela script imports `margin_md.c` as a shared library
+# (`dylib "margin_md"`); build it into lib/, where a `dylib` import looks,
+# before the app runs. Only the entry matching the host OS fires. See the header
+# of margin_md.c for the Linux/macOS command lines. candela resolves a bare
+# `dylib` name with no "lib" prefix on Windows, hence "margin_md.dll" (not
+# "libmargin_md.dll") below; the build line assumes a
 # MinGW-flavored `cc` (MSYS2 / MinGW-w64) is on PATH - see README.md.
 [[hooks]]
 when    = "prebuild"
 os      = "linux"
-run     = "mkdir -p lib && cc -shared -fPIC -O2 -o lib/libmd.so md.c"
-inputs  = ["md.c"]
-outputs = ["lib/libmd.so"]
+run     = "mkdir -p lib && cc -shared -fPIC -O2 -o lib/libmargin_md.so margin_md.c"
+inputs  = ["margin_md.c"]
+outputs = ["lib/libmargin_md.so"]
 
 [[hooks]]
 when    = "prebuild"
 os      = "macos"
-run     = "mkdir -p lib && cc -shared -fPIC -O2 -o lib/libmd.dylib md.c"
-inputs  = ["md.c"]
-outputs = ["lib/libmd.dylib"]
+run     = "mkdir -p lib && cc -shared -fPIC -O2 -o lib/libmargin_md.dylib margin_md.c"
+inputs  = ["margin_md.c"]
+outputs = ["lib/libmargin_md.dylib"]
 
 [[hooks]]
 when    = "prebuild"
 os      = "windows"
-run     = "if not exist lib mkdir lib & cc -shared -O2 -o lib/md.dll md.c"
-inputs  = ["md.c"]
-outputs = ["lib/md.dll"]
+run     = "if not exist lib mkdir lib & cc -shared -O2 -o lib/margin_md.dll margin_md.c"
+inputs  = ["margin_md.c"]
+outputs = ["lib/margin_md.dll"]

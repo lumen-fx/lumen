@@ -588,9 +588,9 @@ is one command.
 [[hooks]]
 when    = "prebuild"
 os      = "linux"
-run     = "mkdir -p lib && cc -shared -fPIC -O2 -o lib/libmd.so md.c"
-inputs  = ["md.c"]
-outputs = ["lib/libmd.so"]
+run     = "mkdir -p lib && cc -shared -fPIC -O2 -o lib/libmargin_md.so margin_md.c"
+inputs  = ["margin_md.c"]
+outputs = ["lib/libmargin_md.so"]
 ```
 
 The output lands in `lib/`, the directory a script's `dylib` import loads
