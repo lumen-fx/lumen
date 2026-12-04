@@ -7,24 +7,95 @@
 //! it is worth asserting the two things the owner reported broken directly
 //! against the shipped markup, CSS and script rather than a synthetic
 //! stand-in.
+//!
+//! The app's script imports `md.c` as a `dylib "md"` that its prebuild hook
+//! compiles into `lib/`. `build_headless_app` fires no hooks, so the suite
+//! runs them itself, on a copy of the app so the source tree stays as it
+//! is, and checks that the script loaded: a bare library name the app's
+//! `lib/` lacks falls through to the system loader, which on a machine with
+//! the BSD `libmd` installed opens a library without the app's symbols.
+
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use bevy_ecs::prelude::*;
-use lumen_core::components::LumenId;
+use lumen_core::components::{LumenClasses, LumenId};
 use lumenc::RunOptions;
 use lumenc::run::build_headless_app;
 
+/// Copy `from` into `to`, files and directories alike.
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("create the copy's directory");
+    for entry in std::fs::read_dir(from).expect("read the app directory") {
+        let entry = entry.expect("directory entry");
+        let target = to.join(entry.file_name());
+        if entry.file_type().expect("file type").is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), &target).expect("copy an app file");
+        }
+    }
+}
+
+/// A copy of `apps/notes` with its prebuild hooks run, so `lib/` holds the
+/// markdown library the script imports. Made once per test process.
+fn notes_dir() -> &'static Path {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        let src = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(|p| p.parent())
+            .expect("public/lumenc sits two levels below the workspace root")
+            .join("apps/notes");
+        let dir = std::env::temp_dir().join(format!("lumenc_notes_smoke_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // `lib/` is build output: start from the sources alone, so a library
+        // left in the checkout cannot stand in for the one the hook builds.
+        copy_tree(&src, &dir);
+        let _ = std::fs::remove_dir_all(dir.join("lib"));
+        let cfg = lumenc::LumenToml::load_or_default(&dir).expect("apps/notes/lumen.toml");
+        lumen_runtime::hooks::run_hooks(&cfg.hooks, lumen_runtime::hooks::HookWhen::Prebuild, &dir)
+            .expect("the notes app's prebuild hook builds its markdown library");
+        dir
+    })
+}
+
 fn notes_app() -> lumen_core::app::App {
-    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .and_then(|p| p.parent())
-        .expect("public/lumenc sits two levels below the workspace root")
-        .join("apps/notes");
-    let opts = RunOptions::new(&dir).with_parser(lumenc::default_parser());
+    let opts = RunOptions::new(notes_dir()).with_parser(lumenc::default_parser());
     let (mut app, _window) = build_headless_app(opts).expect("build_headless_app");
     for _ in 0..8 {
         app.tick();
     }
     app
+}
+
+/// The script loaded with its C library: `on_ready` renders the first note
+/// into `#preview-body`, one element per block, classed by the library's
+/// `md_class`. A script that failed to compile leaves the preview empty.
+#[test]
+fn the_notes_script_renders_through_its_c_library() {
+    let mut app = notes_app();
+    let preview = {
+        let mut q = app.world.query::<(Entity, &LumenId)>();
+        q.iter(&app.world)
+            .find(|(_, l)| l.0 == "preview-body")
+            .map(|(e, _)| e)
+            .expect("#preview-body")
+    };
+    let classes: Vec<String> = app
+        .world
+        .get::<Children>(preview)
+        .map(|c| c.to_vec())
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|e| app.world.get::<LumenClasses>(e))
+        .flat_map(|c| c.0.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+        .collect();
+    assert!(
+        classes.iter().any(|c| c == "blk-h1"),
+        "the preview holds no block the markdown library classified, so the \
+         script did not load: {classes:?}"
+    );
 }
 
 fn editor_of(app: &mut lumen_core::app::App) -> Entity {
@@ -75,7 +146,7 @@ fn the_notes_editor_is_top_aligned() {
 /// on near-white.
 #[test]
 fn the_notes_editor_selection_is_visible_in_every_theme() {
-    use lumen_core::components::{Fill, LumenClasses, TextInputPaint, TextStyle};
+    use lumen_core::components::{Fill, TextInputPaint, TextStyle};
 
     for theme in ["theme-dark", "theme-light"] {
         let mut app = notes_app();
