@@ -472,7 +472,7 @@ pub(crate) fn register_styles(
             .after(crate::spawn::reconcile_if_blocks)
             .after(crate::spawn::reconcile_for_blocks)
             .after(lumen_scene::widgets::keep_widget_parts)
-            .after(lumen_scene::widgets::mount_shown_tabs)
+            .after(lumen_scene::widgets::release_shown_tabs)
             .before(lumen_assets::spawn_pending_decodes),
     );
     // After every system that moves the root's `zoom` (a restyle, a

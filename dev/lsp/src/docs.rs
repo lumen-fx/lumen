@@ -244,7 +244,7 @@ Carries `Scroll` + `ScrollOffset` components at runtime."
             "**`<tabs bind-value=\"signal\">`** - Tabbed container; children must be `<tab>`. A strip of one button per tab goes in front of them, and one tab shows at a time; hidden tabs keep their focus and scroll state. `bind-value` is optional: the signal holds the shown tab's name, and without it the `value` attribute does. A click or an arrow key raises `change` on the `<tabs>`. Opens on the first tab."
         }
         "tab" => {
-            "**`<tab name=\"x\" label=\"X\">`** - One tab inside `<tabs>`. `name` is required and is the value written when the tab is picked; `label` is its strip button's text and defaults to `name`. `disabled` disables the tab and its button, which arrow navigation skips. Its content mounts the first time it shows. Only valid inside `<tabs>`."
+            "**`<tab name=\"x\" label=\"X\">`** - One tab inside `<tabs>`. `name` is required and is the value written when the tab is picked; `label` is its strip button's text and defaults to `name`. `disabled` disables the tab and its button, which arrow navigation skips. Its content is in the document from the start and is laid out the first time the tab shows. Only valid inside `<tabs>`."
         }
         "dropdown" => {
             "**`<dropdown bind-value=\"signal\">`** - Combobox. `bind-value` is required and holds the selected value; children must be `<option>`. Expands to a header button plus a floating options panel that dismisses on an outside click. Without `placeholder`, the first `<option>` seeds the signal. Up/Down step the value, Alt+Down / Space / Enter open, and type-ahead jumps."

@@ -399,13 +399,11 @@ mod pipeline_integration_tests {
         kept_row_follows_its_record(true);
     }
 
-    // Bindings and a nested `<for>` mounted inside a `<tab>` panel - which
-    // the parser compiles to an `<if eq="...">` gate whose body is spawned by
-    // the reconciler's `spawn_body_child`, not the top-level `spawn_element`.
-    // This is the widget-garden failure mode: every bound label lived inside
-    // a tab, so `spawn_body_child` (missing the `bind` + nested-marker
-    // handling) produced labels with no `BindText` and a `<for>` with no
-    // `ForMarker` - permanently blank labels and raw `{placeholder}` rows.
+    // Bindings and a nested `<for>` inside a `<tab>` panel. This is the
+    // widget-garden failure mode: every bound label lived inside a tab, and
+    // a tab body spawned without the `bind` and nested-marker handling gave
+    // labels with no `BindText` and a `<for>` with no `ForMarker`, so the
+    // labels stayed blank and the rows showed raw `{placeholder}` text.
     const TAB_MARKUP: &str = r#"
 <root>
   <tabs bind-value="tab">
@@ -902,7 +900,7 @@ mod pipeline_integration_tests {
             let leaf = std::thread::Builder::new()
                 .stack_size(512 * 1024)
                 .spawn(move || {
-                    // Enough ticks for every nested `<tabs>` body to mount.
+                    // Enough ticks for every nested `<tabs>` to settle.
                     let mut app = build_and_tick(&markup, 32);
                     all_texts(&mut app).iter().any(|t| t == "leaf")
                 })
