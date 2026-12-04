@@ -406,8 +406,8 @@ pub use lumen_modules::PLUGIN_DIR_ENV;
 /// The [`PLUGIN_DIR_ENV`] setting that hands `dirs` to an SDK app's process,
 /// or `None` when there is nothing to hand over or the variable is set
 /// already (the way [`LIB_DIR_ENV`] is left alone when set). A directory
-/// whose path holds the list separator is the error: the list cannot carry
-/// it.
+/// the platform's PATH list cannot carry (a `:` in it on Unix, a `"` on
+/// Windows) is the error.
 pub fn plugin_dir_env(dirs: &[PathBuf]) -> Result<Option<(String, String)>, String> {
     if dirs.is_empty() || std::env::var_os(PLUGIN_DIR_ENV).is_some() {
         return Ok(None);
@@ -903,7 +903,9 @@ mod tests {
         assert_eq!(key, PLUGIN_DIR_ENV);
         let back: Vec<PathBuf> = std::env::split_paths(&value).collect();
         assert_eq!(back, dirs);
-        let separator = if cfg!(windows) { "x;y" } else { "x:y" };
-        assert!(plugin_dir_env(&[PathBuf::from(separator)]).is_err());
+        // The character a PATH list cannot carry: `:` on Unix; on Windows a
+        // `;` is quoted, and a `"` is what the list refuses.
+        let unlistable = if cfg!(windows) { "x\"y" } else { "x:y" };
+        assert!(plugin_dir_env(&[PathBuf::from(unlistable)]).is_err());
     }
 }
