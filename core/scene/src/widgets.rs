@@ -13,39 +13,31 @@
 //! attribute, its shortcut part shows its `accel`, and its click reaches
 //! the menu it sits in under its `id` ([`keep_menu_items`]).
 //!
-//! A tab written in markup also keeps its content unmounted until the tab
-//! first shows, as an `<if mode="hide">` body does; [`mount_shown_tabs`]
-//! mounts it.
+//! A tab written in markup holds its content back from the cascade and
+//! layout until the tab first shows; [`release_shown_tabs`] releases it.
 
 use bevy_ecs::hierarchy::{ChildOf, Children};
 use bevy_ecs::prelude::*;
 use lumen_core::components::{
-    DirtyLayout, Disabled, DomHidden, LumenAttributes, LumenClasses, LumenId, StyleDirty, TabIndex,
-    TextContent, Visible,
+    DeferredContent, DirtyLayout, Disabled, DomHidden, LumenAttributes, LumenClasses, LumenId,
+    StyleDirty, TabIndex, TextContent, Visible,
 };
 use lumen_core::prelude::{App, TickStage};
-use lumen_ir::layout_ir::{
-    Element, SPLIT_PANE_CLASS, TabSpec, split_gutter, tab_button, tab_strip,
-};
+use lumen_ir::layout_ir::{SPLIT_PANE_CLASS, TabSpec, split_gutter, tab_button, tab_strip};
 use lumen_primitives::{
     MenuAccel, MenuItem, MenuItemButton, Split, SplitGutter, SplitPane, SplitSet, Tab, TabStrip,
     TabStripButton, Tabs, TabsSet, tab_label, tab_name,
 };
 
-use crate::spawn::{BodyChild, Placeholders, spawn_body_child, spawn_subtree};
-
-/// A `<tab>`'s content as the markup wrote it, waiting for the tab to show
-/// for the first time.
-#[derive(Component, Clone, Debug)]
-pub struct PendingTabBody(pub Vec<Element>);
+use crate::spawn::{Placeholders, spawn_subtree};
 
 /// Add the systems that keep composed widgets' parts in step with their
-/// children, and mount a tab's content when it first shows. The parts are
+/// children, and release a tab's content when it first shows. The parts are
 /// kept after the DOM applier, so a script's edit is in place, and before
 /// the widgets' own systems, so a new part takes input on the tick it
 /// appears. A host with a cascade of its own orders its restyle after
-/// [`keep_widget_parts`] and [`mount_shown_tabs`], which mark what they
-/// built.
+/// [`keep_widget_parts`] and [`release_shown_tabs`], which mark what they
+/// built or released.
 pub fn install(app: &mut App) {
     app.add_systems(
         TickStage::Systems,
@@ -64,9 +56,9 @@ pub fn install(app: &mut App) {
     );
     app.add_systems(
         TickStage::Systems,
-        mount_shown_tabs
+        release_shown_tabs
             .after(TabsSet)
-            .run_if(any_with_component::<PendingTabBody>),
+            .run_if(any_with_component::<DeferredContent>),
     );
 }
 
@@ -347,28 +339,31 @@ pub fn keep_menu_item(world: &mut World, item: Entity) {
     }
 }
 
-/// Mount the content of every markup `<tab>` that shows for the first time.
-/// The content mounts the way an `<if>` body does: marked to restyle, so
-/// it takes the color scheme and media in force rather than the ones the
-/// app started with, and fading in when its styles ask for a transition.
-pub fn mount_shown_tabs(
-    pending: Query<(Entity, &PendingTabBody, &Visible), Changed<Visible>>,
-    mut commands: Commands,
-) {
-    for (tab, body, visible) in &pending {
+/// A held tab whose visibility changed this tick.
+type HeldTabShown = (With<Tab>, With<DeferredContent>, Changed<Visible>);
+
+/// Release the content of every markup `<tab>` that shows for the first
+/// time to the cascade and layout. The content has been in the document
+/// since the tab spawned; it restyles in place, so it takes the color scheme
+/// and media in force rather than the ones the app started with, and enters
+/// the way an `<if>` body does, fading in when its styles ask for a
+/// transition.
+pub fn release_shown_tabs(held: Query<(Entity, &Visible), HeldTabShown>, mut commands: Commands) {
+    for (tab, visible) in &held {
         if !visible.0 {
             continue;
         }
-        for el in &body.0 {
-            spawn_body_child(
-                &mut commands,
-                el,
-                tab,
-                Placeholders::Resolved,
-                BodyChild::Restyled,
-            );
-        }
-        commands.entity(tab).remove::<PendingTabBody>();
+        commands.queue(move |world: &mut World| {
+            for kid in children_of(world, tab) {
+                crate::style_sheet::mark_entering(world, kid);
+                if let Ok(mut ent) = world.get_entity_mut(kid) {
+                    lumen_primitives::fade_in_on_mount(&mut ent);
+                }
+            }
+            if let Ok(mut ent) = world.get_entity_mut(tab) {
+                ent.remove::<DeferredContent>();
+            }
+        });
     }
 }
 

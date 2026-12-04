@@ -739,6 +739,30 @@ impl Default for Visible {
     }
 }
 
+/// Marker: the element's descendants are in the document but are not
+/// restyled or laid out while the marker stays. Their styles stay as they
+/// were spawned with and they get no layout box, so content nobody has
+/// shown yet costs no cascade pass and no text shaping. A `<tab>` written
+/// in markup carries it until the tab first shows.
+///
+/// Removing the marker marks the element [`StyleDirty`] and
+/// [`DirtyLayout`], so the next tick restyles and lays out the whole
+/// subtree in place.
+#[derive(Component, Clone, Copy, Debug, Default)]
+#[component(on_remove = release_deferred_content)]
+pub struct DeferredContent;
+
+fn release_deferred_content(
+    mut world: bevy_ecs::world::DeferredWorld<'_>,
+    ctx: bevy_ecs::lifecycle::HookContext,
+) {
+    // A despawn removes the marker too; `try_insert` drops the write then.
+    world
+        .commands()
+        .entity(ctx.entity)
+        .try_insert((StyleDirty, DirtyLayout));
+}
+
 /// Marker: this entity's accessibility-relevant state changed.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct DirtyA11y;
