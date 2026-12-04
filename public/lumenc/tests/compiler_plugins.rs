@@ -215,12 +215,33 @@ fn a_version_source_opens_what_the_registry_resolved() {
     unsafe { std::env::set_var("LPM_BIN", common::lpm_stub()) };
     unsafe { std::env::set_var("LPM_STUB_JSON", &answer) };
     let compiled = lumenc::compile_app(&dir).unwrap();
+    // `lumenc run` resolves the same plugin to the directory lpm keeps it
+    // in, once, for an SDK app's process.
+    let dirs = lumenc::resolve_registry_plugin_dirs(&dir).unwrap();
     unsafe { std::env::remove_var("LPM_BIN") };
     unsafe { std::env::remove_var("LPM_STUB_JSON") };
 
     let mut all = Vec::new();
     texts(&compiled.ir.root, &mut all);
     assert!(all.iter().any(|t| t == "markup-transformed"), "{all:?}");
+    assert_eq!(dirs.len(), 1, "{dirs:?}");
+    assert_eq!(
+        dirs[0].canonicalize().unwrap(),
+        package.canonicalize().unwrap()
+    );
+}
+
+/// An app whose plugins all come from a path resolves nothing through the
+/// registry, so `lumenc run` asks lpm nothing and hands its process no
+/// plugin directory.
+#[test]
+fn an_app_without_a_registry_plugin_resolves_no_plugin_dir() {
+    let dir = app("no-registry", "<root/>", "", &[""]);
+    assert!(
+        lumenc::resolve_registry_plugin_dirs(&dir)
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]
