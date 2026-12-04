@@ -475,6 +475,86 @@ fn a_candela_package_is_an_import_root() {
     );
 }
 
+/// The candela version the workspace lock records, read here on its own so
+/// the test does not take `lumenc`'s word for what it links.
+fn locked_candela() -> String {
+    let lock = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.lock");
+    let text = std::fs::read_to_string(&lock).expect("read the workspace lock");
+    let mut in_vm = false;
+    for line in text.lines() {
+        if line.starts_with("name = ") {
+            in_vm = line == "name = \"candela-vm\"";
+        } else if in_vm && let Some(version) = line.strip_prefix("version = ") {
+            return version.trim_matches('"').to_string();
+        }
+    }
+    panic!("the lock records no candela-vm");
+}
+
+/// A candela package requires a candela host, and `lumenc` offers `lpm` the
+/// candela it links beside Lumen itself, so the package resolves. Without the
+/// host the stand-in refuses the way `lpm` does.
+#[test]
+fn a_candela_package_resolves_against_the_linked_candela() {
+    let dir = app("candela-host", "[dependencies]\nshapes = \"1\"\n");
+    let package = dir.join("pkg").join("shapes");
+    std::fs::create_dir_all(&package).expect("package root");
+    std::fs::write(
+        package.join("candela.toml"),
+        "[package]\nname = \"shapes\"\nversion = \"1.0.0\"\nentry = \"shapes.cdl\"\n",
+    )
+    .expect("package manifest");
+    std::fs::write(
+        package.join("shapes.cdl"),
+        "fn area() -> int {\n    return 1;\n}\n",
+    )
+    .expect("package source");
+    let stub = Stub::answering(
+        &dir,
+        &format!(
+            "{{\"name\":\"shapes\",\"version\":\"1.0.0\",\"platform\":\"candela\",\
+             \"target\":\"any\",\"dir\":{},\"files\":[\"candela.toml\",\"shapes.cdl\"]}}",
+            serde_json::to_string(&package.display().to_string()).expect("a path encodes"),
+        ),
+    );
+
+    let candela = locked_candela();
+    let out = Command::new(env!("CARGO_BIN_EXE_lumenc"))
+        .args(["check", &dir.display().to_string()])
+        .env("LPM_BIN", lpm_stub())
+        .env("LPM_STUB_JSON", &stub.json)
+        .env("LPM_STUB_ARGV", &stub.argv)
+        .env("LPM_STUB_REQUIRES", format!("candela@>={candela}"))
+        .env("LUMEN_NO_UPDATE_CHECK", "1")
+        .output()
+        .expect("lumenc runs");
+    assert!(out.status.success(), "{}", stderr_of(&out));
+    let argv = stub.argv();
+    assert!(argv.contains(&format!("candela@{candela}")), "{argv:?}");
+    assert!(
+        argv.contains(&format!("lumen@{}", env!("CARGO_PKG_VERSION"))),
+        "{argv:?}"
+    );
+
+    // A package that needs a newer candela than this lumenc links is
+    // refused, and lpm's words reach the user.
+    let out = Command::new(env!("CARGO_BIN_EXE_lumenc"))
+        .args(["check", &dir.display().to_string()])
+        .env("LPM_BIN", lpm_stub())
+        .env("LPM_STUB_JSON", &stub.json)
+        .env("LPM_STUB_ARGV", &stub.argv)
+        .env("LPM_STUB_REQUIRES", "candela@>=999.0.0")
+        .env("LUMEN_NO_UPDATE_CHECK", "1")
+        .output()
+        .expect("lumenc runs");
+    assert!(!out.status.success());
+    assert!(
+        stderr_of(&out).contains("needs candela >=999.0.0"),
+        "{}",
+        stderr_of(&out)
+    );
+}
+
 /// `lumenc update` names the packages it was given and nothing else.
 #[test]
 fn update_asks_for_the_named_packages() {

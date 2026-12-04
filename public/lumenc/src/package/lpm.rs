@@ -270,9 +270,11 @@ fn ask(
         app_dir.join(LOCK_FILE).display().to_string(),
         "--target".to_string(),
         target.to_string(),
-        "--host".to_string(),
-        format!("lumen@{}", env!("CARGO_PKG_VERSION")),
     ];
+    for host in hosts() {
+        args.push("--host".to_string());
+        args.push(host);
+    }
     for req in reqs {
         args.push("--req".to_string());
         args.push(format!("{}@{}", req.name, req.req));
@@ -296,6 +298,19 @@ fn ask(
         ));
     }
     Ok(resolution.packages)
+}
+
+/// The version of candela this `lumenc` compiles and runs scripts with: the
+/// one its build linked, read from the build's lock by `build.rs`.
+pub const CANDELA_VERSION: &str = env!("LUMENC_CANDELA_VERSION");
+
+/// The hosts a package may require, as `lpm --host` takes them: Lumen itself,
+/// and the candela a `candela`-platform package's scripts compile against.
+pub fn hosts() -> [String; 2] {
+    [
+        format!("lumen@{}", env!("CARGO_PKG_VERSION")),
+        format!("candela@{CANDELA_VERSION}"),
+    ]
 }
 
 /// The lock file `lpm` writes, beside `lumen.toml`.
