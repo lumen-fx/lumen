@@ -32,7 +32,9 @@ registry, so the shipped folder carries the exact library `lumen.lock` pins.
 The script host the app runs on is staged there too: `lumen-candela`, which
 runs the bytecode the package compiled the app's candela scripts to, with no
 compiler in the folder. A candela package needs no staging: its scripts
-compiled into the executable with the app's own. All of it belongs to the app;
+compiled into the executable with the app's own, so the copy of `lumen.toml`
+in the folder leaves it out of `[dependencies]`, and the app does not look
+for a library of it when it starts. All of it belongs to the app;
 keep the folder together when you move it.
 
 The launcher and the runtime library come from beside `lumenc` when your
