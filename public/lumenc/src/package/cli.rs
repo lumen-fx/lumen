@@ -829,6 +829,7 @@ fn package_static(
     )?;
 
     let copied = copy_app_files(src, out, CopyRules::markup())?;
+    leave_out_compiled_dependencies(out, declared)?;
     copy_generated_outputs(src, out)?;
 
     Ok(format!(
@@ -976,6 +977,7 @@ fn package_sdk(
     }
 
     let copied = copy_app_files(src, out, CopyRules::sdk(kind))?;
+    leave_out_compiled_dependencies(out, declared)?;
     Ok(format!(
         "wrote {} from the {} build ({} app file{} beside it, {}{}{})",
         exe_path.display(),
@@ -2229,6 +2231,7 @@ fn package(
     let modules = shipped.modules;
 
     let copied = copy_app_files(src, out, CopyRules::markup())?;
+    leave_out_compiled_dependencies(out, declared)?;
     // Compiler-plugin outputs live under the dot-prefixed `.lumen/generated`
     // root, which the walk above deliberately skips; copy them explicitly so
     // a packaged app ships what its plugins produced.
@@ -2802,6 +2805,52 @@ fn copy_app_files(src: &Path, out: &Path, rules: CopyRules) -> Result<usize, Str
         }
     }
     Ok(count)
+}
+
+/// Take the dependencies that compiled into the app's program out of the
+/// `lumen.toml` the package carries.
+///
+/// A candela package is script source the compile already built into the
+/// program, so no library of it travels. The runtime reads `[dependencies]`
+/// from that file at startup and loads each entry as a library, so an entry
+/// left in would be looked for and reported missing. What a dependency is
+/// comes from the platform the registry resolved it to ([`Shape::Script`]),
+/// never from its name. The app's own `lumen.toml` is not touched.
+fn leave_out_compiled_dependencies(out: &Path, declared: &Declared<'_>) -> Result<(), String> {
+    let compiled: Vec<&str> = declared
+        .cfg
+        .0
+        .iter()
+        .filter(|dep| declared.shape(&dep.name) == Shape::Script)
+        .map(|dep| dep.name.as_str())
+        .collect();
+    let path = out.join("lumen.toml");
+    if compiled.is_empty() || !path.is_file() {
+        return Ok(());
+    }
+    let text =
+        std::fs::read_to_string(&path).map_err(|e| format!("read {}: {e}", path.display()))?;
+    let mut doc: toml_edit::DocumentMut = text
+        .parse()
+        .map_err(|e| format!("parse {}: {e}", path.display()))?;
+    let remove = |table: Option<&mut dyn toml_edit::TableLike>| {
+        if let Some(table) = table {
+            for name in &compiled {
+                table.remove(name);
+            }
+        }
+    };
+    remove(
+        doc.get_mut("dependencies")
+            .and_then(toml_edit::Item::as_table_like_mut),
+    );
+    remove(
+        doc.get_mut("target")
+            .and_then(|target| target.get_mut("desktop"))
+            .and_then(|desktop| desktop.get_mut("dependencies"))
+            .and_then(toml_edit::Item::as_table_like_mut),
+    );
+    std::fs::write(&path, doc.to_string()).map_err(|e| format!("write {}: {e}", path.display()))
 }
 
 /// Write the finished package into a single `.zip` beside it, and return

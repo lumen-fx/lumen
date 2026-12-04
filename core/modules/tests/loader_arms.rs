@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use lumen_core::app::App;
 use lumen_modules::{
-    DepCfg, DependenciesCfg, InitEnv, LoadedModules, ModuleSource, PortablePlugins,
+    DepCfg, DependenciesCfg, InitEnv, LoadedModules, ModuleSource, PortablePlugins, Resolution,
     ResolvedModules, load_modules,
 };
 
@@ -114,7 +114,7 @@ fn a_compiler_resolution_failure_is_bannered_verbatim() {
     let mut resolved = ResolvedModules::default();
     resolved.0.insert(
         "versioned".to_string(),
-        Err("no cached version matches '9.9'".to_string()),
+        Resolution::Failed("no cached version matches '9.9'".to_string()),
     );
     let app = run(
         &dir,
@@ -132,7 +132,7 @@ fn a_resolved_copy_that_disappeared_says_so() {
     let mut resolved = ResolvedModules::default();
     resolved.0.insert(
         "versioned".to_string(),
-        Ok(dir.join("gone").join("libversioned.so")),
+        Resolution::Library(dir.join("gone").join("libversioned.so")),
     );
     let app = run(
         &dir,
@@ -141,6 +141,26 @@ fn a_resolved_copy_that_disappeared_says_so() {
     );
     let reason = failure_reason(&app, "versioned");
     assert!(reason.contains("is gone"), "{reason}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A dependency the compiler resolved to source it built into the program
+/// has no library, so the loader neither loads nor reports anything for it.
+#[test]
+fn a_dependency_compiled_into_the_program_is_passed_over() {
+    let dir = scratch("compiled");
+    let mut resolved = ResolvedModules::default();
+    resolved
+        .0
+        .insert("shapes".to_string(), Resolution::Compiled);
+    let app = run(
+        &dir,
+        vec![dep("shapes", ModuleSource::Version("1".into()))],
+        resolved,
+    );
+    let state = app.world.resource::<LoadedModules>();
+    assert!(state.loaded.is_empty());
+    assert!(state.failed.is_empty(), "{:?}", state.failed);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
