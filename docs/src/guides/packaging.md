@@ -36,6 +36,15 @@ compiler in the folder. A candela package needs no staging: its scripts
 compiled into the executable with the app's own. All of it belongs to the app;
 keep the folder together when you move it.
 
+The launcher and the runtime library come from beside `lumenc` when your
+installation has them there, as `install.sh` and the release archives do. A
+`lumenc` with nothing beside it, such as one from `cargo install lumenc`,
+takes them from a published release instead, the same way
+[packaging for another platform](#packaging-for-another-platform) does:
+downloaded once, cached, and checked against the release's checksums. The
+release's runtime modules, crash helper and script library come from the same
+place.
+
 ### The engine is the app's own
 
 The engine in the folder carries only the optional subsystems the app uses.
