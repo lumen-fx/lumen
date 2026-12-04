@@ -428,6 +428,14 @@ pub fn build_dom_states(
     dom.publish_states(DomStates::new(states));
 }
 
+/// The root of a subtree a script built through the DOM API: an element it
+/// created or cloned, a fragment it mounted, or the children `set_inner_markup`
+/// parsed. A page rendered without running the app has no element for these,
+/// so the browser builds them without calling that a disagreement between the
+/// page and the app.
+#[derive(Component, Debug, Default, Clone, Copy)]
+pub struct ScriptBuilt;
+
 /// Commands gathered this tick, in issue order, for [`apply_dom_commands`].
 #[derive(Resource, Default)]
 pub struct PendingDomCommands(Vec<ScriptCommand>);
@@ -493,6 +501,7 @@ pub fn apply_dom_commands(world: &mut World) {
                 // restyles it there.
                 let entity =
                     crate::spawn::spawn_subtree(world, &el, None, Placeholders::Unresolved);
+                world.entity_mut(entity).insert(ScriptBuilt);
                 reserved.insert(tok, entity);
             }
             ScriptCommand::CloneNode {
@@ -506,6 +515,7 @@ pub fn apply_dom_commands(world: &mut World) {
                     // the resolved ones the original was built with.
                     let entity =
                         crate::spawn::spawn_subtree(world, &el, None, Placeholders::Resolved);
+                    world.entity_mut(entity).insert(ScriptBuilt);
                     reserved.insert(tok, entity);
                 }
             }
@@ -552,6 +562,7 @@ pub fn apply_dom_commands(world: &mut World) {
                     .filter_map(|(slot, handle)| Some((slot, resolve(world, &reserved, handle)?)))
                     .collect();
                 if let Some(entity) = spawn_fragment(world, &key, &args, &children) {
+                    world.entity_mut(entity).insert(ScriptBuilt);
                     reserved.insert(tok, entity);
                 }
             }
@@ -1099,7 +1110,13 @@ fn apply_inner_markup(world: &mut World, entity: Entity, markup: &str) -> bool {
         }
     } else {
         for child_el in &root.children {
-            crate::spawn::spawn_subtree(world, child_el, Some(entity), Placeholders::Unresolved);
+            let child = crate::spawn::spawn_subtree(
+                world,
+                child_el,
+                Some(entity),
+                Placeholders::Unresolved,
+            );
+            world.entity_mut(child).insert(ScriptBuilt);
         }
     }
     world.entity_mut(entity).insert(DirtyLayout);
