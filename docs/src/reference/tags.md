@@ -1386,3 +1386,9 @@ A Rust plugin can register additional tags, which then parse like
 built-in ones. An element written with a `#[derive(Widget)]` tag becomes that
 widget, its props read from the element's attributes. See
 [Authoring plugins](../contributing/plugins.md#custom-tags).
+
+A registered tag keeps every attribute as it was written, for the plugin to
+read. An attribute the built-in vocabulary also knows still takes effect, with
+one difference: `value` may be text on a registered tag, as `<qr-code
+value="https://lumenfx.dev">` is, where a built-in tag such as `<slider>`
+needs a number.
