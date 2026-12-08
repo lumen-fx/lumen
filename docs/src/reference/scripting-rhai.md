@@ -872,6 +872,42 @@ What the producer sends back arrives as events on the element:
 `surfacemessage` carries a message in its detail (`text`, and the raw
 `bytes`). See [Showing another renderer's frames](../guides/surfaces.md).
 
+## Video
+
+These functions come from the `lumen-video` runtime module and exist only
+when the app declares it under `[dependencies]` in `lumen.toml`:
+
+```toml
+[dependencies]
+lumen-video = { bundled = true }
+```
+
+Each names a [`<video>`](tags.md#video) element by its `id`.
+
+| Builtin | Returns | Behaviour |
+| --- | --- | --- |
+| `video::play(id)` |  | Start or resume playback; from the end it starts over. Raises `play`. |
+| `video::pause(id)` |  | Pause, holding the frame on screen. Raises `pause`. |
+| `video::paused(id)` | `bool` | Whether playback is paused. `true` before the first play. |
+| `video::ended(id)` | `bool` | Whether the video played to its end. |
+| `video::current_time(id)` | `float` | The playback position in seconds. |
+| `video::set_current_time(id, seconds)` |  | Seek, held to the video's length. Raises `timeupdate` once the seek lands. |
+| `video::duration(id)` | `float` | The length in seconds; `0` until `loadedmetadata`. |
+| `video::volume(id)` | `float` | The output volume, `0.0` to `1.0`. |
+| `video::set_volume(id, volume)` |  | Set the output volume, held to `0.0` to `1.0`. |
+| `video::muted(id)` | `bool` | Whether the sound is off. |
+| `video::set_muted(id, muted)` |  | Turn the sound off or on. |
+| `video::playback_rate(id)` | `float` | The playback rate; `1.0` is normal speed. |
+| `video::set_playback_rate(id, rate)` |  | Set the rate, held to `0.0625` to `16`. |
+| `video::video_width(id)` | `int` | The frame width in pixels; `0` until `loadedmetadata`. |
+| `video::video_height(id)` | `int` | The frame height in pixels; `0` until `loadedmetadata`. |
+| `video::error(id)` | `string` | Why the video cannot play, as `error` said; empty while it can. |
+
+The element's events call `on_video_play(id)`, `on_video_pause(id)`,
+`on_video_ended(id)`, `on_video_timeupdate(id, seconds)`,
+`on_video_loadedmetadata(id, duration, width, height)` and
+`on_video_error(id, message)`; see [candela's table](scripting-candela.md#video).
+
 ## Commands
 
 These functions come from the `lumen-commands` runtime module and exist only

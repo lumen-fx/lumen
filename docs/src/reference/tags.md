@@ -615,6 +615,79 @@ warning; at `M` that is about 2,300 bytes.
 
 In a page the module's web half writes the same symbol as an inline SVG.
 
+### `<video>`
+
+Plays a video file, the way HTML's `<video>` does: a replaced element that
+shows the video's frames in its box, with the sound on the system's output.
+The `video` namespace in [candela](scripting-candela.md#video),
+[Rhai](scripting-rhai.md#video) or [Lua](scripting-lua.md#video) plays,
+pauses, seeks and reads it, and its events reach `on_video_*` handlers.
+
+The tag comes from the `lumen-video` module:
+
+```toml
+[dependencies]
+lumen-video = { bundled = true }
+```
+
+```
+<video id="intro" src="media/intro.webm" controls poster="media/intro.png" />
+```
+
+| Attribute | Value | Effect |
+| --- | --- | --- |
+| `id` | text | Names the video for the `video` functions and its events. |
+| `src` | path or URL | The video to play. A relative path resolves against the app directory; an `http(s)://` URL streams. A new value loads the new video. |
+| `controls` | boolean | Draw the controls: a play button, a seek bar, the time and a mute button. |
+| `autoplay` | boolean | Start playing once loaded. |
+| `loop` | boolean | Start over at the end, rather than ending. |
+| `muted` | boolean | Start with the sound off. |
+| `poster` | path | An image shown in place of the video until it plays or seeks. |
+
+The element is 300 by 150 until CSS sizes it or the video's own size is
+known; then it takes the video's size, as an image takes its file's.
+`object-fit` places the frame in the box (the default is `contain`), and the
+background shows in the bars `contain` leaves; it defaults to the
+`--lumen-video-background` custom property, black.
+
+Playback runs off the app's thread: frames reach the screen with no script
+involved and nothing repaints but the video. The element's state is a class:
+`video-paused`, `video-playing`, `video-ended` or `video-error`, with
+`video-muted` beside it while the sound is off.
+
+The controls and the poster are ordinary elements inside the video, styled
+by class, and every default is a `--lumen-video-*` custom property:
+
+| Class | Part |
+| --- | --- |
+| `video-poster` | The poster image. |
+| `video-controls` | The bar across the foot of the video. |
+| `video-play` | The play / pause button. |
+| `video-seek` | The seek track: a click or a drag on it seeks. |
+| `video-seek-fill` | The part of the track already played. |
+| `video-time` | The position and the length, `m:ss / m:ss`. |
+| `video-mute` | The mute button. |
+
+The button labels translate through the app's catalogue under
+`lumen-video-play`, `lumen-video-pause`, `lumen-video-mute` and
+`lumen-video-unmute`.
+
+Decoding is the platform's, so the formats that play are the ones it
+decodes. On Linux that is the system's GStreamer and the plugins installed
+with it: the base plugins alone decode Theora, Vorbis and Opus in Ogg, and
+WebM, MP4 and their codecs come with the distribution's further plugin
+packages. A machine without GStreamer raises `error` saying what to install,
+and the rest of the app runs. On macOS and Windows the element raises
+`error` with "video playback is not supported on macOS yet" (or Windows).
+A video inside
+a packed asset archive (`lumen://` sources) does not play yet: ship it beside
+the app.
+
+In a web build the element is the browser's own `<video>`, with the
+browser's controls and formats. The build does not copy the file `src`
+names into the site, so serve it where the page can fetch it, or give a
+URL.
+
 ## Controls
 
 ### `<button>`

@@ -358,6 +358,7 @@ lumen-storage = { path = "std/storage", default-features = false }
 lumen-surface = { path = "std/surface", default-features = false }
 lumen-surface-protocol = { path = "std/surface/protocol" }
 lumen-svg = { path = "std/svg", default-features = false }
+lumen-video = { path = "std/video", default-features = false }
 lumen-text = { path = "core/text" }
 lumen-text-cosmic = { path = "backends/text-cosmic" }
 lumen-web = { path = "web" }

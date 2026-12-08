@@ -210,6 +210,13 @@ bucket/            the Scoop manifest; the repository is Lumen's Scoop bucket
   device reaches it through the render world, input through the ordinary
   input messages, and the pointer lock through `PointerLockAsk`. The web half
   is a placeholder element.
+- **lumen-video** (`std/video`): the `<video>` element. It opens the
+  system's GStreamer at run time (never linked, so a binary carrying the
+  module starts without it), decodes on GStreamer's threads into RGBA frames,
+  and shows them through a `FrameFeed`, the core seam for frames produced off
+  the main thread: uploaded into a texture on the GPU renderer, kept as a
+  `PixelImage` on the CPU one. Its controls are ordinary elements styled by
+  its user-agent stylesheet. The web half is the browser's `<video>`.
 - **lumen-surface-protocol** (`std/surface/protocol`): the surface protocol
   for producers, under MPL-2.0: the wire format, the endpoint string, the
   Unix-socket transport, a producer-side state machine, and a C ABI with its

@@ -1,0 +1,104 @@
+# The web half of the video module. A browser plays video itself, so on a
+# page `<video>` is the browser's own element: the web half copies the
+# markup's attributes onto it, answers each function from the element's
+# HTMLMediaElement properties, and sends its events to the same handlers the
+# desktop calls. The desktop half in src/ takes its function signatures from
+# this file, so a script sees the same names on every target.
+[addon]
+namespace = "video"
+module = "video.js"
+styles = ["video.css"]
+
+[[function]]
+name = "play"
+params = ["id: string"]
+doc = "Start or resume playback of the <video> with the id; from the end, it starts over. Raises on_video_play."
+
+[[function]]
+name = "pause"
+params = ["id: string"]
+doc = "Pause playback, holding the frame on screen. Raises on_video_pause."
+
+[[function]]
+name = "paused"
+params = ["id: string"]
+returns = "bool"
+doc = "Whether playback is paused. True before the first play, and for an id no <video> has."
+
+[[function]]
+name = "ended"
+params = ["id: string"]
+returns = "bool"
+doc = "Whether the video played to its end."
+
+[[function]]
+name = "current_time"
+params = ["id: string"]
+returns = "float"
+doc = "The playback position in seconds."
+
+[[function]]
+name = "set_current_time"
+params = ["id: string", "seconds: float"]
+doc = "Seek to the position, held to the video's length. Raises on_video_timeupdate once the seek lands."
+
+[[function]]
+name = "duration"
+params = ["id: string"]
+returns = "float"
+doc = "The video's length in seconds; 0 until on_video_loadedmetadata."
+
+[[function]]
+name = "volume"
+params = ["id: string"]
+returns = "float"
+doc = "The output volume, 0.0 to 1.0."
+
+[[function]]
+name = "set_volume"
+params = ["id: string", "volume: float"]
+doc = "Set the output volume, held to 0.0 to 1.0."
+
+[[function]]
+name = "muted"
+params = ["id: string"]
+returns = "bool"
+doc = "Whether the sound is off."
+
+[[function]]
+name = "set_muted"
+params = ["id: string", "muted: bool"]
+doc = "Turn the sound off or on."
+
+[[function]]
+name = "playback_rate"
+params = ["id: string"]
+returns = "float"
+doc = "The playback rate; 1.0 is normal speed."
+
+[[function]]
+name = "set_playback_rate"
+params = ["id: string", "rate: float"]
+doc = "Set the playback rate, held to 0.0625 to 16."
+
+[[function]]
+name = "video_width"
+params = ["id: string"]
+returns = "int"
+doc = "The width of the video's frames in pixels; 0 until on_video_loadedmetadata."
+
+[[function]]
+name = "video_height"
+params = ["id: string"]
+returns = "int"
+doc = "The height of the video's frames in pixels; 0 until on_video_loadedmetadata."
+
+[[function]]
+name = "error"
+params = ["id: string"]
+returns = "string"
+doc = "Why the video cannot play, as on_video_error said; empty while it can."
+
+[[element]]
+tag = "video"
+html = "video"

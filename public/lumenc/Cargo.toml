@@ -185,6 +185,7 @@ lumen-speech = { workspace = true, optional = true }
 lumen-storage = { workspace = true, optional = true }
 lumen-surface = { workspace = true, optional = true }
 lumen-svg = { workspace = true, optional = true }
+lumen-video = { workspace = true, optional = true }
 lumen-websocket = { workspace = true, optional = true }
 
 # The engine as a shared library, for the `dynamic-engine` release shape (see
@@ -366,6 +367,7 @@ dev-run = [
     "dep:lumen-storage",
     "dep:lumen-surface",
     "dep:lumen-svg",
+    "dep:lumen-video",
     "dep:lumen-websocket",
 ]
 # Link the engine as the shared `liblumen_engine` library instead of compiling
