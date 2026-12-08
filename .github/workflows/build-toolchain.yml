@@ -77,15 +77,17 @@ name: build-toolchain
 # Target coverage - every leg here builds natively for its own target, no
 # cross-compilation:
 #
-#   linux-x86_64    ubuntu-24.04, the image ci.yml's Linux leg runs on,
-#                   pinned: a binary takes the symbol versions of the glibc
-#                   it links against, so the image decides which glibc the
-#                   archive needs, and that should move only on purpose. The
-#                   glibc floor check fails the leg when it moves too far.
-#   linux-aarch64   ubuntu-24.04-arm, GitHub's hosted Arm64 Linux runner.
-#                   ci.yml's matrix has no aarch64 leg, so this is the only
-#                   place this target gets built at all; unlike x86_64 it is
-#                   not proven by a green CI run first.
+#   linux-x86_64    ubuntu-24.04, the image ci.yml's Linux leg runs on, with
+#                   the whole leg inside a debian:12 container. A binary
+#                   takes the symbol versions of the glibc it links against,
+#                   and so does every C library a -sys crate compiles into
+#                   it, through the headers it was compiled with. Debian 12
+#                   carries glibc 2.36, the Linux floor, so nothing built here
+#                   can ask for a newer one; the glibc floor check holds it.
+#   linux-aarch64   ubuntu-24.04-arm, GitHub's hosted Arm64 Linux runner, in
+#                   the same container. ci.yml's matrix has no aarch64 leg, so
+#                   this is the only place this target gets built at all;
+#                   unlike x86_64 it is not proven by a green CI run first.
 #   macos-aarch64   macos-latest (Apple Silicon), same image as ci.yml
 #   macos-x86_64    macos-26-intel. ci.yml has no Intel Mac leg either;
 #                   this label is what lumen-fx/candela's own release
@@ -201,6 +203,16 @@ jobs:
     name: build (${{ matrix.target }})
     needs: templates
     runs-on: ${{ matrix.os }}
+    # The Linux legs run every step inside Debian 12, which carries glibc
+    # 2.36, the floor the Linux archives promise. Building on the runner's
+    # newer glibc let the binaries ask for symbol versions above it: Rust's
+    # std binds its process-spawning calls to the version it links against,
+    # and a C library compiled against the newer headers calls renamed
+    # functions (libffi's sscanf becomes __isoc23_sscanf, GLIBC_2.38). The
+    # checks, the kit replays and the smoke runs below run in the container
+    # too, so the archives are also launched on the oldest glibc they claim.
+    # Every other leg leaves `container` empty and runs on the runner.
+    container: ${{ matrix.container }}
     # The release profile (fat LTO, one codegen unit) is slower to build
     # than the dev-ish builds in ci.yml's test job, hence the longer budget.
     # A leg compiles the graph three times and shares nothing between them:
@@ -214,9 +226,11 @@ jobs:
         include:
           - target: linux-x86_64
             os: ubuntu-24.04
+            container: debian:12
             libname: liblumen.so
           - target: linux-aarch64
             os: ubuntu-24.04-arm
+            container: debian:12
             libname: liblumen.so
           - target: macos-aarch64
             os: macos-latest
@@ -241,6 +255,24 @@ jobs:
             msvcarch: arm64
             wixarch: arm64
     steps:
+      # The bare debian:12 image carries none of the tools the steps below
+      # call. git comes first, before the checkout: without it the checkout
+      # downloads a tarball instead of a work tree, and the engine's build id
+      # (public/lumen-dylib/build.rs) reads `git describe` from the tree.
+      # rustup installs the multiplexer alone and leaves the version to
+      # rust-toolchain.toml, as on the Arm64 Windows leg. The system libraries
+      # the workspace links come later, from the checkout's own list.
+      - name: Prepare the Debian 12 container (Linux)
+        if: matrix.container != ''
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends \
+            build-essential ca-certificates curl file git jq >/dev/null
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
+            sh -s -- -y -q --profile minimal --default-toolchain none --no-modify-path
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
       - uses: actions/checkout@v4
         with:
           lfs: false
@@ -269,9 +301,12 @@ jobs:
         if: runner.os == 'Linux'
         run: .github/scripts/linux-deps.sh
 
+      # The container is part of the key: a cache the runner filled holds
+      # build scripts linked against its newer glibc, which do not start in
+      # the container, and cargo would reuse them as up to date.
       - uses: Swatinem/rust-cache@v2
         with:
-          key: release-${{ matrix.target }}
+          key: release-${{ matrix.target }}${{ matrix.container && format('-{0}', matrix.container) || '' }}
 
       # Three crates, four-plus artifacts: the lumenc binary, the liblumen
       # shared library (crate lumen), the launcher stub `lumenc package` turns
@@ -328,8 +363,8 @@ jobs:
           #
           # The recorded line is replayed later by the `cc` of whoever
           # packages an app, not by the linker that ran here: rustc links
-          # x86_64 through its own rust-lld, aarch64 through the runner's GNU
-          # ld, and the replay drops rustc's linker choice and takes the
+          # x86_64 through its own rust-lld, aarch64 through the container's
+          # GNU ld, and the replay drops rustc's linker choice and takes the
           # machine's default, normally GNU ld. So a flag on this line has to
           # be one that linker accepts. GNU ld takes this one from 2.38, and
           # an older one warns and links without it. Identical code folding
@@ -401,11 +436,9 @@ jobs:
       # it links the Rust standard library statically. It is not folded into the
       # launcher's invocation because one invocation unifies features across
       # its packages, and the stub must stay the thin shape its manifest
-      # describes. Linux builds it in a container instead, further down; the
-      # Linux copies are also what release.yml and nightly.yml put in the
-      # container image.
+      # describes. The Linux copies are also what release.yml and nightly.yml
+      # put in the container image.
       - name: Build the production server
-        if: runner.os != 'Linux'
         shell: bash
         run: cargo build --release ${triple:+--target "$triple"} -p lumen-server
 
@@ -423,40 +456,8 @@ jobs:
       # nothing of the engine, so it is built on its own like the two above,
       # and `lumenc package` copies it from beside lumenc into every package.
       - name: Build the crash helper
-        if: runner.os != 'Linux'
         shell: bash
         run: cargo build --release ${triple:+--target "$triple"} -p lumen-crash
-
-      # On Linux the server and the crash helper build in a Debian 12
-      # container instead of on the runner. Both link the Rust standard
-      # library statically, and std binds the process-spawning calls it looks
-      # up at run time (pidfd_spawnp, pidfd_getpid) to the version of the
-      # glibc it was linked against: built on the runner's glibc they refuse
-      # to start on anything older than 2.39, above the 2.36 floor the check
-      # further down holds. Debian 12 carries glibc 2.36. The engine and the
-      # binaries that link it are not affected and stay on the runner.
-      #
-      # They get a target directory of their own: a build script compiled on
-      # the runner would be reused here and fail to start in the container.
-      # The container runs as root, so the tree is handed back to the runner's
-      # user before the packaging step copies out of it.
-      - name: Build the production server and the crash helper (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          docker run --rm -v "$PWD:/lumen" -w /lumen \
-            -e CARGO_TARGET_DIR=target/debian-12 \
-            -e OWNER="$(id -u):$(id -g)" \
-            debian:12 sh -euc '
-              apt-get update -qq
-              apt-get install -y -qq --no-install-recommends \
-                build-essential ca-certificates curl >/dev/null
-              curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs |
-                sh -s -- -y -q --profile minimal --default-toolchain none
-              . "$HOME/.cargo/env"
-              cargo build --release -p lumen-server
-              cargo build --release -p lumen-crash
-              chown -R "$OWNER" target/debian-12
-            '
 
       # The `lumenc new` templates. Each is maintained in a repository of its
       # own under lumen-fx, and its `main` is the template; Lumen keeps no copy
@@ -477,18 +478,12 @@ jobs:
         run: |
           mkdir -p dist/bin
           built="target/$triple/release"
-          # The server and the crash helper come out of the Debian 12
-          # container on Linux, and out of the one directory everywhere else.
-          case "$(uname -s)" in
-            Linux) helpers=target/debian-12/release ;;
-            *)     helpers="$built" ;;
-          esac
           cp "$built/lumenc" dist/bin/
           cp "$built/${{ matrix.libname }}" dist/bin/
           cp "$built/lumen-launcher" dist/bin/
-          cp "$helpers/lumen-server" dist/bin/
+          cp "$built/lumen-server" dist/bin/
           cp "$built/lumen-lsp" dist/bin/
-          cp "$helpers/lumen-crash" dist/bin/
+          cp "$built/lumen-crash" dist/bin/
           # The shared engine the two binaries above link. cargo writes a
           # dependency's dylib into deps/ (unhashed - a shared library's file
           # name is its identity); tolerate either layout.
@@ -617,10 +612,11 @@ jobs:
           tar -czf lumen-modules-${{ matrix.target }}.tar.gz -C modules-dist .
 
       # Lumen on Linux runs on glibc 2.36 or newer. A binary asks the loader
-      # for the symbol versions of the glibc it was linked against, and these
-      # runners carry a newer one, so nothing but this check holds the floor:
-      # every ELF file the two archives ship is read for the glibc versions it
-      # needs, and one above the floor fails the leg.
+      # for the symbol versions of the glibc it was linked against, which is
+      # why the Linux legs build in Debian 12; this check is what holds the
+      # floor if the image ever moves: every ELF file the two archives ship is
+      # read for the glibc versions it needs, and one above the floor fails
+      # the leg.
       - name: Check the glibc floor (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -923,11 +919,13 @@ jobs:
       # release channel has neither until this run publishes them. So the
       # consumer is exercised against the kit this leg just wrote, on every
       # platform, before anything is uploaded.
+      #
+      # The kit's path comes from the shell rather than from
+      # `github.workspace`, which names the runner's checkout even when the
+      # step runs in a container that mounts it somewhere else.
       - name: Link an app from the kit
         shell: bash
-        env:
-          LUMEN_LINK_KIT_DIR: ${{ github.workspace }}/linkkit
-        run: cargo test -p lumenc --test package_static
+        run: LUMEN_LINK_KIT_DIR="$PWD/linkkit" cargo test -p lumenc --test package_static
 
       # The same for the engine kit and `lumenc package`: apps are packaged
       # from the archives this leg built, each against an engine linked for
