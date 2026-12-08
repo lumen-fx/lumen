@@ -520,6 +520,27 @@ them with. `draw_texture` returns the `TextureRefusal` that kept a texture
 off screen: the CPU renderer has no GPU textures, and the GPU renderer shows
 a texture only as it is, never faded, masked, blended or rotated.
 
+Frames that arrive in CPU memory on a thread of their own, such as a video
+decoder's or a camera's, go through a `lumen_paint::FrameFeed` instead. The
+producer calls `push` with each RGBA frame from its own thread. On a GPU
+renderer the feed uploads it into a texture once and presents it, so a new
+frame puts the window's frame up again without extracting or painting the
+rest of the scene; on the CPU renderer it keeps the frame in a `PixelImage`.
+When the GPU renderer refuses the texture (an `opacity` below 1, a mask, a
+rotation) the feed moves to pixels for good and calls the producer's
+`set_resend` hook for the frame on screen. The element's side of the work:
+
+- In the extract fn, hand each feed the render world's `FrameUploads` with
+  `attach`, the resource the GPU renderer inserts beside `GpuContext`, and
+  stamp the leaf's revision with the feed's `revision`.
+- In the painter, call the feed's `paint` with the frame's transform.
+- Give the feed the app's `EventLoopWaker` through `set_waker`, so a parked
+  app wakes when a frame arrives, and once a tick turn `take_fresh` into
+  `FrameDirty`: `Fresh::Present` sets `present`, `Fresh::Extract` sets
+  `dirty`.
+
+The video module (`std/video`) is a complete example.
+
 The paint context carries no text shaper. Draw text through a sibling text
 element, or shape it yourself before extract.
 
