@@ -41,6 +41,7 @@
 
 pub mod cache;
 pub mod emit;
+pub mod feed;
 pub mod frame;
 pub mod glyphs;
 pub mod layers;
@@ -58,6 +59,7 @@ pub use emit::{
     emit_rect, emit_rect_cached, emit_shadow, emit_shadow_cached, emit_svg, fit_box, folded,
     peniko_color, text_bounds,
 };
+pub use feed::{FeedFrame, FrameFeed, FrameUploader, FrameUploads, Fresh, RgbaFrame};
 pub use frame::{answer_capture, capture_requested, clear_color, paint_frame, wants_frame};
 pub use glyphs::{GLYPH_TOLERANCE, GlyphOutlines};
 pub use layers::{LayerCache, LayerStats};

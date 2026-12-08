@@ -33,7 +33,7 @@ pub mod texture;
 pub use gpu::{GPU_INIT_DEADLINE_DEFAULT_MS, GPU_INIT_DEADLINE_ENV};
 pub use rasterize::GpuRasterizer;
 pub use sink::{BACKEND_ID, VelloPainter};
-pub use texture::{GpuContext, GpuTextures, Sampled};
+pub use texture::{FrameUploader, GpuContext, GpuTextures, Sampled};
 /// The vello version this backend draws with. A painter that needs vello
 /// itself downcasts [`lumen_paint::Painter::native`] to [`VelloPainter`] and
 /// encodes into its scene; it reaches vello through this re-export rather
@@ -495,14 +495,23 @@ impl Renderer for WgpuRenderer {
             info: core.adapter_info.clone(),
             generation: core.generation,
         });
-        match render_world.get_resource::<GpuTextures>() {
-            Some(textures) => textures.reset(core.generation),
+        let textures = match render_world.get_resource::<GpuTextures>() {
+            Some(textures) => {
+                textures.reset(core.generation);
+                textures.clone()
+            }
             None => {
                 let textures = GpuTextures::default();
                 textures.reset(core.generation);
-                render_world.insert_resource(textures);
+                render_world.insert_resource(textures.clone());
+                textures
             }
-        }
+        };
+        // Frame producers upload onto this device from now on.
+        let context = render_world.resource::<GpuContext>().clone();
+        render_world.insert_resource(lumen_paint::FrameUploads(std::sync::Arc::new(
+            FrameUploader::new(context, textures),
+        )));
     }
 
     fn set_present_mode(&mut self, target: Entity, mode: PresentMode) {

@@ -259,3 +259,96 @@ impl std::fmt::Debug for GpuTextures {
             .finish()
     }
 }
+
+/// Uploads the frames a [`lumen_paint::FrameFeed`] is pushed into textures
+/// on the renderer's device, and presents them through [`GpuTextures`].
+///
+/// The renderer puts one in the render world as
+/// [`lumen_paint::FrameUploads`] whenever it brings a device up, so a frame
+/// producer (a video decoder, a camera) needs nothing of this crate: its
+/// frames reach the GPU with one copy, the upload itself. Each id keeps one
+/// texture, rewritten in place for every frame of the same size.
+pub struct FrameUploader {
+    context: GpuContext,
+    textures: GpuTextures,
+    made: Mutex<HashMap<TextureId, wgpu::Texture>>,
+}
+
+impl FrameUploader {
+    /// An uploader onto `context`'s device, presenting through `textures`.
+    pub fn new(context: GpuContext, textures: GpuTextures) -> Self {
+        Self {
+            context,
+            textures,
+            made: Mutex::new(HashMap::new()),
+        }
+    }
+
+    fn texture_for(&self, id: TextureId, width: u32, height: u32) -> wgpu::Texture {
+        let mut made = self.made.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(t) = made.get(&id)
+            && t.width() == width
+            && t.height() == height
+        {
+            return t.clone();
+        }
+        let texture = self.context.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("lumen frame feed"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[wgpu::TextureFormat::Rgba8UnormSrgb],
+        });
+        made.insert(id, texture.clone());
+        texture
+    }
+}
+
+impl lumen_paint::FrameUploader for FrameUploader {
+    fn upload(&self, id: TextureId, frame: &lumen_paint::RgbaFrame<'_>, stamp: u64) -> bool {
+        let limit = self.context.device.limits().max_texture_dimension_2d;
+        if !frame.is_valid() || frame.width > limit || frame.height > limit {
+            return false;
+        }
+        let Ok(stride) = u32::try_from(frame.stride) else {
+            return false;
+        };
+        let texture = self.texture_for(id, frame.width, frame.height);
+        self.context.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            frame.data,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(stride),
+                rows_per_image: Some(frame.height),
+            },
+            wgpu::Extent3d {
+                width: frame.width,
+                height: frame.height,
+                depth_or_array_layers: 1,
+            },
+        );
+        self.textures.present(id, texture, stamp, None);
+        true
+    }
+
+    fn forget(&self, id: TextureId) {
+        self.made
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&id);
+        self.textures.remove(id);
+    }
+}
