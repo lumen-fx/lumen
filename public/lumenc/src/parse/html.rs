@@ -3231,6 +3231,15 @@ fn apply_attribute(
         // An `<input>`'s value is the text it starts with, as in HTML: a
         // number for a number field, `#rrggbb` for a color field.
         "value" if tag == "input" => attrs.text = Some(value.to_string()),
+        // A module's own element keeps whatever its `value` says in the
+        // authored bag above, where the module reads it: `<qr-code
+        // value="https://...">` is text. A number still sets the numeric
+        // value, as it does on any other tag.
+        "value" if attrs.widget_attributes.is_some() && !KNOWN_TAGS.contains(&tag) => {
+            if let Ok(number) = parse_f32(tag, name, value) {
+                attrs.value = Some(number);
+            }
+        }
         "value" => attrs.value = Some(parse_f32(tag, name, value)?),
         "group" if tag == "radio" => {
             // A signal name like every `bind-*`: `$cat` and `cat` are one signal.
@@ -3590,6 +3599,24 @@ mod widget_tag_tests {
         assert!(bag(&kids[1]).is_empty());
         assert!(kids[2].attrs.widget_attributes.is_none());
         assert!(ir.root.attrs.widget_attributes.is_none());
+    }
+
+    #[test]
+    fn a_custom_tags_value_may_be_text() {
+        lumen_widget::register_widget_tag("parse-bag-code");
+        let ir = parse_html(concat!(
+            "<root>",
+            "<parse-bag-code value=\"https://lumenfx.dev\"/>",
+            "<parse-bag-code value=\"0.5\"/>",
+            "</root>",
+        ))
+        .expect("a text value on a module's element parses");
+        let kids = &ir.root.children;
+        assert_eq!(bag(&kids[0]), [("value", "https://lumenfx.dev")]);
+        assert_eq!(kids[0].attrs.value, None);
+        assert_eq!(kids[1].attrs.value, Some(0.5));
+        // A built-in tag's value is still a number.
+        assert!(parse_html("<root><slider value=\"lots\"/></root>").is_err());
     }
 
     #[test]
