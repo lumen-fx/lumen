@@ -18,10 +18,19 @@
 #   client libraries    loads at run time, for the test that drags across
 #                       real windows (public/lumenc/tests/dock_x11.rs). The
 #                       test starts its own server; without one it skips.
+#
+# The release legs run this as root inside a Debian 12 container, which has no
+# sudo and no terminal for debconf to ask questions on.
 set -euxo pipefail
 
-sudo apt-get update
-sudo apt-get install -y --no-install-recommends \
+sudo=sudo
+if [ "$(id -u)" = 0 ]; then
+  sudo=
+fi
+export DEBIAN_FRONTEND=noninteractive
+
+$sudo apt-get update
+$sudo apt-get install -y --no-install-recommends \
   pkg-config \
   libgtk-3-dev \
   libasound2-dev \

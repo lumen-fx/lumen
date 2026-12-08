@@ -11,8 +11,8 @@ the workflow generates them rather than anyone typing them.
 
 | Asset                          | Built by                              |
 | ------------------------------- | -------------------------------------- |
-| `lumen-linux-x86_64.tar.gz`    | GitHub Actions, `ubuntu-24.04`         |
-| `lumen-linux-aarch64.tar.gz`   | GitHub Actions, `ubuntu-24.04-arm`     |
+| `lumen-linux-x86_64.tar.gz`    | GitHub Actions, `ubuntu-24.04`, in `debian:12` |
+| `lumen-linux-aarch64.tar.gz`   | GitHub Actions, `ubuntu-24.04-arm`, in `debian:12` |
 | `lumen-macos-aarch64.tar.gz`   | GitHub Actions, `macos-latest`         |
 | `lumen-macos-x86_64.tar.gz`    | GitHub Actions, `macos-26-intel`       |
 | `lumen-modules-<target>.tar.gz` | the same Unix legs, one each           |
@@ -228,10 +228,9 @@ The tag push starts `release.yml` again, this time as the release itself:
      is not enough on its own here, because a path into the build tree still
      resolves on the machine that has the build tree;
    - on Linux, reads the glibc symbol versions every shipped ELF file needs
-     and fails if any is above the 2.36 floor. The runners carry a newer
-     glibc, and a binary takes the versions of the one it was linked against,
-     which is why `lumen-server` and `lumen-crash` build in a Debian 12
-     container on those legs;
+     and fails if any is above the 2.36 floor. A binary takes the versions of
+     the glibc it was linked against, which is why the whole Linux leg runs in
+     a Debian 12 container (glibc 2.36) rather than on the runner;
    - on Windows, also stages an install receipt and builds
      `lumen-windows-<arch>.msi` from `tools/release/msi/lumen.wxs`. The
      receipt is staged after the zip is closed, so only the MSI carries one: a

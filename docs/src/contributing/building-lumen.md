@@ -285,12 +285,14 @@ the loader for. A binary may name a library that sits beside it in the archive
 or one the operating system owns, and nothing else; a reference into the
 target directory that built it passes on the runner and fails everywhere else,
 which is what `.github/scripts/check-toolchain-archive.sh` exists to stop.
-Linux legs also read the glibc symbol versions each shipped binary needs and
-fail on any above 2.36, the supported floor: a binary takes the versions of
-the glibc it was linked against, and the runners carry a newer one. The
-production server and the crash helper link the Rust standard library
-statically, which binds its process-spawning calls to the building glibc, so
-the Linux legs build those two in a Debian 12 container.
+The Linux legs run inside a Debian 12 container, which carries glibc 2.36,
+the supported floor: a binary takes the symbol versions of the glibc it was
+linked against, and a C library a `-sys` crate compiles takes them from the
+headers it was compiled with, so building on a newer glibc raises the floor
+without any code changing. The legs also read the glibc symbol versions each
+shipped binary needs and fail on any above 2.36. The kit replays and the smoke
+runs happen in the same container, so the archives are also run on the oldest
+glibc they support.
 `tools/release/release-checklist.md` describes the rest of what a leg does.
 
 ### The engine kit
