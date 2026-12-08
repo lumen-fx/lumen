@@ -35,6 +35,10 @@ authoritative list is `.github/scripts/linux-deps.sh`, which CI runs verbatim:
   compile the C reference producer against.
 - `mesa-vulkan-drivers` for the lavapipe software device. Without a Vulkan
   device the renderer tests skip instead of running.
+- `gstreamer1.0-plugins-base` for the GStreamer libraries and base plugins
+  the `lumen-video` tests decode their Theora clip with. Nothing links them:
+  the module opens them at run time, so a build needs no GStreamer
+  development package.
 - `xvfb` with `libxkbcommon-x11-0`, `libx11-xcb1`, `libxcursor1`,
   `libxrandr2` and `libxi6` for the test that drags a dock tab across real
   windows: it starts a private X server, and the winit backend loads these

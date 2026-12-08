@@ -1,0 +1,56 @@
+# Plays video files in a `<video>` element, the way HTML's does. A
+# self-contained runtime module: the engine knows nothing about video. It
+# adopts its element through the generic tag registry, paints frames through
+# the native-paint seam (the render backend's texture seam on the GPU, a
+# pixel image on the CPU), registers the `video` script namespace through the
+# generic `ScriptFnRegistry`, and delivers its events on the plugin-event bus.
+# Decoding is the platform's: GStreamer on Linux, opened at run time, so
+# nothing here links a media library and an app that never declares the
+# module carries none of it.
+[package]
+name = "lumen-video"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Lumen's video module: a <video> element that plays video files with the platform's decoders, with HTML's attributes, script surface and events."
+keywords = ["ui", "gui", "video", "media", "gstreamer"]
+categories = ["multimedia::video", "gui"]
+publish = false
+
+[lib]
+# `lumen_video` is the spelling the module loader's bundled probe derives
+# from `lumen-video = { bundled = true }`: the cdylib builds to
+# `liblumen_video.so`.
+name = "lumen_video"
+crate-type = ["lib", "cdylib"]
+
+[dependencies]
+# The engine-facing dependency. `paint` brings lumen-paint, through which the
+# element draws its frame; `gpu` brings the render backend's device and
+# texture table, which frames are uploaded into.
+lumen-module = { workspace = true, features = ["paint", "gpu"] }
+glam = { workspace = true }
+# Named directly for `#[derive(Component)]` / `#[derive(Resource)]`, whose
+# expansion spells the crate by name; the types arrive through the SDK.
+bevy_ecs = { workspace = true }
+# Opens the platform's media framework at run time. Linking it instead would
+# make every binary that carries this module (the dev `lumenc` among them)
+# refuse to start on a machine without it.
+libloading = { workspace = true }
+
+[features]
+default = ["engine-dylib"]
+# The shared engine, and the probe-and-install pair a loader looks up after
+# opening this crate's `cdylib`. On by default, which is the shipping shape.
+engine-dylib = ["lumen-module/engine-dylib"]
+
+[dev-dependencies]
+lumen-core = { workspace = true }
+lumen-render-wgpu = { workspace = true }
+lumen-render-cpu = { workspace = true }
+lumen-runtime = { workspace = true }
+lumen-script = { workspace = true }
+lumen-candela-dev = { workspace = true }

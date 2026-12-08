@@ -42,6 +42,8 @@ use lumen_surface as _;
 #[cfg(all(feature = "dev-run", not(feature = "dynamic-engine")))]
 use lumen_svg as _;
 #[cfg(all(feature = "dev-run", not(feature = "dynamic-engine")))]
+use lumen_video as _;
+#[cfg(all(feature = "dev-run", not(feature = "dynamic-engine")))]
 use lumen_websocket as _;
 
 fn main() -> ExitCode {

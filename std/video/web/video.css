@@ -1,0 +1,58 @@
+/* The default look of <video> and its controls. Every value is a
+   --lumen-video-* token, so a skin or an app restyles it without
+   overriding the rules. The desktop applies this file as its user-agent
+   stylesheet; a page links it after the app's own. */
+video {
+    display: block;
+    position: relative;
+    object-fit: contain;
+    background: var(--lumen-video-background, #000000);
+}
+
+.video-poster {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.video-controls {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    align-items: center;
+    gap: var(--lumen-video-controls-gap, 8px);
+    padding: var(--lumen-video-controls-padding, 6px 8px);
+    background: var(--lumen-video-controls-background, rgba(0, 0, 0, 0.6));
+    color: var(--lumen-video-controls-color, #ffffff);
+    font-size: var(--lumen-video-controls-font-size, 12px);
+}
+
+.video-play,
+.video-mute {
+    padding: var(--lumen-video-button-padding, 2px 8px);
+    background: var(--lumen-video-button-background, rgba(255, 255, 255, 0.15));
+    color: var(--lumen-video-controls-color, #ffffff);
+    border-radius: var(--lumen-video-button-radius, 4px);
+}
+
+.video-seek {
+    flex-grow: 1;
+    height: var(--lumen-video-seek-height, 6px);
+    background: var(--lumen-video-seek-background, rgba(255, 255, 255, 0.3));
+    border-radius: var(--lumen-video-seek-radius, 3px);
+}
+
+.video-seek-fill {
+    width: 0%;
+    height: 100%;
+    background: var(--lumen-video-seek-fill, #ffffff);
+    border-radius: var(--lumen-video-seek-radius, 3px);
+}
+
+.video-time {
+    color: var(--lumen-video-controls-color, #ffffff);
+}

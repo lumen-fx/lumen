@@ -1347,6 +1347,62 @@ What the producer sends back arrives as events on the element:
 and [Showing another renderer's frames](../guides/surfaces.md) for the whole
 picture.
 
+## Video
+
+These functions come from the `lumen-video` runtime module and exist only
+when the app declares it under `[dependencies]` in `lumen.toml`:
+
+```toml
+[dependencies]
+lumen-video = { bundled = true }
+```
+
+They live in the `video` namespace and name a [`<video>`](tags.md#video) element
+by its `id`; an id no element has reads as an empty, paused video, and calls
+on it do nothing. A web build answers them from the browser's own `<video>`.
+
+| Function | Returns | Behaviour |
+| --- | --- | --- |
+| `video::play(id: string)` |  | Start or resume playback; from the end it starts over. Raises `play`. |
+| `video::pause(id: string)` |  | Pause, holding the frame on screen. Raises `pause`. |
+| `video::paused(id: string)` | `bool` | Whether playback is paused. `true` before the first play. |
+| `video::ended(id: string)` | `bool` | Whether the video played to its end. |
+| `video::current_time(id: string)` | `float` | The playback position in seconds. |
+| `video::set_current_time(id: string, seconds: float)` |  | Seek, held to the video's length. Raises `timeupdate` once the seek lands. |
+| `video::duration(id: string)` | `float` | The length in seconds; `0` until `loadedmetadata`. |
+| `video::volume(id: string)` | `float` | The output volume, `0.0` to `1.0`. |
+| `video::set_volume(id: string, volume: float)` |  | Set the output volume, held to `0.0` to `1.0`. |
+| `video::muted(id: string)` | `bool` | Whether the sound is off. |
+| `video::set_muted(id: string, muted: bool)` |  | Turn the sound off or on. |
+| `video::playback_rate(id: string)` | `float` | The playback rate; `1.0` is normal speed. |
+| `video::set_playback_rate(id: string, rate: float)` |  | Set the rate, held to `0.0625` to `16`. |
+| `video::video_width(id: string)` | `int` | The frame width in pixels; `0` until `loadedmetadata`. |
+| `video::video_height(id: string)` | `int` | The frame height in pixels; `0` until `loadedmetadata`. |
+| `video::error(id: string)` | `string` | Why the video cannot play, as `error` said; empty while it can. |
+
+The element's events call these handlers, each with the element's id first,
+so `lumen::on("on_video_ended", "intro", "intro_done")` routes one
+element's event to a function of its own:
+
+| Handler | Arguments | When |
+| --- | --- | --- |
+| `on_video_play` | `id` | Playback started or resumed. |
+| `on_video_pause` | `id` | Playback paused: a call, the controls, or the end of the video. |
+| `on_video_ended` | `id` | The video played to its end and does not loop. |
+| `on_video_timeupdate` | `id`, `seconds` | The position moved: a few times a second while it plays, and when a seek lands. |
+| `on_video_loadedmetadata` | `id`, `duration`, `width`, `height` | The length and the frame size are known. |
+| `on_video_error` | `id`, `message` | The video could not be loaded or played. |
+
+```rust
+fn on_video_ended(id: string) {
+    video::set_current_time(id, 0.0);
+}
+```
+
+Playback never calls the script per frame: frames reach the screen on their
+own, and `on_video_timeupdate` comes a few times a second. See
+[`<video>`](tags.md#video) for the element, its attributes and its controls.
+
 ## Commands
 
 These functions come from the `lumen-commands` runtime module and exist only

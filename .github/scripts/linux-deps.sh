@@ -14,6 +14,10 @@
 #                       has. Without it wgpu finds no adapter, the GPU render
 #                       tests skip, and the golden images compare on the CPU
 #                       backend alone.
+#   gstreamer1.0-plugins-base
+#                       GStreamer and its base plugins, which the lumen-video
+#                       tests decode their Ogg Theora clip with. Opened at run
+#                       time, never linked, so no -dev package.
 #   xvfb and the X11    a private X server, and the client libraries winit
 #   client libraries    loads at run time, for the test that drags across
 #                       real windows (public/lumenc/tests/dock_x11.rs). The
@@ -39,6 +43,7 @@ $sudo apt-get install -y --no-install-recommends \
   libvulkan1 \
   libvulkan-dev \
   mesa-vulkan-drivers \
+  gstreamer1.0-plugins-base \
   xvfb \
   libxkbcommon-x11-0 \
   libx11-xcb1 \

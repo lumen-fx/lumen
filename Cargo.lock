@@ -4926,6 +4926,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "lumen-video"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "glam 0.33.3",
+ "libloading 0.9.0",
+ "lumen-candela-dev",
+ "lumen-core",
+ "lumen-module",
+ "lumen-render-cpu",
+ "lumen-render-wgpu",
+ "lumen-runtime",
+ "lumen-script",
+]
+
+[[package]]
 name = "lumen-web"
 version = "0.1.0"
 dependencies = [
@@ -5147,6 +5163,7 @@ dependencies = [
  "lumen-svg",
  "lumen-text",
  "lumen-text-cosmic",
+ "lumen-video",
  "lumen-web",
  "lumen-websocket",
  "lumen-widget",
