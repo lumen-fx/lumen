@@ -1338,7 +1338,7 @@ Used by:
 --------
 Apache License 2.0
 Used by:
-- candela-lang 0.2.0 - https://github.com/lumen-fx/candela
+- candela-lang 0.3.1 - https://github.com/lumen-fx/candela
 
                                  Apache License
                            Version 2.0, January 2004
@@ -1545,9 +1545,9 @@ Used by:
 --------
 Apache License 2.0
 Used by:
-- candela-lang 0.2.0 - https://github.com/lumen-fx/candela
-- candela-lang 0.2.0 - https://github.com/lumen-fx/candela
-- candela-vm 0.2.0 - https://github.com/lumen-fx/candela
+- candela-lang 0.3.1 - https://github.com/lumen-fx/candela
+- candela-lang 0.3.1 - https://github.com/lumen-fx/candela
+- candela-vm 0.3.1 - https://github.com/lumen-fx/candela
 
                                  Apache License
                            Version 2.0, January 2004
@@ -4420,7 +4420,6 @@ SOFTWARE.
 --------
 MIT License
 Used by:
-- md-5 0.10.6 - https://github.com/RustCrypto/hashes
 - sha1 0.10.7 - https://github.com/RustCrypto/hashes
 - sha2 0.10.9 - https://github.com/RustCrypto/hashes
 
@@ -8355,9 +8354,7 @@ DEALINGS IN THE SOFTWARE.
 MIT License
 Used by:
 - encoding_rs 0.8.35 - https://github.com/hsivonen/encoding_rs
-- utf16_iter 1.0.5 - https://github.com/hsivonen/utf16_iter
 - utf8_iter 1.0.4 - https://github.com/hsivonen/utf8_iter
-- write16 1.0.0 - https://github.com/hsivonen/write16
 
 Copyright Mozilla Foundation
 
@@ -12481,102 +12478,98 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 --------
 Mozilla Public License 2.0
 Used by:
-- lumen-a11y-accesskit 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-async-tokio 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-http-ureq 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-layout-taffy 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-render-cpu 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-render-wgpu 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-text-cosmic 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-window-winit 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-window-winit-drag 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-animations-capability 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-async-tokio-capability 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-devtools-capability 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-http-ureq-capability 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-layout-taffy-capability 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-mcp-capability 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-os-crash-capability 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-os-filedialog-capability 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-os-hotkey-capability 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-os-launcher-capability 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-os-lifecycle-capability 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-os-notify-capability 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-os-power-capability 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-os-tray-capability 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-render-cpu-capability 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-render-gpu-capability 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-window-winit-capability 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-window-winit-drag-capability 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-core 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-animations 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-assets 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-capability 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-capability-macros 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-i18n 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-input 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-ir 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-mcp 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-module-registry 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-modules 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-paint 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-plugin-abi 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-primitives 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-runtime 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-scene 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-script 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-text 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-widget 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-widget-macros 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-devtools 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-os-clipboard 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-os-crash 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-crash-report 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-os-dnd 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-os-filedialog 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-os-hotkey 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-os-launcher 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-os-lifecycle 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-os-menu 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-os-mime 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-os-notify 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-os-power 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-os-tray 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-module 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-module-macros 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-plugin 0.0.12 - https://github.com/lumen-fx/lumen
-- lumenc 0.0.12 - https://github.com/lumen-fx/lumen
-- lumenc-plugin 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-archive 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-audio 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-browser 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-candela 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-candela-dev 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-candela-dev-host 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-candela-host 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-canvas 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-commands 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-cookie 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-dock 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-dock-model 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-download 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-fs 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-js 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-lua 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-process 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-rhai 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-storage 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-surface 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-surface-protocol 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-svg 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-websocket 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-web 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-web-dom 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-html 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-web-http 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-portable 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-prerender 0.0.12 - https://github.com/lumen-fx/lumen
-- lumen-ssr 0.0.12 - https://github.com/lumen-fx/lumen
+- lumen-a11y-accesskit 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-async-tokio 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-http-ureq 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-layout-taffy 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-render-cpu 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-render-wgpu 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-text-cosmic 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-window-winit 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-window-winit-drag 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-animations-capability 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-async-tokio-capability 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-devtools-capability 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-http-ureq-capability 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-layout-taffy-capability 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-mcp-capability 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-os-crash-capability 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-os-filedialog-capability 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-os-hotkey-capability 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-os-launcher-capability 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-os-lifecycle-capability 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-os-notify-capability 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-os-power-capability 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-os-tray-capability 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-render-cpu-capability 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-render-gpu-capability 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-window-winit-capability 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-window-winit-drag-capability 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-core 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-animations 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-assets 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-capability 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-capability-macros 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-i18n 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-input 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-ir 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-module-registry 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-modules 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-paint 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-plugin-abi 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-primitives 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-runtime 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-scene 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-script 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-text 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-widget 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-widget-macros 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-devtools 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-mcp 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-os-clipboard 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-os-crash 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-crash-report 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-os-dnd 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-os-filedialog 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-os-hotkey 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-os-launcher 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-os-lifecycle 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-os-menu 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-os-mime 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-os-notify 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-os-power 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-os-tray 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-module 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-module-macros 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-plugin 0.1.0 - https://github.com/lumen-fx/lumen
+- lumenc 0.1.0 - https://github.com/lumen-fx/lumen
+- lumenc-plugin 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-audio 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-browser 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-candela 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-candela-dev 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-candela-dev-host 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-candela-host 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-canvas 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-commands 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-cookie 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-dock 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-dock-model 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-js 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-lua 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-rhai 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-storage 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-surface 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-surface-protocol 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-svg 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-websocket 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-web 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-web-dom 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-html 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-web-http 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-portable 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-prerender 0.1.0 - https://github.com/lumen-fx/lumen
+- lumen-ssr 0.1.0 - https://github.com/lumen-fx/lumen
 - option-ext 0.2.0 - https://github.com/soc/option-ext.git
 - symphonia-codec-pcm 0.5.5 - https://github.com/pdeljanov/Symphonia
 - symphonia-codec-vorbis 0.5.5 - https://github.com/pdeljanov/Symphonia
@@ -13010,13 +13003,10 @@ authorization of the copyright holder.
 Unicode License v3
 Used by:
 - fixed_decimal 0.7.2 - https://github.com/unicode-org/icu4x
-- icu 2.3.0 - https://github.com/unicode-org/icu4x
 - icu_calendar 2.3.0 - https://github.com/unicode-org/icu4x
 - icu_calendar_data 2.3.0 - https://github.com/unicode-org/icu4x
 - icu_casemap 2.3.0 - https://github.com/unicode-org/icu4x
 - icu_casemap_data 2.3.0 - https://github.com/unicode-org/icu4x
-- icu_collator 2.3.0 - https://github.com/unicode-org/icu4x
-- icu_collator_data 2.3.0 - https://github.com/unicode-org/icu4x
 - icu_collections 2.3.0 - https://github.com/unicode-org/icu4x
 - icu_datetime 2.3.0 - https://github.com/unicode-org/icu4x
 - icu_datetime_data 2.3.0 - https://github.com/unicode-org/icu4x
@@ -13039,8 +13029,6 @@ Used by:
 - icu_properties 2.3.0 - https://github.com/unicode-org/icu4x
 - icu_properties_data 2.3.0 - https://github.com/unicode-org/icu4x
 - icu_provider 2.3.0 - https://github.com/unicode-org/icu4x
-- icu_segmenter 2.3.0 - https://github.com/unicode-org/icu4x
-- icu_segmenter_data 2.3.0 - https://github.com/unicode-org/icu4x
 - icu_time 2.3.0 - https://github.com/unicode-org/icu4x
 - icu_time_data 2.3.0 - https://github.com/unicode-org/icu4x
 - ixdtf 0.6.5 - https://github.com/unicode-org/icu4x
