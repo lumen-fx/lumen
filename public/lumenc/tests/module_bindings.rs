@@ -25,6 +25,7 @@ use lumen_dock as _;
 use lumen_js as _;
 use lumen_keyring as _;
 use lumen_lua as _;
+use lumen_qrcode as _;
 use lumen_rhai as _;
 use lumen_storage as _;
 use lumen_surface as _;

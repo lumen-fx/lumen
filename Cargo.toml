@@ -342,6 +342,7 @@ lumen-plugin-abi = { path = "core/plugin-abi", default-features = false }
 lumen-portable = { path = "web/portable", default-features = false }
 lumen-prerender = { path = "web/prerender", default-features = false }
 lumen-primitives = { path = "core/primitives" }
+lumen-qrcode = { path = "std/qrcode", default-features = false }
 lumen-render-cpu = { path = "backends/render-cpu" }
 lumen-render-wgpu = { path = "backends/render-wgpu" }
 lumen-rhai = { path = "std/rhai", default-features = false }
@@ -587,6 +588,13 @@ windows-native-keyring-store = { version = "1.1", default-features = false }
 zbus-secret-service-keyring-store = { version = "1", features = [
     "rt-async-io-crypto-rust",
 ] }
+
+# The `lumen-qrcode` module's encoder: text to a QR symbol's modules. No
+# image, SVG or text renderers; the module draws the modules itself.
+qrcode = { version = "0.15", default-features = false, features = ["std"] }
+# Tests only: reads a QR code back out of a screenshot, which is how the
+# module's tests prove what it draws scans.
+rqrr = "0.11"
 
 # Release-archive handling for `lumenc package --target`: verify a download
 # against the release's published checksums, then read the two files needed
