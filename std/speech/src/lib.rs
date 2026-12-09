@@ -142,7 +142,8 @@ fn utterance(id: u64, text: String, options: &ScriptValue) -> Result<Utterance, 
         ScriptValue::Unit => &empty,
         other => {
             return Err(format!(
-                "speech::speak: the options are a {other:?}, not a map"
+                "speech::speak: the options are {}, not a map",
+                kind_of(other)
             ));
         }
     };
@@ -179,6 +180,19 @@ fn utterance(id: u64, text: String, options: &ScriptValue) -> Result<Utterance, 
         }
     }
     Ok(utterance)
+}
+
+/// What a script value is, as an error message names it.
+fn kind_of(value: &ScriptValue) -> &'static str {
+    match value {
+        ScriptValue::Unit => "null",
+        ScriptValue::Bool(_) => "a bool",
+        ScriptValue::I64(_) => "an int",
+        ScriptValue::F64(_) => "a float",
+        ScriptValue::Str(_) => "a string",
+        ScriptValue::Array(_) => "a list",
+        ScriptValue::Map(_) => "a map",
+    }
 }
 
 /// The four functions, bound to `speech`.
@@ -337,6 +351,8 @@ mod tests {
             utterance(1, "hi".into(), &options(&[("voice", ScriptValue::I64(1))])).unwrap_err();
         assert!(error.contains("`voice` is not text"), "{error}");
         let error = utterance(1, "hi".into(), &ScriptValue::I64(1)).unwrap_err();
-        assert!(error.contains("not a map"), "{error}");
+        assert_eq!(error, "speech::speak: the options are an int, not a map");
+        let error = utterance(1, "hi".into(), &ScriptValue::Str("fast".into())).unwrap_err();
+        assert_eq!(error, "speech::speak: the options are a string, not a map");
     }
 }
