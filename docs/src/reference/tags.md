@@ -654,8 +654,10 @@ and `border-radius` rounds its corners, as they do an image's.
 Playback runs off the app's thread: frames reach the screen with no script
 involved and nothing repaints but the video. A video out of sight (hidden,
 or scrolled out of its scroll container) plays on and keeps raising its
-events, but its frames are not drawn until it shows again, and a paused
-video costs nothing at all. The element's state is a class:
+events, but its frames are not drawn until it shows again. While the
+window is not redrawing at all (minimized or covered, where the platform
+reports it), frames stop being uploaded after a few. A paused video costs
+nothing at all. The element's state is a class:
 `video-paused`, `video-playing`, `video-ended` or `video-error`, with
 `video-muted` beside it while the sound is off.
 
@@ -683,9 +685,8 @@ WebM, MP4 and their codecs come with the distribution's further plugin
 packages. A machine without GStreamer raises `error` saying what to install,
 and the rest of the app runs. On macOS and Windows the element raises
 `error` with "video playback is not supported on macOS yet" (or Windows).
-A video inside
-a packed asset archive (`lumen://` sources) does not play yet: ship it beside
-the app.
+A video inside a packed asset archive (`lumen://` sources) does not play
+yet: ship it beside the app.
 
 In a web build the element is the browser's own `<video>`, with the
 browser's controls and formats. The build does not copy the file `src`

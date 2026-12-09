@@ -540,7 +540,9 @@ rotation) the feed moves to pixels for good and calls the producer's
 - Give the feed the app's `EventLoopWaker` through `set_waker`, so a parked
   app wakes when a frame arrives, and once a tick turn `take_fresh` into
   `FrameDirty`: `Fresh::Present` sets `present`, `Fresh::Extract` sets
-  `dirty`.
+  `dirty`. Frames pushed while nothing calls `take_fresh` (a window the
+  compositor does not show never ticks) stop being uploaded after a few;
+  the next call asks the producer to resend the frame on screen.
 
 The video module (`std/video`) is a complete example.
 
