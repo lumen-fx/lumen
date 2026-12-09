@@ -1,0 +1,21 @@
+<root>
+  <label class="title" text="120 QR codes in a scroll box. Scroll with the wheel: it should stay smooth, with no stutter." />
+  <label class="hint" text="Leave the window alone: its CPU use in a system monitor should sit near zero." />
+  <label class="hint" text="The button gives every code a new value at once; each code then reads https://lumenfx.dev/item/N?round=R for the caption under it." />
+  <row class="bar">
+    <button id="change" text="Give every code a new value" />
+    <label id="round" bind-text="round_label" text="round 0" />
+  </row>
+  <scroll class="codes">
+    <for each="codes" key="id" class="grid">
+      <column class="cell">
+        <qr-code value="{row.text}" />
+        <label text="{row.caption}" />
+      </column>
+    </for>
+  </scroll>
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <script src="main.cdl" />
+</root>

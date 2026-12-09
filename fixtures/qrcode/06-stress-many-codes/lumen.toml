@@ -1,0 +1,16 @@
+# Many <qr-code> elements on one page, in a scroll box: scrolling repaints
+# every code each frame, and a page left alone costs no CPU.
+[window]
+title = "qr-code: many codes"
+size = [980, 760]
+
+[script]
+engine = "candela"
+
+[dependencies]
+lumen-commands = { bundled = true }
+lumen-qrcode = { bundled = true }
+
+# No introspection server, so a headless CI run binds no port.
+[mcp]
+port = 0

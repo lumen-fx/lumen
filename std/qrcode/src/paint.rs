@@ -51,6 +51,8 @@ pub struct QrLeaf {
 /// Publish one leaf per `<qr-code>` that has a symbol.
 pub fn extract_qr_codes(main: &mut World, render: &mut World) {
     let mut place = NativeExtract::new(main);
+    // One name shared by every leaf, rather than one copy each per frame.
+    let extension_id: Arc<str> = Arc::from(EXTENSION_ID);
     let mut query = main.query::<(
         Entity,
         &Transform,
@@ -70,7 +72,7 @@ pub fn extract_qr_codes(main: &mut World, render: &mut World) {
             Some((
                 entity,
                 ExtractedNative {
-                    extension_id: EXTENSION_ID.into(),
+                    extension_id: Arc::clone(&extension_id),
                     payload: Arc::new(QrLeaf {
                         symbol,
                         quiet_zone: qr.quiet_zone,
@@ -151,9 +153,12 @@ pub fn fit(rect: (f64, f64, f64, f64), modules: usize, quiet: usize, snap: bool)
 }
 
 /// The dark modules as one path, at `layout`.
+///
+/// Built every frame the element is drawn, so it is sized once up front:
+/// five elements per run, and no growing on the way.
 #[must_use]
 pub fn modules_path(symbol: &crate::Symbol, layout: Layout) -> BezPath {
-    let mut path = BezPath::new();
+    let mut path = BezPath::from_vec(Vec::with_capacity(symbol.runs().count() * 5));
     let m = layout.module;
     for (row, col, len) in symbol.runs() {
         let x0 = layout.origin.0 + col as f64 * m;

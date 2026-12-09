@@ -67,25 +67,45 @@ impl Symbol {
     }
 
     /// Each row's horizontal runs of dark modules, as `(row, first column,
-    /// length)`: what the painter fills, one rectangle per run.
+    /// length)`: what the painter fills, one rectangle per run. Read
+    /// straight off the modules, so walking them allocates nothing.
     pub fn runs(&self) -> impl Iterator<Item = (usize, usize, usize)> + '_ {
-        (0..self.size).flat_map(move |y| {
-            let row = &self.dark[y * self.size..(y + 1) * self.size];
-            let mut runs = Vec::new();
-            let mut x = 0;
-            while x < self.size {
-                if !row[x] {
-                    x += 1;
-                    continue;
-                }
-                let start = x;
-                while x < self.size && row[x] {
-                    x += 1;
-                }
-                runs.push((y, start, x - start));
+        Runs {
+            symbol: self,
+            row: 0,
+            col: 0,
+        }
+    }
+}
+
+/// The walk behind [`Symbol::runs`]: where the next run is looked for.
+struct Runs<'a> {
+    symbol: &'a Symbol,
+    row: usize,
+    col: usize,
+}
+
+impl Iterator for Runs<'_> {
+    type Item = (usize, usize, usize);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let size = self.symbol.size;
+        while self.row < size {
+            let row = &self.symbol.dark[self.row * size..(self.row + 1) * size];
+            while self.col < size && !row[self.col] {
+                self.col += 1;
             }
-            runs
-        })
+            if self.col < size {
+                let start = self.col;
+                while self.col < size && row[self.col] {
+                    self.col += 1;
+                }
+                return Some((self.row, start, self.col - start));
+            }
+            self.row += 1;
+            self.col = 0;
+        }
+        None
     }
 }
 
