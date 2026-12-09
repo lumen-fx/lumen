@@ -391,7 +391,7 @@ unsafe extern "C" fn on_preroll(sink: Ptr, ctx: Ptr) -> c_int {
 unsafe extern "C" fn on_message(_bus: Ptr, msg: Ptr, ctx: Ptr) -> c_int {
     // SAFETY: as in `on_sample`.
     let ctx = unsafe { &*ctx.cast::<Ctx>() };
-    // SAFETY: a live message, read and dropped here.
+    // SAFETY: a live message.
     let kind = unsafe { Gst::message_type(msg) };
     let note = match kind {
         gst::MESSAGE_EOS => Some(Note::Ended),
@@ -413,5 +413,72 @@ unsafe extern "C" fn on_message(_bus: Ptr, msg: Ptr, ctx: Ptr) -> c_int {
     if let Some(note) = note {
         ctx.listener.note(note);
     }
+    // A sync handler that drops a message owns it, and every message holds
+    // a reference to the element that posted it: one left alive keeps the
+    // whole pipeline alive after the player is gone.
+    // SAFETY: the message is ours on the drop path, released once.
+    unsafe { (ctx.gst.mini_object_unref)(msg) };
     gst::BUS_DROP
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Quiet;
+
+    impl Listener for Quiet {
+        fn frame(&self, _: &Frame<'_>, _: bool) {}
+        fn note(&self, _: Note) {}
+    }
+
+    /// The references a GObject holds: the count after its class pointer.
+    ///
+    /// # Safety
+    ///
+    /// `object` is a live GObject.
+    unsafe fn ref_count(object: Ptr) -> u32 {
+        // SAFETY: `GObject` starts with a `GTypeInstance` (one pointer)
+        // and then its reference count, in every GLib 2.x release.
+        unsafe {
+            (*object
+                .cast::<u8>()
+                .add(std::mem::size_of::<Ptr>())
+                .cast::<std::sync::atomic::AtomicU32>())
+            .load(std::sync::atomic::Ordering::SeqCst)
+        }
+    }
+
+    /// A player that played and went away leaves nothing holding its
+    /// pipeline: the messages the pipeline posted are released, so the
+    /// pipeline, its bus and its threads are freed with the player.
+    #[test]
+    fn a_dropped_player_releases_its_pipeline() {
+        let Ok(gst) = gst::get() else {
+            return;
+        };
+        let clip = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/colors.ogv");
+        let uri = gst
+            .file_uri(std::path::Path::new(clip))
+            .expect("a file URI");
+        let player = Player::open(&uri, Audio::Silent, Arc::new(Quiet)).expect("the clip opens");
+        player.play().expect("it plays");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while player.position().is_none_or(|t| t < 0.3) {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the clip never played"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let playbin = player.playbin;
+        // SAFETY: a live pipeline; this reference is the test's own.
+        unsafe { (gst.object_ref)(playbin) };
+        drop(player);
+        // SAFETY: still alive through the test's reference.
+        let left = unsafe { ref_count(playbin) };
+        // SAFETY: the test's reference, given back.
+        unsafe { (gst.object_unref)(playbin) };
+        assert_eq!(left, 1, "only the test still holds the pipeline");
+    }
 }
