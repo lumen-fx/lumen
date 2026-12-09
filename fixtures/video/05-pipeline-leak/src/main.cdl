@@ -1,0 +1,44 @@
+// Fixed: the bus handler dropped GStreamer's messages without releasing
+// them, and each held its pipeline, so a removed video's pipeline, bus and
+// socket pair stayed alive for the life of the app. Linux only: the counts
+// read /proc.
+import "lumen.cdl";
+import "std/fs" as fs;
+
+fn on_ready() {
+    lumen::event_on(lumen::node_document(), "command", "on_command");
+    lumen::set_interval("cycle", 500);
+}
+
+fn threads() -> string {
+    for line in (fs::read("/proc/self/status") else "").split("\n") {
+        if line.starts_with("Threads:") { return line.replace("Threads:", "").trim(); }
+    }
+    return "?";
+}
+
+fn on_timer(name: string) {
+    let n = signal<int>("cycles");
+    let v = document::get_by_id("cycled");
+    if v != 0 {
+        lumen::node_remove(v);
+    } else {
+        let e = lumen::node_spawn("video");
+        lumen::node_set_attr(e, "id", "cycled");
+        lumen::node_set_attr(e, "src", "../media/timecode.ogv");
+        lumen::node_set_attr(e, "autoplay", "true");
+        lumen::node_set_style(e, "width", "192px");
+        lumen::node_set_style(e, "height", "108px");
+        lumen::node_append(document::get_by_id("host"), e);
+        n.set(n.get() + 1);
+    }
+    lumen::signal_set("stats", "cycles " + string(n.get()) + ", open handles "
+        + string((fs::list("/proc/self/fd") else []).len()) + ", threads " + threads());
+}
+
+fn on_command(ev: int) {
+    let detail = lumen::event_detail(ev) as {string: any};
+    if detail["id"] as string == "close-window" { window::close(); }
+}
+
+fn main() {}

@@ -1,0 +1,13 @@
+<root class="page">
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <label class="title" text="A playing video is removed and added again every half second" />
+  <label class="check" text="Correct: open handles and threads stay flat after the first few cycles." />
+  <label class="check" text="Bug (fixed): each removed video leaked its whole pipeline; handles grew by about one a cycle." />
+  <row id="host" style="gap: 8px; height: 120px">
+    <video id="keep" src="../media/clipb.ogv" autoplay="true" loop="true" style="width: 192px; height: 108px" />
+  </row>
+  <label bind-text="stats" text="-" />
+  <script src="main.cdl" />
+</root>
