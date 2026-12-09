@@ -1076,6 +1076,34 @@ app's id, or the module's `service` config key when it sets one.
 A store that is locked, refuses, or is not running raises with the reason the
 operating system gave. See the [candela reference](scripting-candela.md#keyring).
 
+## Speech
+
+These functions come from the `lumen-speech` runtime module and exist only
+when the app declares it under `[dependencies]` in `lumen.toml`:
+
+```toml
+[dependencies]
+lumen-speech = { bundled = true }
+```
+
+They read text aloud through the voices the system offers.
+
+| Builtin | Returns | Behaviour |
+| --- | --- | --- |
+| `speech.speak(text, options)` | string | Queue `text` to be spoken and return its id. `options` is a table of `voice`, `rate` (0.1 to 10), `pitch` (0 to 2) and `volume` (0 to 1), such as `{ rate = 1.2 }`. |
+| `speech.stop()` | | Stop speaking and drop everything queued. |
+| `speech.voices()` | table of tables | Each voice's `id`, `name` and `lang`. |
+| `speech.is_speaking()` | boolean | Whether an utterance is being spoken or waits its turn. |
+
+| Event | Arguments |
+| --- | --- |
+| `on_speech_start` | `id` |
+| `on_speech_end` | `id`, `finished` |
+
+`finished` is false when `stop` cut the utterance off or dropped it from the
+queue, or the system could not speak it. See the
+[candela reference](scripting-candela.md#speech) for the options in full.
+
 ## Browser-only modules
 
 `lumen-js`, `lumen-browser` and `lumen-svg` reach the page's JavaScript, the
