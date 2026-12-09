@@ -44,6 +44,9 @@ use lumen_dock as _;
 #[cfg(feature = "static-run")]
 use lumen_js as _;
 #[cfg(feature = "static-run")]
+use lumen_keyring as _;
+#[cfg(feature = "static-run")]
+#[cfg(feature = "static-run")]
 use lumen_storage as _;
 #[cfg(feature = "static-run")]
 use lumen_surface as _;

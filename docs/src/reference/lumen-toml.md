@@ -412,6 +412,7 @@ for getting them onto a machine:
 | `lumen-cookie` | The [`cookie` namespace](scripting-candela.md#cookies): the page's cookies in a web build, and on the desktop a cookie jar that `http()` and `fetch()` requests carry and fill. | |
 | `lumen-dock` | The [`<dock>` and `<dock-panel>`](tags.md#dock-and-its-panels) elements and the [`dock` namespace](scripting-candela.md#docks-and-windows): tab stacks in resizable splits, panels popped out into windows of their own and docked back, dialog windows, and the arrangement kept between runs. In a page, the default layout with tabs that switch. | `persist` (`"none"` or `"auto"`: keep the arrangement in the app's data directory), `layout-version` (an integer; a kept arrangement saved under another one is set aside), `window-close` (`"dock"` or `"hide"`: what closing a window of panels does with them), `keys` (`false`, or a table rebinding `next-stack`, `prev-stack`, `next-window`, `prev-window`, `next-tab`, `prev-tab`, `maximize`, `restore`, `close-tab` to chords such as `"Ctrl+F6"`, written as a [`<command>`'s `keys`](tags.md#commands-command-and-command-palette) are; `""` turns one off) |
 | `lumen-js` | The [`js` namespace](scripting-candela.md#javascript): the page's own JavaScript, modules loaded at run time, DOM events. Browser only: on the desktop each call raises. | `allow` |
+| `lumen-keyring` | The [`keyring` namespace](scripting-candela.md#keyring): secrets kept in the operating system's credential store, named by account. Desktop only: in a page each call raises. | `service` (the service the secrets are kept under; defaults to the app's id) |
 | `lumen-storage` | The [`storage` namespace](scripting-candela.md#storage): text under text keys that lasts across runs, and a set that lasts one run. Local and session storage in a page, a file in the app's data directory on the desktop. | |
 | `lumen-surface` | The [`<surface>`](tags.md#surface) element and the [`surface` namespace](scripting-candela.md#surfaces): frames another renderer draws on the GPU, shown in place with no copy, and input sent back to it. Needs the GPU renderer; a placeholder in a page. | `pacing` (`"paced"` or `"free"`), `stall_timeout` (milliseconds): what an element that does not say gets |
 | `lumen-svg` | The `<svg-view>` element and the [`svg` namespace](scripting-candela.md#svg) that draws SVG markup into it. Browser only: on the desktop the element shows its fallback content and each call raises. | |
@@ -489,7 +490,9 @@ Declare it under `[target.web.dependencies]`. The first-party modules that
 reach only what a browser has (`lumen-js`, `lumen-browser`, `lumen-svg`) ship
 a desktop library whose functions raise
 `<namespace>::<function> runs only in a browser` in the script that calls
-one, so a script using them compiles and runs on every target.
+one, so a script using them compiles and runs on every target. The other way
+round, `lumen-keyring` reaches what only the desktop has, and in a page its
+functions raise `keyring::<function> runs only on the desktop`.
 
 A declared library is native code loaded into the app's process, the same
 trust model as [`[[hooks]]`](#hooks). A `permissions` key is reserved and

@@ -1580,6 +1580,39 @@ Binary frames are not delivered; one arriving raises `on_ws_error`. A
 connection that fails raises `on_ws_error`, then `on_ws_close` with code 1006
 and `clean` false.
 
+## Keyring
+
+These functions come from the `lumen-keyring` runtime module and exist only
+when the app declares it under `[dependencies]` in `lumen.toml`:
+
+```toml
+[dependencies]
+lumen-keyring = { bundled = true }
+```
+
+They live in their own `keyring` namespace and keep secrets, such as a
+password or an access token, in the operating system's credential store: the
+Keychain on macOS, the Credential Manager on Windows, and the Secret Service
+(GNOME Keyring, KWallet) on Linux and the BSDs. A secret is named by a
+service and an account. The script gives the account; the service is the
+app's id, or the module's `service` config key when it sets one.
+
+| Builtin | Returns | Behaviour |
+| --- | --- | --- |
+| `keyring::set(account: string, secret: string)` | | Keep `secret` for `account`, replacing what was there. |
+| `keyring::get(account: string)` | `any` | The secret kept for `account`, or null when there is none. |
+| `keyring::delete(account: string)` | `bool` | Forget the secret kept for `account`; false when there was none. |
+
+A store that is locked, refuses, or is not running raises in the script with
+the reason the operating system gave, as does an empty account. The store is
+opened at the first call, and one that did not open is tried again at the
+next.
+
+A browser has no credential store a page can keep a secret in, so in a web
+build every call raises `keyring::<function> runs only on the desktop`. Put
+the calls behind [`@cfg(desktop)`](#code-for-one-target) when a page should do
+something else.
+
 ## JavaScript
 
 These functions come from the `lumen-js` runtime module, declared under

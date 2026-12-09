@@ -287,6 +287,7 @@ lumen-i18n = { path = "core/i18n" }
 lumen-input = { path = "core/input" }
 lumen-ir = { path = "core/ir" }
 lumen-js = { path = "std/js", default-features = false }
+lumen-keyring = { path = "std/keyring", default-features = false }
 lumen-layout-taffy = { path = "backends/layout-taffy" }
 lumen-lua = { path = "std/lua", default-features = false }
 lumen-mcp = { path = "dev/mcp" }
@@ -573,6 +574,19 @@ rustls = { version = "0.23", default-features = false, features = [
     "ring",
 ] }
 webpki-roots = "1"
+
+# The `lumen-keyring` module: secrets in the OS credential store. The
+# platform-neutral entry API, and one store per platform: the Keychain, the
+# Windows Credential Manager, and the Secret Service over D-Bus. The Secret
+# Service store speaks D-Bus through zbus, the D-Bus client the
+# accessibility backend already brings, so no libdbus is needed to build or
+# run it.
+keyring-core = "1.1"
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
+windows-native-keyring-store = { version = "1.1", default-features = false }
+zbus-secret-service-keyring-store = { version = "1", features = [
+    "rt-async-io-crypto-rust",
+] }
 
 # Release-archive handling for `lumenc package --target`: verify a download
 # against the release's published checksums, then read the two files needed

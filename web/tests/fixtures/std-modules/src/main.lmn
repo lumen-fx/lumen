@@ -19,6 +19,7 @@
   <label id="browser-file" bind-text="browser_file" text="waiting" />
   <label id="svg-count" bind-text="svg_count" text="waiting" />
   <label id="canvas-size" bind-text="canvas_size" text="waiting" />
+  <label id="keyring-web" bind-text="keyring_web" text="waiting" />
   <svg-view id="art" text="no drawing yet" />
   <canvas id="paint" width="40" height="20" />
   <dock id="desk">
