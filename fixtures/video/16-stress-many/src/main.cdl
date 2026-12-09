@@ -1,0 +1,33 @@
+// Many videos at once. Eight looping videos play; 'hide row' takes four out
+// of sight with display: none, and the scroll pane holds four more below
+// its fold. A video out of sight plays on, but its frames are not copied,
+// uploaded or painted, and it does not wake the app per frame; shown again,
+// it shows the frame it is on. 'pause all' leaves nothing to do: the app
+// sits idle.
+import "lumen.cdl";
+
+fn each(f: string) {
+    let i = 1;
+    while i <= 8 {
+        let id = "v" + string(i);
+        if f == "pause" { video::pause(id); } else { video::play(id); }
+        i = i + 1;
+    }
+}
+
+fn on_click(id: string) {
+    if id == "hide" { lumen::node_class_toggle(document::get_by_id("top"), "off"); }
+    if id == "pause" { each("pause"); }
+    if id == "play" { each("play"); }
+}
+
+fn on_ready() {
+    lumen::event_on(lumen::node_document(), "command", "on_command");
+}
+
+fn on_command(ev: int) {
+    let detail = lumen::event_detail(ev) as {string: any};
+    if detail["id"] as string == "close-window" { window::close(); }
+}
+
+fn main() {}

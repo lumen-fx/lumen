@@ -1,0 +1,20 @@
+# Many videos at once: what playing, hidden, scrolled-away and paused videos cost.
+[app]
+entry = "main.lmn"
+id = "dev.lumenfx.fixture.video-stress-many"
+
+[script]
+engine = "candela"
+
+[dependencies]
+lumen-video = { bundled = true }
+# Ctrl+Shift+W closes the window.
+lumen-commands = { bundled = true, config = { persist = "none" } }
+
+[window]
+title = "video: stress-many"
+size = [900, 640]
+
+# No introspection server: a CI run must not bind a port.
+[mcp]
+port = 0
