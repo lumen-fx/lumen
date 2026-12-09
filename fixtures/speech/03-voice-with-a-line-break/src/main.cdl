@@ -1,0 +1,33 @@
+// A voice name is one line of the Speech Dispatcher protocol, so one with a
+// line break in it is no voice: it speaks in the default voice. Fixed: the
+// break ended the command and the rest of the name ran as commands of its own.
+import "lumen.cdl";
+
+fn on_ready() {
+    lumen::event_on(lumen::node_document(), "command", "run_command");
+    get_by_id("go").on("click", "speak");
+}
+
+fn speak(ev: int) {
+    speech::speak("The real sentence.", {"voice": "Alice\r\nSET self PRIORITY important\r\nSPEAK\r\nInjected words\r\n."});
+}
+
+fn on_speech_start(id: string) {
+    let events = signal<string>("events");
+    events.set(events.get() + " start(" + id + ")");
+}
+
+fn on_speech_end(id: string, finished: bool) {
+    let events = signal<string>("events");
+    events.set(events.get() + " end(" + id + "," + string(finished) + ")");
+}
+
+// Ctrl+Shift+W closes the window, which has no title bar on a tiling desktop.
+fn run_command(ev: int) {
+    let detail = lumen::event_detail(ev) as {string: any};
+    if detail["id"] as string == "close-window" {
+        window::close();
+    }
+}
+
+fn main() {}
