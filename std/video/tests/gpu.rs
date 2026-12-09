@@ -75,14 +75,24 @@ fn frames_reach_the_screen_as_a_texture() {
         },
         Visible(true),
     ));
-    tick_until(&mut app, "the first frame", |app| near(centre(app), [255, 0, 0]));
+    tick_until(&mut app, "the first frame", |app| {
+        near(centre(app), [255, 0, 0])
+    });
     let m = media::find("gpu").expect("registered");
     // The first frame can land before the renderer's uploader reaches the
     // feed; every frame after it goes to the GPU.
     m.set_current_time(1.25);
-    tick_until(&mut app, "the blue frame", |app| near(centre(app), [0, 0, 255]));
-    assert!(m.feed.frame().unwrap().on_gpu, "the frame went up as a texture");
-    assert!(m.feed.pixels().is_none(), "a frame on the GPU keeps no pixels");
+    tick_until(&mut app, "the blue frame", |app| {
+        near(centre(app), [0, 0, 255])
+    });
+    assert!(
+        m.feed.frame().unwrap().on_gpu,
+        "the frame went up as a texture"
+    );
+    assert!(
+        m.feed.pixels().is_none(),
+        "a frame on the GPU keeps no pixels"
+    );
     m.set_current_time(1.75);
     tick_until(&mut app, "the white frame", |app| {
         near(centre(app), [255, 255, 255])

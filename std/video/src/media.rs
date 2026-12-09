@@ -78,6 +78,9 @@ struct State {
     started: bool,
     /// The video looped at its end and has to start over.
     restart: bool,
+    /// The video ended: the pipeline, still playing at its end, has to be
+    /// paused, or a seek would play on from where it lands.
+    halt: bool,
     events: Vec<VideoEvent>,
     /// Counts loads, so notes from a replaced pipeline are told apart.
     generation: u64,
@@ -175,11 +178,7 @@ impl Media {
     /// Load `uri`, replacing what played. `Err` is the reason it cannot
     /// play, which also goes out as an `error` event.
     pub fn load(self: &Arc<Self>, uri: Result<String, String>, audio: Audio) {
-        let old = self
-            .player
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take();
+        let old = self.player.lock().unwrap_or_else(|e| e.into_inner()).take();
         drop(old);
         let generation = {
             let mut s = self.state();
@@ -222,11 +221,7 @@ impl Media {
 
     /// Unload: stop the pipeline and forget the frame.
     pub fn unload(&self) {
-        let old = self
-            .player
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take();
+        let old = self.player.lock().unwrap_or_else(|e| e.into_inner()).take();
         drop(old);
         self.state().generation += 1;
         self.feed.clear();
@@ -316,10 +311,7 @@ impl Media {
         if ended && let Some(d) = duration {
             return d;
         }
-        let at = self
-            .player()
-            .and_then(|p| p.position())
-            .unwrap_or(last);
+        let at = self.player().and_then(|p| p.position()).unwrap_or(last);
         let at = duration.map_or(at, |d| at.min(d));
         self.state().last_time = at;
         at
@@ -436,8 +428,9 @@ impl Media {
     /// Do what GStreamer's threads cannot do themselves: start a looping
     /// video over, and run a seek asked for before the video was ready.
     pub fn service(&self) {
-        let (restart, seek, rate, play) = {
+        let (restart, seek, rate, play, halt) = {
             let mut s = self.state();
+            let halt = std::mem::take(&mut s.halt) && s.paused;
             let seek = (s.seek_waiting && s.settled)
                 .then(|| {
                     s.seek_waiting = false;
@@ -445,11 +438,14 @@ impl Media {
                 })
                 .flatten();
             let restart = std::mem::take(&mut s.restart);
-            (restart, seek, s.rate, !s.paused)
+            (restart, seek, s.rate, !s.paused, halt)
         };
         let Some(player) = self.player() else {
             return;
         };
+        if halt {
+            let _ = player.pause();
+        }
         if restart {
             player.seek(0.0, rate);
             if play {
@@ -511,6 +507,7 @@ impl Media {
                             s.paused = true;
                             s.events.push(VideoEvent::Pause);
                         }
+                        s.halt = true;
                         s.events.push(VideoEvent::Ended);
                     }
                 }

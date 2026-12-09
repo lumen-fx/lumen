@@ -22,7 +22,9 @@
 
 use bevy_ecs::message::Messages;
 use lumen_core::app::App;
-use lumen_core::components::{Color, LumenAttributes, LumenClasses, LumenId, LumenTag, Transform, Visible};
+use lumen_core::components::{
+    Color, LumenAttributes, LumenClasses, LumenId, LumenTag, Transform, Visible,
+};
 use lumen_render_cpu::{CpuRenderer, CpuRendererPlugin};
 use lumen_video::{VideoEvent, VideoMessage, VideoPlugin, media};
 use std::sync::Mutex;
@@ -104,7 +106,12 @@ fn events(app: &mut App, seen: &mut Vec<VideoEvent>) {
 }
 
 /// Tick until `check` holds, up to [`PATIENCE`].
-fn tick_until(app: &mut App, what: &str, seen: &mut Vec<VideoEvent>, mut check: impl FnMut(&mut App, &[VideoEvent]) -> bool) {
+fn tick_until(
+    app: &mut App,
+    what: &str,
+    seen: &mut Vec<VideoEvent>,
+    mut check: impl FnMut(&mut App, &[VideoEvent]) -> bool,
+) {
     let deadline = Instant::now() + PATIENCE;
     loop {
         app.tick();
@@ -112,7 +119,10 @@ fn tick_until(app: &mut App, what: &str, seen: &mut Vec<VideoEvent>, mut check: 
         if check(app, seen) {
             return;
         }
-        assert!(Instant::now() < deadline, "timed out waiting for {what}; events: {seen:?}");
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for {what}; events: {seen:?}"
+        );
         std::thread::sleep(Duration::from_millis(5));
     }
 }
@@ -149,7 +159,10 @@ fn a_clip_loads_seeks_and_draws_its_frames() {
     assert!(m.paused());
     assert_eq!(m.video_size(), (64, 48));
     assert!(
-        app.world.get::<LumenClasses>(e).unwrap().has("video-paused"),
+        app.world
+            .get::<LumenClasses>(e)
+            .unwrap()
+            .has("video-paused"),
         "the state shows as a class"
     );
     // The first frame shows once loaded: red.
@@ -165,9 +178,12 @@ fn a_clip_loads_seeks_and_draws_its_frames() {
     ] {
         m.set_current_time(at);
         assert_eq!(m.current_time(), at, "a seek in flight reads its target");
-        tick_until(&mut app, &format!("the frame at {at}s"), &mut seen, |app, _| {
-            near(centre(app), want)
-        });
+        tick_until(
+            &mut app,
+            &format!("the frame at {at}s"),
+            &mut seen,
+            |app, _| near(centre(app), want),
+        );
         assert!(m.paused(), "seeking does not play");
     }
     // A seek past the end is held to the length.
@@ -175,7 +191,10 @@ fn a_clip_loads_seeks_and_draws_its_frames() {
     assert!((m.current_time() - 2.0).abs() < 0.05);
     app.world.despawn(e);
     app.tick();
-    assert!(media::find("clip").is_none(), "a removed element's video goes");
+    assert!(
+        media::find("clip").is_none(),
+        "a removed element's video goes"
+    );
 }
 
 #[cfg(target_os = "linux")]
@@ -193,11 +212,22 @@ fn playback_raises_its_events_and_ends() {
     m.set_muted(true);
     assert!(m.muted());
     let mut seen = Vec::new();
-    tick_until(&mut app, "ended", &mut seen, |_, s| has(s, |e| *e == VideoEvent::Ended));
-    let play = seen.iter().position(|e| *e == VideoEvent::Play).expect("play");
-    let pause = seen.iter().rposition(|e| *e == VideoEvent::Pause).expect("pause at the end");
+    tick_until(&mut app, "ended", &mut seen, |_, s| {
+        has(s, |e| *e == VideoEvent::Ended)
+    });
+    let play = seen
+        .iter()
+        .position(|e| *e == VideoEvent::Play)
+        .expect("play");
+    let pause = seen
+        .iter()
+        .rposition(|e| *e == VideoEvent::Pause)
+        .expect("pause at the end");
     let ended = seen.iter().position(|e| *e == VideoEvent::Ended).unwrap();
-    assert!(play < pause && pause < ended, "play, then pause and ended: {seen:?}");
+    assert!(
+        play < pause && pause < ended,
+        "play, then pause and ended: {seen:?}"
+    );
     let updates: Vec<f64> = seen
         .iter()
         .filter_map(|e| match e {
@@ -212,13 +242,33 @@ fn playback_raises_its_events_and_ends() {
     assert!(m.ended());
     assert!(m.paused());
     assert!((m.current_time() - 2.0).abs() < 0.05);
+    // A seek after the end lands and stays paused: the clip does not play
+    // on to a second end.
+    seen.clear();
+    m.set_current_time(1.25);
+    tick_until(&mut app, "the frame after the end", &mut seen, |app, _| {
+        near(centre(app), [0, 0, 255])
+    });
+    let settle = Instant::now();
+    while settle.elapsed() < Duration::from_millis(600) {
+        app.tick();
+        events(&mut app, &mut seen);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!has(&seen, |e| *e == VideoEvent::Ended), "{seen:?}");
+    assert!(m.paused() && !m.ended());
+    assert!(near(centre(&app), [0, 0, 255]));
     // Playing again starts over.
     seen.clear();
     m.play();
     assert!(!m.ended());
-    tick_until(&mut app, "the second play", &mut seen, |_, s| has(s, |e| *e == VideoEvent::Play));
+    tick_until(&mut app, "the second play", &mut seen, |_, s| {
+        has(s, |e| *e == VideoEvent::Play)
+    });
     m.pause();
-    tick_until(&mut app, "pause", &mut seen, |_, s| has(s, |e| *e == VideoEvent::Pause));
+    tick_until(&mut app, "pause", &mut seen, |_, s| {
+        has(s, |e| *e == VideoEvent::Pause)
+    });
     assert!(m.current_time() < 1.9, "it started over");
 }
 
@@ -286,6 +336,85 @@ fn a_new_src_loads_the_new_video() {
     assert!(media::find("swap").unwrap().error().is_none());
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn the_controls_play_mute_and_seek() {
+    use lumen_core::input::{ClickEvent, PointerButton};
+    let _serial = serial();
+    let mut app = cpu_app();
+    let e = spawn_video(
+        &mut app,
+        "controls",
+        &[("src", &clip()), ("controls", "true")],
+    );
+    let mut seen = Vec::new();
+    tick_until(&mut app, "loadedmetadata", &mut seen, |_, s| {
+        has(s, |e| matches!(e, VideoEvent::LoadedMetadata(..)))
+    });
+    let parts = app
+        .world
+        .get::<lumen_video::Parts>(e)
+        .expect("controls built")
+        .clone();
+    let m = media::find("controls").unwrap();
+    let click = |app: &mut App, entity, x: f32| {
+        app.world.write_message(ClickEvent {
+            entity,
+            position: glam::Vec2::new(x, 0.0),
+            button: PointerButton::Primary,
+            local: None,
+        });
+    };
+    // Mute toggles the sound and the button's label.
+    click(&mut app, parts.mute.unwrap(), 0.0);
+    tick_until(&mut app, "muted", &mut seen, |app, _| {
+        app.world.get::<LumenClasses>(e).unwrap().has("video-muted")
+    });
+    assert!(m.muted());
+    tick_until(&mut app, "the unmute label", &mut seen, |app, _| {
+        app.world
+            .get::<lumen_core::components::TextContent>(parts.mute.unwrap())
+            .is_some_and(|t| t.0 == "Unmute")
+    });
+    // A click three quarters along the track seeks to 1.5s: white.
+    let fill = parts.fill.unwrap();
+    let track = app
+        .world
+        .get::<bevy_ecs::hierarchy::ChildOf>(fill)
+        .unwrap()
+        .parent();
+    app.world.entity_mut(track).insert(Transform {
+        absolute: glam::Vec2::new(10.0, 0.0),
+        size: glam::Vec2::new(40.0, 6.0),
+        baseline_y: None,
+    });
+    click(&mut app, fill, 40.0);
+    tick_until(&mut app, "the seek", &mut seen, |app, _| {
+        near(centre(app), [255, 255, 255])
+    });
+    assert!(
+        (m.current_time() - 1.5).abs() < 0.11,
+        "{}",
+        m.current_time()
+    );
+    // Play starts it; the button then reads Pause.
+    click(&mut app, parts.play.unwrap(), 0.0);
+    tick_until(&mut app, "play", &mut seen, |_, s| {
+        has(s, |e| *e == VideoEvent::Play)
+    });
+    assert!(!m.paused());
+    tick_until(&mut app, "the pause label", &mut seen, |app, _| {
+        app.world
+            .get::<lumen_core::components::TextContent>(parts.play.unwrap())
+            .is_some_and(|t| t.0 == "Pause")
+    });
+    click(&mut app, parts.play.unwrap(), 0.0);
+    tick_until(&mut app, "pause", &mut seen, |_, s| {
+        has(s, |e| *e == VideoEvent::Pause)
+    });
+    assert!(m.paused());
+}
+
 /// A platform with no video backend says so through the element.
 #[cfg(not(target_os = "linux"))]
 #[test]
@@ -295,6 +424,9 @@ fn an_unsupported_platform_raises_error() {
     let _e = spawn_video(&mut app, "none", &[("src", &clip())]);
     let mut seen = Vec::new();
     tick_until(&mut app, "error", &mut seen, |_, s| {
-        has(s, |e| matches!(e, VideoEvent::Error(m) if m.contains("not supported")))
+        has(
+            s,
+            |e| matches!(e, VideoEvent::Error(m) if m.contains("not supported")),
+        )
     });
 }

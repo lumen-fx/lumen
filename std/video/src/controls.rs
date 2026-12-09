@@ -144,10 +144,19 @@ pub fn build(world: &mut World, video: Entity, controls: bool, poster: Option<&s
         track.children = vec![element("div", "video-seek-fill")];
         let mut bar = element("row", "video-controls");
         bar.children = vec![
-            with_text(element("button", "video-play"), text("lumen-video-play", "Play")),
+            with_text(
+                element("button", "video-play"),
+                text("lumen-video-play", "Play"),
+            ),
             track,
-            with_text(element("label", "video-time"), clock(0.0) + " / " + &clock(0.0)),
-            with_text(element("button", "video-mute"), text("lumen-video-mute", "Mute")),
+            with_text(
+                element("label", "video-time"),
+                clock(0.0) + " / " + &clock(0.0),
+            ),
+            with_text(
+                element("button", "video-mute"),
+                text("lumen-video-mute", "Mute"),
+            ),
         ];
         let root = spawn_subtree(world, &bar, Some(video), Placeholders::Resolved);
         parts.bar = Some(root);
@@ -210,7 +219,11 @@ impl Shown {
     fn of(media: &Media) -> Self {
         let at = media.current_time();
         let d = media.refresh_duration();
-        let fill = if d > 0.0 { (at / d).clamp(0.0, 1.0) * 100.0 } else { 0.0 };
+        let fill = if d > 0.0 {
+            (at / d).clamp(0.0, 1.0) * 100.0
+        } else {
+            0.0
+        };
         Self {
             playing: !media.paused(),
             muted: media.muted(),

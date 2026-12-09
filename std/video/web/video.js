@@ -40,7 +40,7 @@ function find(id) {
 function apply(element, name, value) {
   if (!(name in ATTRIBUTES)) return;
   if (ATTRIBUTES[name]) {
-    const on = value !== null && value !== undefined && value !== "false";
+    const on = ["", "true", "yes", "1"].includes(value);
     element.toggleAttribute(name, on);
     if (name === "muted") element.muted = on;
   } else if (value === null || value === undefined || value === "") {

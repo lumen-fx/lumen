@@ -26,7 +26,7 @@ video {
     align-items: center;
     gap: var(--lumen-video-controls-gap, 8px);
     padding: var(--lumen-video-controls-padding, 6px 8px);
-    background: var(--lumen-video-controls-background, rgba(0, 0, 0, 0.6));
+    background: var(--lumen-video-controls-background, #00000099);
     color: var(--lumen-video-controls-color, #ffffff);
     font-size: var(--lumen-video-controls-font-size, 12px);
 }
@@ -34,7 +34,7 @@ video {
 .video-play,
 .video-mute {
     padding: var(--lumen-video-button-padding, 2px 8px);
-    background: var(--lumen-video-button-background, rgba(255, 255, 255, 0.15));
+    background: var(--lumen-video-button-background, #ffffff26);
     color: var(--lumen-video-controls-color, #ffffff);
     border-radius: var(--lumen-video-button-radius, 4px);
 }
@@ -42,7 +42,7 @@ video {
 .video-seek {
     flex-grow: 1;
     height: var(--lumen-video-seek-height, 6px);
-    background: var(--lumen-video-seek-background, rgba(255, 255, 255, 0.3));
+    background: var(--lumen-video-seek-background, #ffffff4d);
     border-radius: var(--lumen-video-seek-radius, 3px);
 }
 
