@@ -235,7 +235,14 @@ impl Synth for Ssip {
         for line in settings(utterance) {
             self.command(&line)?;
         }
-        match &utterance.voice {
+        // A line break would end the command and start another, so a name
+        // with a control character in it is no voice the service has, and
+        // speaks in the default voice like any other unknown name.
+        let voice = utterance
+            .voice
+            .as_ref()
+            .filter(|v| !v.chars().any(char::is_control));
+        match voice {
             Some(voice) => {
                 // A name the service does not know leaves its default voice,
                 // which is what the other platforms do too.
@@ -527,6 +534,20 @@ mod tests {
             "{sent}"
         );
         assert!(sent.contains("SET self VOICE_TYPE MALE1\r\n"), "{sent}");
+    }
+
+    #[test]
+    fn a_voice_with_a_line_break_cannot_send_a_command_of_its_own() {
+        let (mut ssip, fake) = fake();
+        ssip.start(&Utterance {
+            voice: Some("Alice\r\nSET self PRIORITY important".into()),
+            ..utterance("plain")
+        })
+        .expect("speaks in the default voice");
+        let sent = fake.sent.lock().unwrap().clone();
+        assert!(!sent.contains("PRIORITY"), "{sent}");
+        assert!(!sent.contains("SYNTHESIS_VOICE"), "{sent}");
+        assert!(sent.contains("SPEAK\r\nplain\r\n.\r\n"), "{sent}");
     }
 
     #[test]

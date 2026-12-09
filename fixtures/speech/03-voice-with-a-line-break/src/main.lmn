@@ -1,0 +1,11 @@
+<root>
+  <label class="title" text="Press the button: you hear 'The real sentence.' once, in the default voice, and nothing else." />
+  <label class="hint" text="Fixed: the line break in the voice name sent its own commands, so 'Injected words' was spoken at" />
+  <label class="hint" text="high priority and the real sentence reported unfinished." />
+  <button id="go" text="Speak with a crafted voice name" />
+  <label id="events" bind-text="events" text="events:" />
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <script src="main.cdl" />
+</root>
