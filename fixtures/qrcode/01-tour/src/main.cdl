@@ -1,0 +1,26 @@
+// The <qr-code> tour. Each code scans to the text under it; the button
+// writes a new value through set_attr and the code and its caption follow.
+import "lumen.cdl";
+
+fn on_ready() {
+    lumen::event_on(lumen::node_document(), "command", "run_command");
+    get_by_id("change").on("click", "change_value");
+}
+
+fn change_value(ev: int) {
+    let count = signal<int>("presses");
+    count.set(count.get() + 1);
+    let text = "pressed " + string(count.get()) + " times";
+    get_by_id("live").set_attr("value", text);
+    get_by_id("live-text").set_text(text);
+}
+
+// Ctrl+Shift+W closes the window, which has no title bar on a tiling desktop.
+fn run_command(ev: int) {
+    let detail = lumen::event_detail(ev) as {string: any};
+    if detail["id"] as string == "close-window" {
+        window::close();
+    }
+}
+
+fn main() {}

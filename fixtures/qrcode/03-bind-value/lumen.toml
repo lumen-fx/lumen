@@ -1,0 +1,15 @@
+# bind-value on a <qr-code>: open design question, the binding never reaches the code.
+[window]
+title = "qr-code: bind-value"
+size = [760, 360]
+
+[script]
+engine = "candela"
+
+[dependencies]
+lumen-commands = { bundled = true }
+lumen-qrcode = { bundled = true }
+
+# No introspection server, so a headless CI run binds no port.
+[mcp]
+port = 0

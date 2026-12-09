@@ -1,0 +1,29 @@
+<root>
+  <label class="title" text="Scan each code with a phone: it must read exactly the text under it." />
+  <row class="grid">
+    <column class="cell"><qr-code value="hello" /><label text="hello (byte mode)" /></column>
+    <column class="cell"><qr-code value="0042" /><label text="0042 (numeric, keeps the zeros)" /></column>
+    <column class="cell"><qr-code value="HELLO LUMEN" /><label text="HELLO LUMEN (alphanumeric)" /></column>
+    <column class="cell"><qr-code value="Za&#x17C;&#xF3;&#x142;&#x107; g&#x119;&#x15B;l&#x105; &#x1F389;" /><label text="Za&#x17C;&#xF3;&#x142;&#x107; g&#x119;&#x15B;l&#x105; &#x1F389; (UTF-8)" /></column>
+  </row>
+  <row class="grid">
+    <column class="cell"><qr-code value="https://lumenfx.dev" error-correction="L" /><label text="https://lumenfx.dev at level L: fewest modules" /></column>
+    <column class="cell"><qr-code value="https://lumenfx.dev" error-correction="M" /><label text="https://lumenfx.dev at level M (default)" /></column>
+    <column class="cell"><qr-code value="https://lumenfx.dev" error-correction="Q" /><label text="https://lumenfx.dev at level Q" /></column>
+    <column class="cell"><qr-code value="https://lumenfx.dev" error-correction="H" /><label text="https://lumenfx.dev at level H: most modules" /></column>
+  </row>
+  <row class="grid">
+    <column class="cell"><qr-code value="no quiet zone" quiet-zone="0" /><label text="quiet-zone 0: code touches the edge" /></column>
+    <column class="cell"><qr-code class="ink" value="blue on yellow" /><label text="color + background-color" /></column>
+    <column class="cell tokens"><qr-code value="tokens" /><label text="--lumen-qr-code-* tokens: green on mint, 120px" /></column>
+    <column class="cell"><qr-code class="tilt" value="rotated" /><label text="rotate(12deg): edges stay solid" /></column>
+  </row>
+  <row class="grid">
+    <column class="cell"><qr-code id="live" value="press the button" /><label id="live-text" text="press the button" /></column>
+    <column class="cell"><button id="change" text="Change the value" /><label text="each press encodes a new value" /></column>
+  </row>
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <script src="main.cdl" />
+</root>
