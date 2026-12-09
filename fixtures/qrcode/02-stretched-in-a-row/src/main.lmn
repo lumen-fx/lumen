@@ -1,0 +1,14 @@
+<root>
+  <label class="title" text="Open: the left code sits in a row next to a 300px box, and comes out 160 wide and 300 tall." />
+  <label class="hint" text="The row stretches it (align-items: stretch beats aspect-ratio, as in a browser). The right one sets" />
+  <label class="hint" text="align-self: flex-start and stays square." />
+  <row class="r">
+    <qr-code class="padded" value="stretched by its row" />
+    <column class="tall" />
+    <qr-code class="padded kept" value="align-self keeps it square" />
+  </row>
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <script src="main.cdl" />
+</root>

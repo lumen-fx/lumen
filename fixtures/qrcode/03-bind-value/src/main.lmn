@@ -1,0 +1,13 @@
+<root>
+  <label class="title" text="Open: both codes should read https://lumenfx.dev/bound, the signal's value." />
+  <label class="hint" text="Left: bind-value, which binds the numeric value every control has, so the code stays empty. Right:" />
+  <label class="hint" text="set_attr from the script, which works." />
+  <row class="r">
+    <qr-code id="bound" bind-value="url" />
+    <qr-code id="scripted" value="not set yet" />
+  </row>
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <script src="main.cdl" />
+</root>

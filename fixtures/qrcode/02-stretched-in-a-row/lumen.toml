@@ -1,0 +1,15 @@
+# A <qr-code> in a row beside a taller box: open problem, the row stretches it taller than wide.
+[window]
+title = "qr-code: stretched in a row"
+size = [760, 420]
+
+[script]
+engine = "candela"
+
+[dependencies]
+lumen-commands = { bundled = true }
+lumen-qrcode = { bundled = true }
+
+# No introspection server, so a headless CI run binds no port.
+[mcp]
+port = 0

@@ -1,0 +1,7 @@
+root { padding: 14px; gap: 10px; }
+.title { font-size: 15px; }
+.hint { font-size: 13px; color: #b8b8c8; }
+.r { gap: 12px; }
+.padded { padding: 12px; }
+.kept { align-self: flex-start; }
+.tall { width: 40px; height: 300px; background-color: #ff8800; }
