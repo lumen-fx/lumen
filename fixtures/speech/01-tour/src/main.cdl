@@ -1,0 +1,73 @@
+// The speech tour. Each button calls one function; a call that raises leaves
+// "raised" in the status line, and the terminal prints the reason.
+import "lumen.cdl";
+
+fn on_ready() {
+    lumen::event_on(lumen::node_document(), "command", "run_command");
+    get_by_id("speak").on("click", "speak_one");
+    get_by_id("queue").on("click", "queue_three");
+    get_by_id("stop").on("click", "stop_all");
+    get_by_id("voices").on("click", "list_voices");
+}
+
+fn show_speaking() {
+    signal<string>("speaking").set("speaking: " + string(speech::is_speaking()));
+}
+
+fn note(text: string) {
+    let events = signal<string>("events");
+    events.set(events.get() + " " + text);
+}
+
+fn speak_one(ev: int) {
+    signal<string>("status").set("status: speak raised (see the terminal)");
+    speech::speak("Hello from Lumen.", {});
+    signal<string>("status").set("status: queued one");
+    show_speaking();
+}
+
+fn queue_three(ev: int) {
+    signal<string>("status").set("status: speak raised (see the terminal)");
+    speech::speak("One, slowly.", {"rate": 0.6});
+    speech::speak("Two, high.", {"pitch": 1.8});
+    speech::speak("Three, quiet.", {"volume": 0.3});
+    signal<string>("status").set("status: queued three");
+    show_speaking();
+}
+
+fn stop_all(ev: int) {
+    speech::stop();
+    signal<string>("status").set("status: stopped");
+    show_speaking();
+}
+
+fn list_voices(ev: int) {
+    signal<string>("status").set("status: voices raised (see the terminal)");
+    let voices = speech::voices() as {string: any}[];
+    let names = "";
+    for voice in voices {
+        names = names + " " + string(voice["name"]) + "(" + string(voice["lang"]) + ")";
+    }
+    signal<string>("voice_list").set("voices:" + names);
+    signal<string>("status").set("status: listed " + string(voices.len()) + " voices");
+}
+
+fn on_speech_start(id: string) {
+    note("start(" + id + ")");
+    show_speaking();
+}
+
+fn on_speech_end(id: string, finished: bool) {
+    note("end(" + id + "," + string(finished) + ")");
+    show_speaking();
+}
+
+// Ctrl+Shift+W closes the window, which has no title bar on a tiling desktop.
+fn run_command(ev: int) {
+    let detail = lumen::event_detail(ev) as {string: any};
+    if detail["id"] as string == "close-window" {
+        window::close();
+    }
+}
+
+fn main() {}
