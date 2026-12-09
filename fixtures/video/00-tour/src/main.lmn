@@ -1,0 +1,21 @@
+<root class="page">
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <label class="title" text="Tour: controls, poster, seek, rate, mute, loop, events" />
+  <label class="check" text="Check: the poster shows until Play; then the timecode runs and its yellow bar tracks the seek bar." />
+  <label class="check" text="Seek bar click: the frame jumps there. 'seek 9.9' then plays to the end: pause, ended." />
+  <video id="v" src="../media/timecode.ogv" poster="../media/poster.png" controls="true" style="width: 480px; height: 270px" />
+  <row class="buttons">
+    <button id="play" text="play" />
+    <button id="pause" text="pause" />
+    <button id="seek5" text="seek 5.0" />
+    <button id="seekend" text="seek 9.9" />
+    <button id="rate2" text="rate 2x" />
+    <button id="mute" text="toggle mute" />
+    <button id="loop" text="toggle loop" />
+  </row>
+  <label id="state" bind-text="state" text="-" />
+  <label id="log" bind-text="log" text="-" />
+  <script src="main.cdl" />
+</root>
