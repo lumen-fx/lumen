@@ -1,0 +1,11 @@
+<root class="page">
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <label class="title" text="Build with lumenc web and open the page" />
+  <label class="check" text="Expected: the page plays the timecode clip like the desktop does." />
+  <label class="check" text="Open: the build does not copy the src file into the site; the video stays empty." />
+  <video id="v" src="../media/timecode.ogv" controls="true" style="width: 480px; height: 270px" />
+  <label bind-text="log" text="-" />
+  <script src="main.cdl" />
+</root>

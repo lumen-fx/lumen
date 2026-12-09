@@ -1,0 +1,14 @@
+<root class="page">
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <label class="title" text="Left: width 300px only. Right: height 150px only. Clip is 16:9 (192x108)" />
+  <label class="check" text="Correct (browsers): 300x169 and 267x150, frame filling each box." />
+  <label class="check" text="Open: the other side stays 108 / 192, so the boxes letterbox; an image does the same." />
+  <row style="gap: 16px; align-items: flex-start">
+    <video src="../media/timecode.ogv" style="width: 300px" />
+    <video src="../media/timecode.ogv" style="height: 150px" />
+    <image src="../media/poster.png" style="width: 96px" />
+  </row>
+  <script src="main.cdl" />
+</root>

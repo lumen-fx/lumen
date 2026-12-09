@@ -1,0 +1,12 @@
+<root class="page">
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <label class="title" text="Press the button: src becomes a lumen:// packed-asset path" />
+  <label class="check" text="Expected: in a packaged app, the clip plays from its packed assets." />
+  <label class="check" text="Open: a lumen:// source raises an error naming packed assets." />
+  <video id="v" controls="true" style="width: 480px; height: 270px" />
+  <row class="buttons"><button id="load" text="load the packed source" /></row>
+  <label bind-text="log" text="-" />
+  <script src="main.cdl" />
+</root>

@@ -1,0 +1,11 @@
+<root class="page">
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <label class="title" text="GPU renderer. 'fade' toggles opacity 0.5 on the video" />
+  <label class="check" text="Expected: back at full opacity, frames go to the GPU again." />
+  <label class="check" text="Open: once faded, the feed copies every frame on the CPU for good. Not visible; costs CPU." />
+  <video id="v" src="../media/timecode.ogv" autoplay="true" loop="true" style="width: 480px; height: 270px" />
+  <row class="buttons"><button id="fade" text="fade" /></row>
+  <script src="main.cdl" />
+</root>

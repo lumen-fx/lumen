@@ -1,0 +1,11 @@
+<root class="page">
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <label class="title" text="Click the video's Play, Mute and seek bar" />
+  <label class="check" text="Expected: the app hears nothing; the controls are the video's own." />
+  <label class="check" text="Open: each click also calls the app's on_click, listed below." />
+  <video id="v" src="../media/timecode.ogv" controls="true" style="width: 480px; height: 270px" />
+  <label bind-text="log" text="-" />
+  <script src="main.cdl" />
+</root>
