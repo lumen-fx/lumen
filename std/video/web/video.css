@@ -29,6 +29,8 @@ video {
     background: var(--lumen-video-controls-background, #00000099);
     color: var(--lumen-video-controls-color, #ffffff);
     font-size: var(--lumen-video-controls-font-size, 12px);
+    /* A narrow video keeps its controls inside its box. */
+    overflow: hidden;
 }
 
 .video-play,

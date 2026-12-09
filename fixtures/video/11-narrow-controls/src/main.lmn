@@ -1,0 +1,14 @@
+<root class="page">
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <label class="title" text="Videos 120px and 220px wide, with controls" />
+  <label class="check" text="Correct: each control bar ends at its video's right edge." />
+  <label class="check" text="Bug (fixed): the time and Mute ran out past the video over the page." />
+  <row style="gap: 16px; align-items: flex-start">
+    <video src="../media/timecode.ogv" controls="true" style="width: 120px; height: 68px" />
+    <video src="../media/timecode.ogv" controls="true" style="width: 220px; height: 124px" />
+    <label text="text beside" />
+  </row>
+  <script src="main.cdl" />
+</root>

@@ -696,6 +696,15 @@ mod tests {
         );
     }
 
+    /// The control bar clips what does not fit, so a narrow video keeps
+    /// its controls inside its box.
+    #[test]
+    fn the_control_bar_clips_to_the_video() {
+        let start = UA_CSS.find(".video-controls {").expect("the bar's rule");
+        let rule = &UA_CSS[start..start + UA_CSS[start..].find('}').unwrap()];
+        assert!(rule.contains("overflow: hidden;"), "{rule}");
+    }
+
     /// Boolean attributes are on when written, off when absent or `false`.
     #[test]
     fn attributes_read_like_html_booleans() {
