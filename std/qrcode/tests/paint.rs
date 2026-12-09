@@ -264,3 +264,45 @@ fn an_element_of_another_tag_is_left_alone() {
     app.tick();
     assert!(app.world.get::<QrSymbol>(other).is_none());
 }
+
+/// The revision of the one `<qr-code>` leaf the last frame extracted.
+fn leaf_revision(app: &mut App) -> u64 {
+    let mut leaves = app
+        .render_world
+        .query::<&lumen_core::native::ExtractedNative>();
+    let revisions: Vec<u64> = leaves
+        .iter(&app.render_world)
+        .map(|leaf| leaf.revision)
+        .collect();
+    assert_eq!(revisions.len(), 1, "one leaf");
+    revisions[0]
+}
+
+#[test]
+fn a_code_that_replaces_another_in_place_is_a_new_leaf() {
+    let mut app = app();
+    let first = spawn_qr(
+        &mut app,
+        &[("value", "first")],
+        (20.0, 20.0),
+        (200.0, 200.0),
+        Color::rgb(0.0, 0.0, 0.0),
+    );
+    draw(&mut app);
+    let before = leaf_revision(&mut app);
+    // Another element, same place, same colour, another value: what a
+    // conditional or a re-rendered list does. The frame diff compares the
+    // leaves by revision, so the two must not share one or the old code
+    // stays on screen.
+    app.world.despawn(first);
+    spawn_qr(
+        &mut app,
+        &[("value", "second")],
+        (20.0, 20.0),
+        (200.0, 200.0),
+        Color::rgb(0.0, 0.0, 0.0),
+    );
+    let frame = draw(&mut app);
+    assert_ne!(leaf_revision(&mut app), before);
+    assert_eq!(decode(&frame), vec!["second".to_string()]);
+}
