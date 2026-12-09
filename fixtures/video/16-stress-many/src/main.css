@@ -1,0 +1,11 @@
+.page { padding: 12px; gap: 8px; background: #20242a; color: #e8e8e8; }
+.title { font-size: 16px; }
+.check { color: #f0d070; }
+.buttons { gap: 6px; }
+.buttons button { padding: 4px 8px; background: #3a4150; border-radius: 4px; }
+.grid { gap: 8px; }
+.grid video { width: 192px; height: 108px; }
+.off { display: none; }
+.pane { width: 820px; height: 200px; background: #11151a; }
+.inner { padding: 8px; gap: 8px; }
+.spacer { height: 260px; }

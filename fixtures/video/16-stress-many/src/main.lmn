@@ -1,0 +1,34 @@
+<root class="page">
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <label class="title" text="Eight looping videos: four in a row, four in a scroll pane below" />
+  <label class="check" text="Check: every timecode runs smoothly. Watch this app's CPU in a system monitor." />
+  <label class="check" text="'hide row' and scrolling the pane away drop the CPU: videos out of sight are not copied, uploaded or painted." />
+  <label class="check" text="Shown again, each shows its current frame at once. 'pause all': CPU near zero, nothing repaints." />
+  <row class="buttons">
+    <button id="hide" text="hide row" />
+    <button id="pause" text="pause all" />
+    <button id="play" text="play all" />
+  </row>
+  <row id="top" class="grid">
+    <video id="v1" src="../media/timecode.ogv" autoplay="true" loop="true" muted="true" />
+    <video id="v2" src="../media/timecode.ogv" autoplay="true" loop="true" muted="true" />
+    <video id="v3" src="../media/timecode.ogv" autoplay="true" loop="true" muted="true" />
+    <video id="v4" src="../media/timecode.ogv" autoplay="true" loop="true" muted="true" />
+  </row>
+  <scroll id="pane" scroll="y" class="pane">
+    <column class="inner">
+      <label text="scroll down: four more videos" />
+      <column class="spacer" />
+      <row class="grid">
+        <video id="v5" src="../media/timecode.ogv" autoplay="true" loop="true" muted="true" />
+        <video id="v6" src="../media/timecode.ogv" autoplay="true" loop="true" muted="true" />
+        <video id="v7" src="../media/timecode.ogv" autoplay="true" loop="true" muted="true" />
+        <video id="v8" src="../media/timecode.ogv" autoplay="true" loop="true" muted="true" />
+      </row>
+      <column class="spacer" />
+    </column>
+  </scroll>
+  <script src="main.cdl" />
+</root>
