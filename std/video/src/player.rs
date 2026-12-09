@@ -137,7 +137,12 @@ impl Player {
         {
             // SAFETY: as above; the playbin takes the floating reference.
             unsafe {
-                (gst.g_object_set)(sink, c"sync".as_ptr(), 1 as c_int, std::ptr::null::<c_void>());
+                (gst.g_object_set)(
+                    sink,
+                    c"sync".as_ptr(),
+                    1 as c_int,
+                    std::ptr::null::<c_void>(),
+                );
                 (gst.g_object_set)(
                     playbin,
                     c"audio-sink".as_ptr(),
@@ -229,9 +234,8 @@ impl Player {
     pub fn position(&self) -> Option<f64> {
         let mut at = 0i64;
         // SAFETY: a live pipeline and an out-pointer.
-        let ok = unsafe {
-            (self.gst.element_query_position)(self.playbin, gst::FORMAT_TIME, &mut at)
-        };
+        let ok =
+            unsafe { (self.gst.element_query_position)(self.playbin, gst::FORMAT_TIME, &mut at) };
         (ok != 0 && at >= 0).then(|| at as f64 / gst::SECOND)
     }
 
@@ -240,9 +244,8 @@ impl Player {
     pub fn duration(&self) -> Option<f64> {
         let mut d = 0i64;
         // SAFETY: a live pipeline and an out-pointer.
-        let ok = unsafe {
-            (self.gst.element_query_duration)(self.playbin, gst::FORMAT_TIME, &mut d)
-        };
+        let ok =
+            unsafe { (self.gst.element_query_duration)(self.playbin, gst::FORMAT_TIME, &mut d) };
         (ok != 0 && d >= 0).then(|| d as f64 / gst::SECOND)
     }
 

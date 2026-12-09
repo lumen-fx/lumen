@@ -34,13 +34,23 @@ pub struct VideoLeaf {
 
 /// Where a frame of `frame` pixels lands in a box of `size` at `origin`:
 /// its origin and drawn size, in logical pixels.
-pub fn frame_rect(frame: (u32, u32), origin: glam::Vec2, size: glam::Vec2, fit: ImageFit) -> [f32; 4] {
+pub fn frame_rect(
+    frame: (u32, u32),
+    origin: glam::Vec2,
+    size: glam::Vec2,
+    fit: ImageFit,
+) -> [f32; 4] {
     let ((dx, dy), (w, h)) = fit_box(
         (f64::from(frame.0), f64::from(frame.1)),
         (f64::from(size.x), f64::from(size.y)),
         fit,
     );
-    [origin.x + dx as f32, origin.y + dy as f32, w as f32, h as f32]
+    [
+        origin.x + dx as f32,
+        origin.y + dy as f32,
+        w as f32,
+        h as f32,
+    ]
 }
 
 /// Publish one leaf per video element.

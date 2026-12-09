@@ -153,10 +153,15 @@ struct Applied {
     poster: Option<String>,
 }
 
+/// A boolean attribute's value, read the way every Lumen boolean is.
+fn on(value: &str) -> bool {
+    matches!(value, "" | "true" | "yes" | "1")
+}
+
 impl Applied {
     fn read(attrs: Option<&LumenAttributes>) -> Self {
         let get = |n: &str| attrs.and_then(|a| a.get(n));
-        let flag = |n: &str| get(n).is_some_and(|v| v != "false");
+        let flag = |n: &str| get(n).is_some_and(on);
         Self {
             src: get("src").unwrap_or_default().to_string(),
             looping: flag("loop"),
@@ -197,7 +202,9 @@ fn uri_of(src: &str) -> Result<String, String> {
     }
     if let Some((scheme, _)) = src.split_once("://")
         && scheme.len() > 1
-        && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
+        && scheme
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
     {
         return Ok(src.to_string());
     }
@@ -258,9 +265,7 @@ fn adopt_videos(
         media::register(&media);
         media.set_loop(applied.looping);
         media.set_muted(applied.muted);
-        let autoplay = attrs
-            .and_then(|a| a.get("autoplay"))
-            .is_some_and(|v| v != "false");
+        let autoplay = attrs.and_then(|a| a.get("autoplay")).is_some_and(on);
         if !applied.src.is_empty() {
             media.load(uri_of(&applied.src), audio.0);
             if autoplay {
@@ -288,11 +293,7 @@ fn adopt_videos(
 
 /// Apply attributes a script changed: a new `src` loads, `loop`, `muted`,
 /// `controls` and `poster` take effect.
-fn follow_attributes(
-    mut commands: Commands,
-    mut changed: ChangedAttributes,
-    audio: Res<AudioOut>,
-) {
+fn follow_attributes(mut commands: Commands, mut changed: ChangedAttributes, audio: Res<AudioOut>) {
     for (entity, mut element, attrs) in &mut changed {
         let now = Applied::read(attrs);
         if now == element.applied {
@@ -363,7 +364,9 @@ fn sync_videos(
 ) {
     for (entity, mut element, parts) in &mut elements {
         let media = element.media.clone();
-        if !media.has_waker() && let Some(waker) = waker.as_deref() {
+        if !media.has_waker()
+            && let Some(waker) = waker.as_deref()
+        {
             let waker = waker.clone();
             media.set_waker(Arc::new(move || waker.wake()));
         }
@@ -383,7 +386,10 @@ fn sync_videos(
                 });
             }
             if let VideoEvent::Error(why) = &event {
-                lumen_module::lumen_core::warn_line!("lumen-video: <video id=\"{}\">: {why}", media.id);
+                lumen_module::lumen_core::warn_line!(
+                    "lumen-video: <video id=\"{}\">: {why}",
+                    media.id
+                );
             }
             raise(&media.id, &event);
             out.write(VideoMessage { entity, event });
@@ -431,9 +437,12 @@ fn reflect_state(world: &mut World, entity: Entity, (class, muted): (&'static st
         return;
     };
     let mut classes = e.take::<LumenClasses>().unwrap_or_default();
-    classes
-        .0
-        .retain(|c| !matches!(&**c, "video-playing" | "video-paused" | "video-ended" | "video-error" | "video-muted"));
+    classes.0.retain(|c| {
+        !matches!(
+            &**c,
+            "video-playing" | "video-paused" | "video-ended" | "video-error" | "video-muted"
+        )
+    });
     classes.0.push(class.into());
     if muted {
         classes.0.push("video-muted".into());
@@ -537,7 +546,10 @@ fn script_fns() -> Result<Vec<lumen_module::lumen_script::ScriptFn>, String> {
         ("paused".into(), flag(Media::paused, true)),
         ("ended".into(), flag(Media::ended, false)),
         ("current_time".into(), float(Media::current_time)),
-        ("set_current_time".into(), set_float(Media::set_current_time)),
+        (
+            "set_current_time".into(),
+            set_float(Media::set_current_time),
+        ),
         ("duration".into(), float(Media::refresh_duration)),
         ("volume".into(), float(Media::volume)),
         ("set_volume".into(), set_float(Media::set_volume)),
@@ -551,18 +563,33 @@ fn script_fns() -> Result<Vec<lumen_module::lumen_script::ScriptFn>, String> {
             }),
         ),
         ("playback_rate".into(), float(Media::playback_rate)),
-        ("set_playback_rate".into(), set_float(Media::set_playback_rate)),
+        (
+            "set_playback_rate".into(),
+            set_float(Media::set_playback_rate),
+        ),
         (
             "video_width".into(),
-            Arc::new(|cx| Ok(ScriptValue::I64(with(cx, |m| i64::from(m.video_size().0)).unwrap_or(0)))),
+            Arc::new(|cx| {
+                Ok(ScriptValue::I64(
+                    with(cx, |m| i64::from(m.video_size().0)).unwrap_or(0),
+                ))
+            }),
         ),
         (
             "video_height".into(),
-            Arc::new(|cx| Ok(ScriptValue::I64(with(cx, |m| i64::from(m.video_size().1)).unwrap_or(0)))),
+            Arc::new(|cx| {
+                Ok(ScriptValue::I64(
+                    with(cx, |m| i64::from(m.video_size().1)).unwrap_or(0),
+                ))
+            }),
         ),
         (
             "error".into(),
-            Arc::new(|cx| Ok(ScriptValue::Str(with(cx, Media::error).flatten().unwrap_or_default()))),
+            Arc::new(|cx| {
+                Ok(ScriptValue::Str(
+                    with(cx, Media::error).flatten().unwrap_or_default(),
+                ))
+            }),
         ),
     ];
     lumen_module::web_half_fns(NAME, DESCRIPTOR, bodies)
@@ -598,7 +625,10 @@ mod tests {
         let call = |name: &str, args: &[ScriptValue]| {
             let f = fns.iter().find(|f| f.name == name).unwrap();
             let mut out = Vec::new();
-            (f.body)(&mut lumen_module::lumen_script::ScriptFnCx::new(args, &mut out)).unwrap()
+            (f.body)(&mut lumen_module::lumen_script::ScriptFnCx::new(
+                args, &mut out,
+            ))
+            .unwrap()
         };
         let none = ScriptValue::Str("no-such-video".into());
         let one = std::slice::from_ref(&none);
@@ -628,7 +658,11 @@ mod tests {
             Ok("https://example.com/a.webm")
         );
         assert!(uri_of("").unwrap_err().contains("no src"));
-        assert!(uri_of("lumen://app/a.webm").unwrap_err().contains("packed assets"));
+        assert!(
+            uri_of("lumen://app/a.webm")
+                .unwrap_err()
+                .contains("packed assets")
+        );
         assert!(
             uri_of("/no/such/dir/clip.ogv")
                 .unwrap_err()
@@ -643,6 +677,7 @@ mod tests {
         attrs.set("src", "a.ogv");
         attrs.set("loop", "");
         attrs.set("muted", "false");
+        attrs.set("controls", "maybe");
         attrs.set("poster", "p.png");
         let a = Applied::read(Some(&attrs));
         assert_eq!(a.src, "a.ogv");

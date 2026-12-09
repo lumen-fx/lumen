@@ -631,7 +631,7 @@ lumen-video = { bundled = true }
 ```
 
 ```
-<video id="intro" src="media/intro.webm" controls poster="media/intro.png" />
+<video id="intro" src="media/intro.webm" controls="true" poster="media/intro.png" />
 ```
 
 | Attribute | Value | Effect |

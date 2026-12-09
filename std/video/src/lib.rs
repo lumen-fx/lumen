@@ -2,7 +2,7 @@
 //! HTML's does.
 //!
 //! ```lmn
-//! <video id="intro" src="media/intro.webm" controls poster="media/intro.png" />
+//! <video id="intro" src="media/intro.webm" controls="true" poster="media/intro.png" />
 //! ```
 //!
 //! ```candela
@@ -51,7 +51,9 @@ mod plugin;
 pub use controls::{Part, PartKind, Parts, clock};
 pub use media::{Media, VideoEvent};
 pub use paint::{EXTENSION_ID, VideoLeaf, VideoPainter, extract_videos};
-pub use plugin::{DESCRIPTOR, NAME, TAG, UA_CSS, VideoElement, VideoMessage, VideoPlugin, VideoSet};
+pub use plugin::{
+    DESCRIPTOR, NAME, TAG, UA_CSS, VideoElement, VideoMessage, VideoPlugin, VideoSet,
+};
 
 /// Whether this platform has a video backend and it opened: `Err` says why
 /// not, as a `<video>`'s `error` event would.
