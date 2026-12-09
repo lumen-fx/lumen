@@ -19,6 +19,7 @@ fn on_change(ev: int) {
 }
 
 fn on_ready() {
+    lumen::event_on(lumen::node_document(), "command", "on_command");
     // The window opens maximized; a driver needs room around it to drag a
     // tab off it.
     window::set_size(800.0, 500.0);
@@ -27,6 +28,11 @@ fn on_ready() {
     lumen::event_on(lumen::node_get_by_id("editor"), "pointermove", "on_pointer");
     print("dock-drag layout " + dock::save().replace("\n", ""));
     print("dock-drag ready");
+}
+
+fn on_command(ev: int) {
+    let detail = lumen::event_detail(ev) as {string: any};
+    if detail["id"] as string == "close-window" { window::close(); }
 }
 
 fn main() {}

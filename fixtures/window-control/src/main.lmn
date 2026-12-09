@@ -1,4 +1,7 @@
 <root>
   <label id="state" bind-text="state" text="starting" />
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W"/>
+  </commands>
   <script src="main.cdl" />
 </root>

@@ -36,3 +36,6 @@ os      = "windows"
 run     = "if not exist lib mkdir lib & cc -shared -O2 -o lib/margin_md.dll margin_md.c"
 inputs  = ["margin_md.c"]
 outputs = ["lib/margin_md.dll"]
+
+[dependencies]
+lumen-commands = { bundled = true }

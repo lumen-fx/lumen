@@ -17,3 +17,6 @@ size  = [900, 640]
 [skin]
 name = "default"
 
+
+[dependencies]
+lumen-commands = { bundled = true }

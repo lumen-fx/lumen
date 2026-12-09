@@ -12,3 +12,6 @@ remember_state = true
 [mcp]
 port = 7878
 simulate = true
+
+[dependencies]
+lumen-commands = { bundled = true }

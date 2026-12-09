@@ -907,7 +907,7 @@ there with `id` and `keys`. See
 
 ```rhai
 fn on_ready() {
-    document_node().on("command", |e| {
+    document.root().on("command", |e| {
         if e.detail().id == "file.save" { save(); }
     });
     commands::register("view.zoom_in", "Zoom in", "CommandOrControl+Plus");

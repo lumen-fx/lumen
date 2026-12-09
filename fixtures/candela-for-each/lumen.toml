@@ -6,3 +6,6 @@ engine = "candela"
 # No introspection server, so a headless CI run binds no port.
 [mcp]
 port = 0
+
+[dependencies]
+lumen-commands = { bundled = true }

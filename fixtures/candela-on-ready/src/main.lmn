@@ -3,5 +3,8 @@
   <label id="ready-label" bind-text="ready_saw" text="waiting" />
   <label id="runs-label" bind-text="ready_runs" text="0" />
   <column id="playlist" />
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W"/>
+  </commands>
   <script src="main.cdl" />
 </root>

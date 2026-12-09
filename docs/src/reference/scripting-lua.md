@@ -906,7 +906,7 @@ there with `id` and `keys`. See
 
 ```lua
 function on_ready()
-    document_node():on("command", function(e)
+    document.root():on("command", function(e)
         if e:detail().id == "file.save" then save() end
     end)
     commands.register("view.zoom_in", "Zoom in", "CommandOrControl+Plus")

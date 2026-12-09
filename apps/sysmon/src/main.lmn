@@ -111,4 +111,7 @@
       </scroll>
     </column>
   </column>
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W"/>
+  </commands>
 </root>

@@ -225,6 +225,7 @@ fn on_start() {
 // #playlist container is queryable. The initial list build lives here, not in
 // on_start (where node_get_by_id would return 0).
 fn on_ready() {
+    lumen::event_on(lumen::node_document(), "command", "on_command");
     render_playlist();
 }
 
@@ -268,6 +269,11 @@ fn on_click(id: string) {
     if id.starts_with("tr|") {
         play_track(id[3..]);
     }
+}
+
+fn on_command(ev: int) {
+    let detail = lumen::event_detail(ev) as {string: any};
+    if detail["id"] as string == "close-window" { window::close(); }
 }
 
 fn main() {}

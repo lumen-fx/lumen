@@ -3,6 +3,9 @@
          bind-text="shared" text="waiting" />
   <label id="seen-label" width="100%" padding="0 0 24 0"
          bind-text="seen_by_lua" text="waiting" />
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W"/>
+  </commands>
   <script src="model.cdl" />
   <script src="report.lua" />
 </root>

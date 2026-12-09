@@ -1,0 +1,2 @@
+[dependencies]
+lumen-commands = { bundled = true }

@@ -26,7 +26,7 @@ use lumenc::{RunOptions, build_headless_app};
 
 /// Copy the real kanban app into an isolated temp dir with the MCP server
 /// disabled (`port = 0`) so the test never binds a TCP port or races a
-/// sibling run.
+/// sibling run. It declares the modules the app does, so its markup parses.
 fn isolated_kanban() -> std::path::PathBuf {
     let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
@@ -40,7 +40,7 @@ fn isolated_kanban() -> std::path::PathBuf {
     }
     std::fs::write(
         dir.join("lumen.toml"),
-        "[app]\nentry = \"main.lmn\"\n\n[window]\nsize = [1040, 720]\n\n[mcp]\nport = 0\n",
+        "[app]\nentry = \"main.lmn\"\n\n[window]\nsize = [1040, 720]\n\n[dependencies]\nlumen-commands = { bundled = true }\n\n[mcp]\nport = 0\n",
     )
     .expect("write lumen.toml");
     dir

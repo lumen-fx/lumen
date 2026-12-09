@@ -200,7 +200,13 @@ fn on_start() {
 // containers are queryable. The initial note load (and its markdown parse via
 // the C library) lives here, not in on_start.
 fn on_ready() {
+    lumen::event_on(lumen::node_document(), "command", "on_command");
     load_note("n1");
+}
+
+fn on_command(ev: int) {
+    let detail = lumen::event_detail(ev) as {string: any};
+    if detail["id"] as string == "close-window" { window::close(); }
 }
 
 fn main() {}

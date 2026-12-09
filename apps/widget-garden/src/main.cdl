@@ -132,6 +132,7 @@ fn on_start() {
 // on_ready fires on the first tick, after the DOM index is published, so
 // #todos-list is queryable. The initial list build lives here.
 fn on_ready() {
+    lumen::event_on(lumen::node_document(), "command", "on_command");
     render_todos();
 }
 
@@ -223,6 +224,11 @@ fn handle_hotkey_save(name: string) {
     let np = count.get() + 1;
     lumen::signal_set("hotkey_status", "Ctrl+Shift+L pressed " + string(np) + "x");
     count.set(np);
+}
+
+fn on_command(ev: int) {
+    let detail = lumen::event_detail(ev) as {string: any};
+    if detail["id"] as string == "close-window" { window::close(); }
 }
 
 fn main() {}

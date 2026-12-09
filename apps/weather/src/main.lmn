@@ -69,5 +69,8 @@
            text="Press Tab -> type a city -> Enter to fetch" />
   </row>
 
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W"/>
+  </commands>
   <script src="main.lua" />
 </root>

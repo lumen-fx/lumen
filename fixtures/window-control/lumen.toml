@@ -12,3 +12,6 @@ engine = "candela"
 # No introspection server: a CI run must not bind a port.
 [mcp]
 port = 0
+
+[dependencies]
+lumen-commands = { bundled = true }

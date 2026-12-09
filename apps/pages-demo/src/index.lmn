@@ -14,6 +14,16 @@
 
     fn goto_settings(id: string) { lumen::page("settings"); }
     fn on_start() { lumen::on("click", "go-settings", "goto_settings"); }
+
+    fn on_command(ev: int) {
+        let detail = lumen::event_detail(ev) as {string: any};
+        if detail["id"] as string == "close-window" { window::close(); }
+    }
+
+    fn on_ready() {
+        lumen::event_on(lumen::node_document(), "command", "on_command");
+    }
+
     fn main() {}
   </script>
 </root>

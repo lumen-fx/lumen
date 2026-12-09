@@ -2,6 +2,9 @@
   <label id="counter-label" width="100%" height="100%" padding="30 0 24 0"
          bind-text="counter_label"
          text="Lua host - waiting" />
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W"/>
+  </commands>
   <script>
     function bump(by)
         local clicks = signal("clicks", 0)
@@ -23,6 +26,12 @@
 
     function on_click(id)
         bump(1)
+    end
+
+    function on_ready()
+        document.root():on("command", function(e)
+            if e:detail().id == "close-window" then window.close() end
+        end)
     end
   </script>
 </root>
