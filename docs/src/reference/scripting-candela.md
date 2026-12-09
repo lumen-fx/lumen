@@ -1613,6 +1613,63 @@ build every call raises `keyring::<function> runs only on the desktop`. Put
 the calls behind [`@cfg(desktop)`](#code-for-one-target) when a page should do
 something else.
 
+## Speech
+
+These functions come from the `lumen-speech` runtime module and exist only
+when the app declares it under `[dependencies]` in `lumen.toml`:
+
+```toml
+[dependencies]
+lumen-speech = { bundled = true }
+```
+
+They live in their own `speech` namespace and read text aloud through the
+voices the system offers: Speech Dispatcher on Linux and the BSDs,
+AVSpeechSynthesizer on macOS, Windows.Media.SpeechSynthesis on Windows, and
+the browser's SpeechSynthesis in a page.
+
+| Builtin | Returns | Behaviour |
+| --- | --- | --- |
+| `speech::speak(text: string, options: {string: any})` | `string` | Queue `text` to be spoken and return its id. Utterances are spoken one after another. |
+| `speech::stop()` | | Stop speaking and drop everything queued. |
+| `speech::voices()` | `{string: any}[]` | The voices there are, each a map of `id`, `name` and `lang` (a BCP 47 tag such as `en-US`). |
+| `speech::is_speaking()` | `bool` | Whether an utterance is being spoken or waits its turn. |
+
+| Option | Value | Default |
+| --- | --- | --- |
+| `voice` | a voice's `id` or `name`; one no voice has speaks in the default voice | the system's default voice |
+| `rate` | 0.1 to 10 | 1 |
+| `pitch` | 0 to 2 | 1 |
+| `volume` | 0 to 1 | 1 |
+
+A value out of range is brought into it. An option the module does not know,
+or one of the wrong type, raises. A map literal holds one value type, so a map
+that names a voice writes its numbers as text, which the module reads as
+numbers: `{"voice": "Alex", "rate": "1.5"}`. Read a voice out of the list with a downcast,
+`speech::voices()[0] as {string: any}`.
+
+| Event | Arguments |
+| --- | --- |
+| `on_speech_start` | `id` |
+| `on_speech_end` | `id`, `finished` |
+
+`finished` is false when `speech::stop` cut the utterance off or dropped it
+from the queue, or the system could not speak it. The id is the one `speak`
+returned, so a handler tells utterances apart by it:
+
+```
+fn on_speech_end(id: string, finished: bool) {
+    if speech::is_speaking() == false {
+        lumen::signal_set_bool("reading", false);
+    }
+}
+```
+
+The speech service is opened at the first call, and a call that finds none
+raises with the reason: on Linux, a Speech Dispatcher that is not installed.
+In a page, `speech::voices` can be empty until the browser has loaded its
+voices.
+
 ## JavaScript
 
 These functions come from the `lumen-js` runtime module, declared under

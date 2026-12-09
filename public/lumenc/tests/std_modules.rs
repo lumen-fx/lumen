@@ -146,6 +146,7 @@ fn a_web_build_takes_every_web_half_and_a_desktop_build_their_descriptors() {
         "lumen-js",
         "lumen-keyring",
         "lumen-qrcode",
+        "lumen-speech",
         "lumen-storage",
         "lumen-svg",
         "lumen-websocket",

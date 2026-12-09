@@ -353,6 +353,7 @@ lumen-scene = { path = "core/scene" }
 lumen-script = { path = "core/script/api", default-features = false }
 lumen-server = { path = "web/server" }
 lumen-ssr = { path = "web/ssr" }
+lumen-speech = { path = "std/speech", default-features = false }
 lumen-storage = { path = "std/storage", default-features = false }
 lumen-surface = { path = "std/surface", default-features = false }
 lumen-surface-protocol = { path = "std/surface/protocol" }
@@ -588,6 +589,15 @@ windows-native-keyring-store = { version = "1.1", default-features = false }
 zbus-secret-service-keyring-store = { version = "1", features = [
     "rt-async-io-crypto-rust",
 ] }
+
+# The `lumen-speech` module's platform services: AVSpeechSynthesizer on
+# macOS and Windows.Media.SpeechSynthesis on Windows, at the versions the
+# rest of the tree already uses. Linux needs nothing: the module speaks
+# Speech Dispatcher's socket protocol itself.
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false }
+objc2-avf-audio = { version = "0.3", default-features = false }
+windows = { version = "0.62", default-features = false }
 
 # The `lumen-qrcode` module's encoder: text to a QR symbol's modules. No
 # image, SVG or text renderers; the module draws the modules itself.

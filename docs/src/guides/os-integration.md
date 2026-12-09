@@ -721,6 +721,36 @@ succeed and the position keeps advancing, with nothing audible. A headless run
 opens no output device at all and behaves the same way: the transport, the
 position, and `on_audio_end` all work, and nothing is audible.
 
+## Reading text aloud
+
+Text to speech is a runtime module:
+
+```toml
+[dependencies]
+lumen-speech = { bundled = true }
+```
+
+`speech::speak` queues text and returns an id; the voices the system has
+installed read the queue one utterance after another, and `speech::stop`
+silences them and drops the rest:
+
+```
+fn read_aloud(text: string) {
+    speech::speak(text, {"rate": 1.1});
+}
+
+fn on_speech_end(id: string, finished: bool) {
+    lumen::signal_set_bool("reading", speech::is_speaking());
+}
+```
+
+`speech::voices()` lists what can speak, each with an `id`, a `name` and a
+`lang`; pass a voice's id or name as the `voice` option. `rate`, `pitch` and
+`volume` take the ranges the browser's speech API takes. On Linux the voices
+come from Speech Dispatcher, which most desktops install; an app whose user
+has none gets an error from the first `speak` saying so. The full surface is
+in the [candela reference](../reference/scripting-candela.md#speech).
+
 ## Keeping secrets
 
 Passwords and tokens belong in the operating system's credential store, not

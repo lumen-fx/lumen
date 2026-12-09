@@ -19,6 +19,7 @@
   <label id="browser-file" bind-text="browser_file" text="waiting" />
   <label id="svg-count" bind-text="svg_count" text="waiting" />
   <label id="canvas-size" bind-text="canvas_size" text="waiting" />
+  <label id="speech-speaking" bind-text="speech_speaking" text="waiting" />
   <label id="keyring-web" bind-text="keyring_web" text="waiting" />
   <svg-view id="art" text="no drawing yet" />
   <qr-code id="qr" value="lumen smoke" error-correction="Q" text="no code yet" />

@@ -183,6 +183,13 @@ bucket/            the Scoop manifest; the repository is Lumen's Scoop bucket
   which the core offers to any plugin and which names no cookie. The
   WebSocket client runs a thread per connection and delivers events over the
   plugin-event bus.
+- **lumen-speech** (`std/speech`): text to speech, both halves. The web half
+  is the browser's SpeechSynthesis. The desktop half keeps the queue on a
+  thread of its own and drives one platform backend through the `Synth`
+  trait, one utterance at a time: Speech Dispatcher over its SSIP socket
+  (spoken directly, no libspeechd), AVSpeechSynthesizer through objc2, and
+  Windows.Media.SpeechSynthesis through the windows crate. Starts and ends go
+  out over the plugin-event bus.
 - **lumen-keyring** (`std/keyring`): secrets in the OS credential store
   through keyring-core and one store crate per platform (the Secret Service
   over zbus, the Keychain, the Credential Manager), opened at the first call.

@@ -27,6 +27,7 @@ use lumen_keyring as _;
 use lumen_lua as _;
 use lumen_qrcode as _;
 use lumen_rhai as _;
+use lumen_speech as _;
 use lumen_storage as _;
 use lumen_surface as _;
 use lumen_svg as _;

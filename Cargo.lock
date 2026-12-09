@@ -4114,6 +4114,7 @@ dependencies = [
  "lumen-js",
  "lumen-keyring",
  "lumen-qrcode",
+ "lumen-speech",
  "lumen-storage",
  "lumen-surface",
  "lumen-svg",
@@ -4811,6 +4812,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "lumen-speech"
+version = "0.1.0"
+dependencies = [
+ "lumen-candela-dev",
+ "lumen-core",
+ "lumen-ir",
+ "lumen-module",
+ "lumen-runtime",
+ "objc2 0.6.4",
+ "objc2-avf-audio",
+ "objc2-foundation 0.3.2",
+ "windows 0.62.2",
+]
+
+[[package]]
 name = "lumen-ssr"
 version = "0.1.0"
 dependencies = [
@@ -5124,6 +5140,7 @@ dependencies = [
  "lumen-runtime",
  "lumen-scene",
  "lumen-script",
+ "lumen-speech",
  "lumen-ssr",
  "lumen-storage",
  "lumen-surface",
@@ -5755,6 +5772,7 @@ version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13a380031deed8e99db00065c45937da434ca987c034e13b87e4441f9e4090be"
 dependencies = [
+ "bitflags 2.13.1",
  "objc2 0.6.4",
  "objc2-foundation 0.3.2",
 ]
