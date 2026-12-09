@@ -1091,7 +1091,7 @@ They read text aloud through the voices the system offers.
 | Builtin | Returns | Behaviour |
 | --- | --- | --- |
 | `speech.speak(text, options)` | string | Queue `text` to be spoken and return its id. `options` is a table of `voice`, `rate` (0.1 to 10), `pitch` (0 to 2) and `volume` (0 to 1), such as `{ rate = 1.2 }`. |
-| `speech.stop()` | | Stop speaking and drop everything queued. |
+| `speech.stop()` | | Stop speaking and drop everything queued; `speech.is_speaking` answers false as soon as it returns. |
 | `speech.voices()` | table of tables | Each voice's `id`, `name` and `lang`. |
 | `speech.is_speaking()` | boolean | Whether an utterance is being spoken or waits its turn. |
 

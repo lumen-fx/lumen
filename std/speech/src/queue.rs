@@ -8,8 +8,8 @@
 //! backend to open, so a service that is not there raises in that call
 //! rather than going quiet.
 
-use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::collections::{HashSet, VecDeque};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -46,8 +46,8 @@ struct Inner {
     /// Whether the backend has opened once; it then stays open.
     opened: AtomicBool,
     next: AtomicU64,
-    /// Utterances accepted and not yet ended.
-    pending: Arc<AtomicUsize>,
+    /// The ids of utterances accepted and not yet ended.
+    pending: Pending,
 }
 
 impl Speech {
@@ -63,7 +63,7 @@ impl Speech {
                 tx: Mutex::new(None),
                 opened: AtomicBool::new(false),
                 next: AtomicU64::new(1),
-                pending: Arc::new(AtomicUsize::new(0)),
+                pending: Pending::default(),
             }),
         }
     }
@@ -80,7 +80,7 @@ impl Speech {
             let (sender, receiver) = channel();
             let open = Arc::clone(&self.inner.open);
             let emit = Arc::clone(&self.inner.emit);
-            let pending = Arc::clone(&self.inner.pending);
+            let pending = self.inner.pending.clone();
             let _ = std::thread::Builder::new()
                 .name("lumen-speech".to_string())
                 .spawn(move || run(&open, &receiver, &Ended { emit, pending }));
@@ -108,9 +108,10 @@ impl Speech {
 
     pub(crate) fn speak(&self, utterance: Utterance) -> Result<(), String> {
         self.ensure_open()?;
-        self.inner.pending.fetch_add(1, Ordering::AcqRel);
+        let id = utterance.id;
+        self.inner.pending.add(id);
         self.send(Cmd::Speak(utterance)).inspect_err(|_| {
-            self.inner.pending.fetch_sub(1, Ordering::AcqRel);
+            self.inner.pending.remove(id);
         })
     }
 
@@ -123,6 +124,10 @@ impl Speech {
             .unwrap_or_else(|e| e.into_inner())
             .is_some();
         if started {
+            // Nothing is spoken or queued from here on, which a call right
+            // after this one reads before the speech thread has caught up.
+            // The thread still reports each dropped utterance's end.
+            self.inner.pending.clear();
             let _ = self.send(Cmd::Stop);
         }
     }
@@ -136,7 +141,36 @@ impl Speech {
     }
 
     pub(crate) fn is_speaking(&self) -> bool {
-        self.inner.pending.load(Ordering::Acquire) > 0
+        !self.inner.pending.is_empty()
+    }
+}
+
+/// The ids of the utterances accepted and not yet ended, shared between the
+/// calls and the speech thread. A set rather than a count, so `stop` can
+/// empty it at once without the ends it then reports taking a later
+/// utterance's place off it.
+#[derive(Clone, Default)]
+struct Pending(Arc<Mutex<HashSet<u64>>>);
+
+impl Pending {
+    fn ids(&self) -> std::sync::MutexGuard<'_, HashSet<u64>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn add(&self, id: u64) {
+        self.ids().insert(id);
+    }
+
+    fn remove(&self, id: u64) {
+        self.ids().remove(&id);
+    }
+
+    fn clear(&self) {
+        self.ids().clear();
+    }
+
+    fn is_empty(&self) -> bool {
+        self.ids().is_empty()
     }
 }
 
@@ -154,7 +188,7 @@ fn emit_on_bus(event: &str, id: u64, args: Vec<ScriptValue>) {
 /// Reports starts and ends, and keeps the count `is_speaking` reads.
 struct Ended {
     emit: Emit,
-    pending: Arc<AtomicUsize>,
+    pending: Pending,
 }
 
 impl Ended {
@@ -165,9 +199,7 @@ impl Ended {
     fn ended(&self, id: u64, finished: bool) {
         // Down first: a handler that asks `is_speaking` on the last end
         // hears false.
-        let _ = self
-            .pending
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1));
+        self.pending.remove(id);
         (self.emit)("on_speech_end", id, vec![ScriptValue::Bool(finished)]);
     }
 }
@@ -266,6 +298,7 @@ fn run(open: &OpenSynth, commands: &Receiver<Cmd>, events: &Ended) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::AtomicUsize;
     use std::time::Instant;
 
     use super::*;
@@ -402,6 +435,62 @@ mod tests {
         );
         assert_eq!(script.lock().unwrap().cancels, 1);
         assert!(!speech.is_speaking());
+    }
+
+    /// A backend whose cancel waits until the test lets it go, so the test
+    /// can look at the module while the speech thread is still stopping.
+    struct SlowCancel(Arc<Mutex<Receiver<()>>>);
+
+    impl Synth for SlowCancel {
+        fn start(&mut self, _: &Utterance) -> Result<(), String> {
+            Ok(())
+        }
+        fn busy(&mut self) -> bool {
+            true
+        }
+        fn cancel(&mut self) {
+            let _ = self.0.lock().unwrap().recv_timeout(Duration::from_secs(5));
+        }
+        fn voices(&mut self) -> Result<Vec<VoiceInfo>, String> {
+            Ok(Vec::new())
+        }
+    }
+
+    #[test]
+    fn nothing_is_speaking_the_moment_stop_returns() {
+        let (release, gate) = channel();
+        let gate = Arc::new(Mutex::new(gate));
+        let log: Log = Arc::default();
+        let sink = Arc::clone(&log);
+        let speech = Speech::with_emit(
+            Box::new(move || Ok(Box::new(SlowCancel(Arc::clone(&gate))) as Box<dyn Synth>)),
+            Arc::new(move |event, id, args| {
+                sink.lock().unwrap().push((event.to_string(), id, args));
+            }),
+        );
+        let one = utterance(&speech, "one");
+        let two = utterance(&speech, "two");
+        speech.speak(one.clone()).unwrap();
+        speech.speak(two.clone()).unwrap();
+        wait_for(&log, 1);
+        speech.stop();
+        // The speech thread is still inside the backend's cancel.
+        assert!(!speech.is_speaking());
+        // One queued after the stop is speaking, and the ends the stop
+        // reports do not take it off.
+        let three = utterance(&speech, "three");
+        speech.speak(three.clone()).unwrap();
+        release.send(()).unwrap();
+        assert_eq!(
+            wait_for(&log, 4),
+            vec![
+                event("on_speech_start", one.id, vec![]),
+                event("on_speech_end", one.id, vec![ScriptValue::Bool(false)]),
+                event("on_speech_end", two.id, vec![ScriptValue::Bool(false)]),
+                event("on_speech_start", three.id, vec![]),
+            ]
+        );
+        assert!(speech.is_speaking());
     }
 
     #[test]
