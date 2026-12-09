@@ -1,0 +1,20 @@
+# An autoplay video that gets a new src plays the new one.
+[app]
+entry = "main.lmn"
+id = "dev.lumenfx.fixture.video-autoplay-new-src"
+
+[script]
+engine = "candela"
+
+[dependencies]
+lumen-video = { bundled = true }
+# Ctrl+Shift+W closes the window.
+lumen-commands = { bundled = true, config = { persist = "none" } }
+
+[window]
+title = "video: autoplay-new-src"
+size = [760, 560]
+
+# No introspection server: a CI run must not bind a port.
+[mcp]
+port = 0
