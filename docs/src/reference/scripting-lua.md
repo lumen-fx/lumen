@@ -1069,7 +1069,7 @@ app's id, or the module's `service` config key when it sets one.
 
 | Builtin | Returns | Behaviour |
 | --- | --- | --- |
-| `keyring.set(account, secret)` | | Keep `secret` for `account`, replacing what was there. |
+| `keyring.set(account, secret)` | | Keep `secret` for `account`, replacing what was there. A null secret raises; `keyring.delete` forgets an account. |
 | `keyring.get(account)` | string or nil | The secret kept for `account`, or nil when there is none. |
 | `keyring.delete(account)` | boolean | Forget the secret kept for `account`; false when there was none. |
 

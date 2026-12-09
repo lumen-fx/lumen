@@ -1,0 +1,39 @@
+<root>
+  <label class="title" text="Press Save, then Copy missing, then Read: Read shows 'kept', and Copy missing says it raised." />
+  <label class="hint" text="Fixed: a nil secret (copied from an account with none) was stored as an empty string, so Read showed" />
+  <label class="hint" text="nothing and the old secret was gone." />
+  <row class="buttons">
+    <button id="save" text="Save" />
+    <button id="copy-missing" text="Copy missing" />
+    <button id="read" text="Read" />
+  </row>
+  <label id="result" bind-text="result" text="result: (press a button)" />
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <script>
+    -- keyring.set with a nil secret raises and leaves the stored secret
+    -- alone. Fixed: the nil became an empty string and replaced the secret.
+    local result = signal("result", "")
+
+    function on_ready()
+        get_by_id("save"):on("click", function(e)
+            keyring.set("null-check", "kept")
+            result:set("result: saved 'kept'")
+        end)
+        get_by_id("copy-missing"):on("click", function(e)
+            result:set("result: set(nil) raised (see the terminal)")
+            keyring.set("null-check", keyring.get("no-such-account"))
+            result:set("result: set(nil) was accepted, which is wrong")
+        end)
+        get_by_id("read"):on("click", function(e)
+            result:set("result: get raised (see the terminal)")
+            result:set("result: get = '" .. tostring(keyring.get("null-check")) .. "'")
+        end)
+        -- Ctrl+Shift+W closes the window, which has no title bar on a tiling desktop.
+        document():on("command", function(e)
+            if e:detail().id == "close-window" then window.close() end
+        end)
+    end
+  </script>
+</root>
