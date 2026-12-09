@@ -1,0 +1,20 @@
+# A playback rate set before the video loads is the rate it plays at.
+[app]
+entry = "main.lmn"
+id = "dev.lumenfx.fixture.video-rate-before-load"
+
+[script]
+engine = "candela"
+
+[dependencies]
+lumen-video = { bundled = true }
+# Ctrl+Shift+W closes the window.
+lumen-commands = { bundled = true, config = { persist = "none" } }
+
+[window]
+title = "video: rate-before-load"
+size = [760, 560]
+
+# No introspection server: a CI run must not bind a port.
+[mcp]
+port = 0

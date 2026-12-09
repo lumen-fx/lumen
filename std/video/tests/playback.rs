@@ -415,6 +415,37 @@ fn the_controls_play_mute_and_seek() {
     assert!(m.paused());
 }
 
+/// A rate set before the video has loaded is the rate it plays at, not
+/// only the rate it reports: the two-second clip at four times speed ends
+/// in about half a second of playing.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_rate_set_before_loading_is_the_rate_it_plays_at() {
+    let _serial = serial();
+    let mut app = cpu_app();
+    let _e = spawn_video(
+        &mut app,
+        "early-rate",
+        &[("src", &clip()), ("autoplay", "")],
+    );
+    app.tick();
+    let m = media::find("early-rate").unwrap();
+    m.set_playback_rate(4.0);
+    let mut seen = Vec::new();
+    tick_until(&mut app, "play", &mut seen, |_, s| {
+        has(s, |e| *e == VideoEvent::Play)
+    });
+    let started = Instant::now();
+    tick_until(&mut app, "ended", &mut seen, |_, s| {
+        has(s, |e| *e == VideoEvent::Ended)
+    });
+    let took = started.elapsed();
+    assert!(
+        took < Duration::from_millis(1400),
+        "the clip played at normal speed: {took:?}"
+    );
+}
+
 /// The controls of a spawned `controls` video, once it has loaded.
 #[cfg(target_os = "linux")]
 fn loaded_with_controls(app: &mut App, id: &str) -> (bevy_ecs::entity::Entity, lumen_video::Parts) {

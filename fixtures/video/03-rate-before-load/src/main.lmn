@@ -1,0 +1,11 @@
+<root class="page">
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <label class="title" text="Rate 2.0 set in on_ready, before the video loaded" />
+  <label class="check" text="Correct: the video time below is twice the time it has played for." />
+  <label class="check" text="Bug (fixed): it reported rate 2.0 but played at normal speed." />
+  <video id="v" src="../media/timecode.ogv" autoplay="true" style="width: 384px; height: 216px" />
+  <label bind-text="clock" text="-" />
+  <script src="main.cdl" />
+</root>

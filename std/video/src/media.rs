@@ -68,6 +68,8 @@ struct State {
     seek_to: Option<f64>,
     /// The seek waits for the pipeline to settle first.
     seek_waiting: bool,
+    /// A rate set before the pipeline settled, which it has yet to take.
+    rate_waiting: bool,
     /// The pipeline has prerolled at least once.
     settled: bool,
     metadata_sent: bool,
@@ -195,6 +197,7 @@ impl Media {
             s.last_time = 0.0;
             s.started = false;
             s.restart = false;
+            s.rate_waiting = s.rate != 1.0;
             s.generation
         };
         self.feed.clear();
@@ -400,6 +403,7 @@ impl Media {
                 return;
             }
             s.rate = rate;
+            s.rate_waiting = !s.settled;
             s.settled
         };
         if settled {
@@ -426,9 +430,10 @@ impl Media {
     }
 
     /// Do what GStreamer's threads cannot do themselves: start a looping
-    /// video over, and run a seek asked for before the video was ready.
+    /// video over, and run a seek or a rate asked for before the video was
+    /// ready.
     pub fn service(&self) {
-        let (restart, seek, rate, play, halt) = {
+        let (restart, seek, rate, play, halt, rerate) = {
             let mut s = self.state();
             let halt = std::mem::take(&mut s.halt) && s.paused;
             let seek = (s.seek_waiting && s.settled)
@@ -438,7 +443,13 @@ impl Media {
                 })
                 .flatten();
             let restart = std::mem::take(&mut s.restart);
-            (restart, seek, s.rate, !s.paused, halt)
+            // A seek carries the rate; a rate on its own goes out as a seek
+            // to where playback is.
+            let rerate = s.rate_waiting && s.settled;
+            if rerate {
+                s.rate_waiting = false;
+            }
+            (restart, seek, s.rate, !s.paused, halt, rerate)
         };
         let Some(player) = self.player() else {
             return;
@@ -453,6 +464,8 @@ impl Media {
             }
         } else if let Some(at) = seek {
             player.seek(at, rate);
+        } else if rerate {
+            player.seek(self.current_time(), rate);
         }
     }
 
