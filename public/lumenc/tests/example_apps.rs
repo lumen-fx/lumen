@@ -93,13 +93,29 @@ fn tracked_app_dirs(parent: &str) -> Vec<PathBuf> {
     let listing = String::from_utf8_lossy(&out.stdout);
     let mut dirs: Vec<PathBuf> = listing
         .lines()
-        .filter_map(|p| p.split('/').nth(1))
-        .map(|name| root.join(parent).join(name))
+        .filter_map(|p| app_dir_of(&root, p))
         .collect();
     dirs.sort();
     dirs.dedup();
     assert!(!dirs.is_empty(), "git tracks no app under {parent}/");
     dirs
+}
+
+/// The app a tracked file under `apps/` or `fixtures/` belongs to: the
+/// shallowest directory on its path holding a `lumen.toml`, so a group of
+/// fixtures (`fixtures/qrcode/01-tour/`) yields each fixture, and otherwise
+/// the first directory, which is where a native-SDK app keeps its own build.
+fn app_dir_of(root: &Path, tracked: &str) -> Option<PathBuf> {
+    let parts: Vec<&str> = tracked.split('/').collect();
+    // The last part is the file itself.
+    let dirs = parts.len().checked_sub(1)?;
+    if dirs < 2 {
+        return None;
+    }
+    (2..=dirs)
+        .map(|depth| root.join(parts[..depth].join("/")))
+        .find(|dir| dir.join("lumen.toml").is_file())
+        .or_else(|| Some(root.join(parts[0]).join(parts[1])))
 }
 
 /// Run `dir` headless for [`TICKS`] ticks with no display to reach for.
@@ -243,9 +259,14 @@ fn every_example_app_builds() {
 #[test]
 fn every_fixture_app_runs_clean() {
     let mut failures = Vec::new();
+    let root = workspace_root();
     for dir in tracked_app_dirs("fixtures") {
-        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
-        if let Err(e) = run_clean(&dir, &format!("fixtures/{name}")) {
+        let label = dir
+            .strip_prefix(&root)
+            .unwrap_or(&dir)
+            .display()
+            .to_string();
+        if let Err(e) = run_clean(&dir, &label) {
             failures.push(e);
         }
     }
