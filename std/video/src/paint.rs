@@ -7,14 +7,14 @@
 //! leaf, so the window's other content is not painted again for it.
 
 use crate::plugin::VideoElement;
-use lumen_module::lumen_core::components::{ImageFit, ImageRendering, Transform};
+use lumen_module::lumen_core::components::{ImageFit, ImageRendering, Transform, Visuals};
 use lumen_module::lumen_core::native::{
     ExtractedNative, NativeExtract, NativePaintCtx, NativePainter, upsert_native_leaves,
 };
 use lumen_module::lumen_core::prelude::*;
-use lumen_module::lumen_paint::kurbo::Affine;
-use lumen_module::lumen_paint::peniko::{ImageQuality, ImageSampler};
-use lumen_module::lumen_paint::{FrameFeed, FrameUploads, PaintTarget, fit_box};
+use lumen_module::lumen_paint::kurbo::{Affine, Rect, RoundedRect, RoundedRectRadii};
+use lumen_module::lumen_paint::peniko::{BlendMode, Fill, ImageQuality, ImageSampler};
+use lumen_module::lumen_paint::{FrameFeed, FrameUploads, PaintTarget, Shape, fit_box};
 use std::sync::Arc;
 
 /// Names this module's leaves and its painter.
@@ -30,6 +30,12 @@ pub struct VideoLeaf {
     pub nearest: bool,
     /// The poster shows instead of frames.
     pub poster: bool,
+    /// The alpha the frame paints with: the element's `opacity` and its
+    /// ancestors'.
+    pub opacity: f32,
+    /// The element's corner radii, `[top-left, top-right, bottom-right,
+    /// bottom-left]`, which round the frame as they round the box.
+    pub radii: [f32; 4],
 }
 
 /// Where a frame of `frame` pixels lands in a box of `size` at `origin`:
@@ -63,9 +69,10 @@ pub fn extract_videos(main: &mut World, render: &mut World) {
         &VideoElement,
         Option<&ImageFit>,
         Option<&ImageRendering>,
+        Option<&Visuals>,
     )>();
     let mut leaves = Vec::new();
-    for (entity, transform, element, fit, rendering) in query.iter(main) {
+    for (entity, transform, element, fit, rendering, visuals) in query.iter(main) {
         let feed = &element.media.feed;
         feed.attach(uploads.as_ref());
         let Some(placed) = place.place(entity, transform) else {
@@ -74,7 +81,10 @@ pub fn extract_videos(main: &mut World, render: &mut World) {
         let fit = fit.copied().unwrap_or(ImageFit::Contain);
         let nearest = rendering.is_some_and(|r| r.is_nearest());
         let poster = element.poster_shows();
-        let revision = revision(feed.revision(), fit, nearest, poster);
+        let radii = visuals.map_or([0.0; 4], |v| v.corner_radii.unwrap_or([v.radius; 4]));
+        let opacity = placed.opacity.clamp(0.0, 1.0);
+        let revision =
+            revision(feed.revision(), fit, nearest, poster) ^ looks(opacity, radii).rotate_left(40);
         leaves.push((
             entity,
             ExtractedNative {
@@ -84,6 +94,8 @@ pub fn extract_videos(main: &mut World, render: &mut World) {
                     fit,
                     nearest,
                     poster,
+                    opacity,
+                    radii,
                 }),
                 bounds: placed.bounds,
                 order: placed.order,
@@ -107,6 +119,31 @@ fn revision(feed: u64, fit: ImageFit, nearest: bool, poster: bool) -> u64 {
         ImageFit::ScaleDown => 4,
     };
     feed.rotate_left(5) ^ (fit << 1) ^ (u64::from(nearest) << 4) ^ u64::from(poster)
+}
+
+/// A stamp for what the frame is drawn through: its alpha and its corners.
+fn looks(opacity: f32, radii: [f32; 4]) -> u64 {
+    radii.iter().fold(u64::from(opacity.to_bits()), |acc, r| {
+        acc.rotate_left(13) ^ u64::from(r.to_bits())
+    })
+}
+
+/// The box's outline, rounded by its corner radii.
+fn outline(origin: glam::Vec2, size: glam::Vec2, radii: [f32; 4]) -> Shape<'static> {
+    let rect = Rect::new(
+        f64::from(origin.x),
+        f64::from(origin.y),
+        f64::from(origin.x + size.x),
+        f64::from(origin.y + size.y),
+    );
+    if radii.iter().all(|r| *r <= 0.0) {
+        return Shape::Rect(rect);
+    }
+    let [tl, tr, br, bl] = radii.map(f64::from);
+    Shape::RoundedRect(RoundedRect::from_rect(
+        rect,
+        RoundedRectRadii::new(tl, tr, br, bl),
+    ))
 }
 
 /// Draws a video's frame.
@@ -136,6 +173,19 @@ impl NativePainter for VideoPainter {
         let Some(target) = ctx.target_as::<PaintTarget>() else {
             return;
         };
+        // A faded or rounded element shows its frame through a layer, as the
+        // built-in image paint does: the layer carries the alpha and clips
+        // to the box's rounded outline.
+        let layered = leaf.opacity < 1.0 || leaf.radii.iter().any(|r| *r > 0.0);
+        if layered {
+            target.push_layer(
+                Fill::NonZero,
+                BlendMode::default(),
+                leaf.opacity,
+                device,
+                &outline(bounds.origin, bounds.size, leaf.radii),
+            );
+        }
         let transform = device
             * Affine::translate((f64::from(x), f64::from(y)))
             * Affine::scale_non_uniform(
@@ -149,6 +199,9 @@ impl NativePainter for VideoPainter {
             ImageSampler::default().with_quality(quality),
             transform,
         );
+        if layered {
+            target.pop_layer();
+        }
     }
 }
 
