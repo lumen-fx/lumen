@@ -1,0 +1,28 @@
+// Fixed (known problem from the build): a click or drag on the seek bar
+// measured from where the bar was laid out, ignoring the scroll of its
+// containers, so in a scrolled panel it seeked to the wrong time.
+import "lumen.cdl";
+
+fn log(what: string) {
+    let lines = lumen::signal_get("log").split("\n");
+    let keep = "";
+    let i = if lines.len() > 5 { lines.len() - 5 } else { 0 };
+    while i < lines.len() {
+        if lines[i] != "" && lines[i] != "-" { keep = keep + lines[i] + "\n"; }
+        i = i + 1;
+    }
+    lumen::signal_set("log", keep + what);
+}
+
+fn on_video_timeupdate(id: string, t: float) { log("time " + string(t)); }
+
+fn on_ready() {
+    lumen::event_on(lumen::node_document(), "command", "on_command");
+}
+
+fn on_command(ev: int) {
+    let detail = lumen::event_detail(ev) as {string: any};
+    if detail["id"] as string == "close-window" { window::close(); }
+}
+
+fn main() {}

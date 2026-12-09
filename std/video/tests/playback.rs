@@ -415,6 +415,96 @@ fn the_controls_play_mute_and_seek() {
     assert!(m.paused());
 }
 
+/// The controls of a spawned `controls` video, once it has loaded.
+#[cfg(target_os = "linux")]
+fn loaded_with_controls(app: &mut App, id: &str) -> (bevy_ecs::entity::Entity, lumen_video::Parts) {
+    let e = spawn_video(app, id, &[("src", &clip()), ("controls", "true")]);
+    let mut seen = Vec::new();
+    tick_until(app, "loadedmetadata", &mut seen, |_, s| {
+        has(s, |e| matches!(e, VideoEvent::LoadedMetadata(..)))
+    });
+    let parts = app
+        .world
+        .get::<lumen_video::Parts>(e)
+        .expect("controls built")
+        .clone();
+    (e, parts)
+}
+
+/// A pointer that moves while held on the play or mute button does not
+/// toggle it once per move.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_drag_over_the_buttons_does_not_toggle_them() {
+    use lumen_core::input::DragMoveEvent;
+    let _serial = serial();
+    let mut app = cpu_app();
+    let (_e, parts) = loaded_with_controls(&mut app, "drag-buttons");
+    let m = media::find("drag-buttons").unwrap();
+    for button in [parts.play.unwrap(), parts.mute.unwrap()] {
+        for x in 0..5 {
+            app.world.write_message(DragMoveEvent {
+                entity: button,
+                position: glam::Vec2::new(x as f32, 0.0),
+                delta: glam::Vec2::new(1.0, 0.0),
+            });
+            app.tick();
+        }
+    }
+    let mut seen = Vec::new();
+    for _ in 0..10 {
+        app.tick();
+        events(&mut app, &mut seen);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(m.paused(), "the drag played the video");
+    assert!(!m.muted(), "the drag muted the video");
+    assert!(!has(&seen, |e| *e == VideoEvent::Play), "{seen:?}");
+}
+
+/// A click on the seek bar inside a scrolled container seeks to where the
+/// bar shows, not to where it sat before the scroll.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_seek_bar_follows_scrolling() {
+    use lumen_core::input::{ClickEvent, PointerButton, ScrollOffset};
+    let _serial = serial();
+    let mut app = cpu_app();
+    let (e, parts) = loaded_with_controls(&mut app, "scrolled-seek");
+    let m = media::find("scrolled-seek").unwrap();
+    let fill = parts.fill.unwrap();
+    let track = app
+        .world
+        .get::<bevy_ecs::hierarchy::ChildOf>(fill)
+        .unwrap()
+        .parent();
+    app.world.entity_mut(track).insert(Transform {
+        absolute: glam::Vec2::new(10.0, 0.0),
+        size: glam::Vec2::new(40.0, 6.0),
+        baseline_y: None,
+    });
+    // The video's content scrolled 20 pixels left: the track shows from
+    // x = -10, so x = 20 is three quarters along it.
+    app.world
+        .entity_mut(e)
+        .insert(ScrollOffset(glam::Vec2::new(20.0, 0.0)));
+    app.world.write_message(ClickEvent {
+        entity: track,
+        position: glam::Vec2::new(20.0, 0.0),
+        button: PointerButton::Primary,
+        local: None,
+    });
+    let mut seen = Vec::new();
+    tick_until(&mut app, "the seek", &mut seen, |_, _| {
+        m.current_time() > 0.0
+    });
+    assert!(
+        (m.current_time() - 1.5).abs() < 0.11,
+        "seeked to {}",
+        m.current_time()
+    );
+}
+
 /// A platform with no video backend says so through the element.
 #[cfg(not(target_os = "linux"))]
 #[test]
