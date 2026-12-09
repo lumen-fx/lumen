@@ -271,12 +271,19 @@ fn run(open: &OpenSynth, commands: &Receiver<Cmd>, events: &Ended) {
             && !backend.synth.as_mut().is_some_and(|s| s.busy())
         {
             current = None;
-            events.ended(id, true);
+            // A service that went away mid-utterance did not finish it.
+            let finished = backend.synth.as_mut().is_some_and(|s| s.alive());
+            events.ended(id, finished);
         }
         while current.is_none() {
             let Some(next) = queue.pop_front() else {
                 break;
             };
+            // A service that went away is opened again, so one that
+            // restarted speaks the rest.
+            if backend.synth.as_mut().is_some_and(|s| !s.alive()) {
+                backend.synth = None;
+            }
             match backend.get().and_then(|s| s.start(&next)) {
                 Ok(()) => {
                     current = Some(next.id);
@@ -491,6 +498,61 @@ mod tests {
             ]
         );
         assert!(speech.is_speaking());
+    }
+
+    /// A backend whose service goes away while it speaks: busy and alive
+    /// both turn false once `gone` is set.
+    struct Lost(Arc<AtomicBool>);
+
+    impl Synth for Lost {
+        fn start(&mut self, _: &Utterance) -> Result<(), String> {
+            Ok(())
+        }
+        fn busy(&mut self) -> bool {
+            !self.0.load(Ordering::Acquire)
+        }
+        fn alive(&mut self) -> bool {
+            !self.0.load(Ordering::Acquire)
+        }
+        fn cancel(&mut self) {}
+        fn voices(&mut self) -> Result<Vec<VoiceInfo>, String> {
+            Ok(Vec::new())
+        }
+    }
+
+    #[test]
+    fn a_service_that_goes_away_ends_the_utterance_unfinished_and_is_opened_again() {
+        let opens = Arc::new(AtomicUsize::new(0));
+        let gone = Arc::new(AtomicBool::new(false));
+        let log: Log = Arc::default();
+        let sink = Arc::clone(&log);
+        let (counted, flag) = (Arc::clone(&opens), Arc::clone(&gone));
+        let speech = Speech::with_emit(
+            Box::new(move || {
+                counted.fetch_add(1, Ordering::Relaxed);
+                // The service restarted: the new connection is alive.
+                flag.store(false, Ordering::Release);
+                Ok(Box::new(Lost(Arc::clone(&flag))) as Box<dyn Synth>)
+            }),
+            Arc::new(move |event, id, args| {
+                sink.lock().unwrap().push((event.to_string(), id, args));
+            }),
+        );
+        let one = utterance(&speech, "one");
+        speech.speak(one.clone()).unwrap();
+        wait_for(&log, 1);
+        gone.store(true, Ordering::Release);
+        let two = utterance(&speech, "two");
+        speech.speak(two.clone()).unwrap();
+        assert_eq!(
+            wait_for(&log, 3),
+            vec![
+                event("on_speech_start", one.id, vec![]),
+                event("on_speech_end", one.id, vec![ScriptValue::Bool(false)]),
+                event("on_speech_start", two.id, vec![]),
+            ]
+        );
+        assert_eq!(opens.load(Ordering::Relaxed), 2);
     }
 
     #[test]

@@ -285,6 +285,10 @@ impl Synth for Ssip {
         !heard.closed && self.current.is_some_and(|id| !heard.over.contains(&id))
     }
 
+    fn alive(&mut self) -> bool {
+        !self.heard.lock().unwrap_or_else(|e| e.into_inner()).closed
+    }
+
     fn cancel(&mut self) {
         let _ = self.command("CANCEL self");
         if let Some(id) = self.current.take() {
@@ -585,6 +589,7 @@ mod tests {
         let mut ssip = Ssip::connect(client).expect("the handshake");
         replier.join().unwrap();
         assert!(wait_until(|| ssip.heard.lock().unwrap().closed));
+        assert!(!ssip.alive());
         ssip.current = Some(3);
         assert!(!ssip.busy());
         assert!(ssip.voices().is_err());
