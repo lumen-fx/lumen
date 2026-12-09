@@ -1,0 +1,53 @@
+// The keyring tour. Each button calls one function; a call that raises leaves
+// "raised" in the result line, and the terminal prints the reason.
+import "lumen.cdl";
+
+fn on_ready() {
+    lumen::event_on(lumen::node_document(), "command", "run_command");
+    get_by_id("save").on("click", "save");
+    get_by_id("read").on("click", "read");
+    get_by_id("forget").on("click", "forget");
+    get_by_id("empty").on("click", "read_empty");
+}
+
+fn account() -> string {
+    return get_by_id("account").text();
+}
+
+fn raised(name: string) {
+    signal<string>("result").set("result: keyring::" + name + " raised (see the terminal)");
+}
+
+fn save(ev: int) {
+    raised("set");
+    keyring::set(account(), get_by_id("secret").text());
+    signal<string>("result").set("result: saved for " + account());
+}
+
+fn read(ev: int) {
+    raised("get");
+    let secret = keyring::get(account());
+    signal<string>("result").set("result: get(" + account() + ") = " + string(secret));
+}
+
+fn forget(ev: int) {
+    raised("delete");
+    let gone = keyring::delete(account());
+    signal<string>("result").set("result: delete(" + account() + ") = " + string(gone));
+}
+
+fn read_empty(ev: int) {
+    raised("get");
+    keyring::get("");
+    signal<string>("result").set("result: an empty account was accepted, which is wrong");
+}
+
+// Ctrl+Shift+W closes the window, which has no title bar on a tiling desktop.
+fn run_command(ev: int) {
+    let detail = lumen::event_detail(ev) as {string: any};
+    if detail["id"] as string == "close-window" {
+        window::close();
+    }
+}
+
+fn main() {}
