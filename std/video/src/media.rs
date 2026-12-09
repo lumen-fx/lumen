@@ -524,6 +524,9 @@ impl Media {
                         s.events.push(VideoEvent::Ended);
                     }
                 }
+                // A failing pipeline reports from each element it fails
+                // in; the video raises the first, once, as HTML's does.
+                Note::Error(_) if s.error.is_some() => {}
                 Note::Error(why) => {
                     s.error = Some(why.clone());
                     s.events.push(VideoEvent::Error(why));
