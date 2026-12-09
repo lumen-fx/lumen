@@ -1599,7 +1599,7 @@ app's id, or the module's `service` config key when it sets one.
 
 | Builtin | Returns | Behaviour |
 | --- | --- | --- |
-| `keyring::set(account: string, secret: string)` | | Keep `secret` for `account`, replacing what was there. |
+| `keyring::set(account: string, secret: string)` | | Keep `secret` for `account`, replacing what was there. A null secret raises; `keyring::delete` forgets an account. |
 | `keyring::get(account: string)` | `any` | The secret kept for `account`, or null when there is none. |
 | `keyring::delete(account: string)` | `bool` | Forget the secret kept for `account`; false when there was none. |
 

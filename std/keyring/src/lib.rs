@@ -219,6 +219,14 @@ fn script_fns(keyring: &Keyring) -> Result<Vec<ScriptFn>, String> {
     let set: ScriptFnBody = {
         let keyring = keyring.clone();
         Arc::new(move |cx| {
+            // A null secret is no secret: storing it would read back as an
+            // empty string, which a script cannot tell from one it kept.
+            if matches!(cx.arg_ref(1), ScriptValue::Unit) {
+                return Err(
+                    "keyring::set: the secret is null; keyring::delete forgets an account"
+                        .to_string(),
+                );
+            }
             keyring.set(&cx.str_arg(0), &cx.str_arg(1))?;
             Ok(ScriptValue::Unit)
         })
@@ -345,6 +353,22 @@ mod tests {
             call(&fns, "get", &[s("")]),
             Err("keyring::get: the account is empty".to_string())
         );
+    }
+
+    #[test]
+    fn a_null_secret_raises_and_keeps_what_was_there() {
+        let fns = script_fns(&mock_keyring()).expect("the functions bind");
+        call(&fns, "set", &[s("alice"), s("kept")]).expect("set");
+        let raised = "keyring::set: the secret is null; keyring::delete forgets an account";
+        assert_eq!(
+            call(&fns, "set", &[s("alice"), ScriptValue::Unit]),
+            Err(raised.to_string())
+        );
+        assert_eq!(call(&fns, "set", &[s("alice")]), Err(raised.to_string()));
+        assert_eq!(call(&fns, "get", &[s("alice")]), Ok(s("kept")));
+        // An empty string is a secret like any other.
+        call(&fns, "set", &[s("alice"), s("")]).expect("set");
+        assert_eq!(call(&fns, "get", &[s("alice")]), Ok(s("")));
     }
 
     #[test]
