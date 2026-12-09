@@ -562,6 +562,34 @@ fn the_seek_bar_follows_scrolling() {
     );
 }
 
+/// `opacity` fades the frame, and `border-radius` rounds it, as they do an
+/// image.
+#[cfg(target_os = "linux")]
+#[test]
+fn opacity_and_border_radius_reach_the_frame() {
+    use lumen_core::components::{Opacity, Visuals};
+    let _serial = serial();
+    let mut app = cpu_app();
+    let e = spawn_video(&mut app, "faded", &[("src", &clip())]);
+    app.world.entity_mut(e).insert((
+        Opacity(0.5),
+        Visuals {
+            radius: 30.0,
+            ..Visuals::default()
+        },
+    ));
+    let mut seen = Vec::new();
+    // Red at half strength over the black clear colour.
+    tick_until(&mut app, "the faded first frame", &mut seen, |app, _| {
+        near(centre(app), [128, 0, 0])
+    });
+    let corner = pixel(&read_back(&app), 1, 1);
+    assert!(
+        near(corner, [0, 0, 0]),
+        "the corner outside the radius shows the frame: {corner:?}"
+    );
+}
+
 /// A platform with no video backend says so through the element.
 #[cfg(not(target_os = "linux"))]
 #[test]

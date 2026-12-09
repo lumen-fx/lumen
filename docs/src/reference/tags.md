@@ -648,7 +648,8 @@ The element is 300 by 150 until CSS sizes it or the video's own size is
 known; then it takes the video's size, as an image takes its file's.
 `object-fit` places the frame in the box (the default is `contain`), and the
 background shows in the bars `contain` leaves; it defaults to the
-`--lumen-video-background` custom property, black.
+`--lumen-video-background` custom property, black. `opacity` fades the frame
+and `border-radius` rounds its corners, as they do an image's.
 
 Playback runs off the app's thread: frames reach the screen with no script
 involved and nothing repaints but the video. The element's state is a class:

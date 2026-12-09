@@ -1,0 +1,15 @@
+// Fixed: the video painter ignored the element's opacity and its corner
+// radii. The frame now paints through a layer carrying both. Run once with
+// [render] backend = "cpu" and once with "gpu".
+import "lumen.cdl";
+
+fn on_ready() {
+    lumen::event_on(lumen::node_document(), "command", "on_command");
+}
+
+fn on_command(ev: int) {
+    let detail = lumen::event_detail(ev) as {string: any};
+    if detail["id"] as string == "close-window" { window::close(); }
+}
+
+fn main() {}

@@ -1,0 +1,14 @@
+<root class="page">
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <label class="title" text="Left: plain. Middle: opacity 0.4. Right: border-radius 40px" />
+  <label class="check" text="Correct: the middle frame is faint over the red; the right one has round corners." />
+  <label class="check" text="Bug (fixed): both drew the frame fully opaque and square." />
+  <row style="gap: 16px; padding: 12px; background: #c04040">
+    <video src="../media/timecode.ogv" autoplay="true" loop="true" />
+    <video src="../media/timecode.ogv" autoplay="true" loop="true" style="opacity: 0.4" />
+    <video src="../media/timecode.ogv" autoplay="true" loop="true" style="border-radius: 40px" />
+  </row>
+  <script src="main.cdl" />
+</root>
