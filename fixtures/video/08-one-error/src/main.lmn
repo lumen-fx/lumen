@@ -1,0 +1,12 @@
+<root class="page">
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <label class="title" text="The button points src at a file of random bytes" />
+  <label class="check" text="Correct: exactly one 'error' line below." />
+  <label class="check" text="Bug (fixed): one error per failing decoder part (two or three)." />
+  <video id="v" autoplay="true" controls="true" style="width: 384px; height: 216px" />
+  <row class="buttons"><button id="load" text="load the random bytes" /></row>
+  <label bind-text="log" text="-" />
+  <script src="main.cdl" />
+</root>

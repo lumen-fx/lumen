@@ -1391,7 +1391,7 @@ element's event to a function of its own:
 | `on_video_ended` | `id` | The video played to its end and does not loop. |
 | `on_video_timeupdate` | `id`, `seconds` | The position moved: a few times a second while it plays, and when a seek lands. |
 | `on_video_loadedmetadata` | `id`, `duration`, `width`, `height` | The length and the frame size are known. |
-| `on_video_error` | `id`, `message` | The video could not be loaded or played. |
+| `on_video_error` | `id`, `message` | The video could not be loaded or played. Raised once for each source. |
 
 ```rust
 fn on_video_ended(id: string) {

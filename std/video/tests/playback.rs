@@ -590,6 +590,43 @@ fn opacity_and_border_radius_reach_the_frame() {
     );
 }
 
+/// A file that is not a video raises `error` once, however many of the
+/// decoder's parts fail on it.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_file_that_is_not_a_video_raises_one_error() {
+    let _serial = serial();
+    let dir = std::env::temp_dir().join(format!("lumen-video-garbage-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("garbage.ogv");
+    let noise: Vec<u8> = (0..20_000u32)
+        .map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8)
+        .collect();
+    std::fs::write(&path, noise).unwrap();
+    let mut app = cpu_app();
+    let _e = spawn_video(
+        &mut app,
+        "garbage",
+        &[("src", path.to_str().unwrap()), ("autoplay", "")],
+    );
+    let mut seen = Vec::new();
+    tick_until(&mut app, "error", &mut seen, |_, s| {
+        has(s, |e| matches!(e, VideoEvent::Error(_)))
+    });
+    let settle = Instant::now();
+    while settle.elapsed() < Duration::from_millis(500) {
+        app.tick();
+        events(&mut app, &mut seen);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let errors = seen
+        .iter()
+        .filter(|e| matches!(e, VideoEvent::Error(_)))
+        .count();
+    assert_eq!(errors, 1, "{seen:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A platform with no video backend says so through the element.
 #[cfg(not(target_os = "linux"))]
 #[test]
