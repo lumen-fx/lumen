@@ -29,10 +29,11 @@ function level(text) {
   return LEVELS[String(text ?? "").trim().toUpperCase()] ?? LEVELS.M;
 }
 
-// The quiet zone in modules: a whole number from 0, 4 when not one.
+// The quiet zone in modules: a whole number from 0, capped at 64, and 4 for
+// anything else (`3px`, `2.5`, `-1`), read the way the desktop half reads it.
 function quietZone(text) {
-  const n = Number.parseInt(String(text ?? ""), 10);
-  return Number.isFinite(n) && n >= 0 ? Math.min(n, MAX_QUIET_ZONE) : DEFAULT_QUIET_ZONE;
+  const whole = /^\+?(\d+)$/.exec(String(text ?? "").trim());
+  return whole ? Math.min(Number(whole[1]), MAX_QUIET_ZONE) : DEFAULT_QUIET_ZONE;
 }
 
 // One segment in the densest single mode the text fits, the way the desktop
