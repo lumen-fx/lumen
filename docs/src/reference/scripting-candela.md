@@ -1631,7 +1631,7 @@ the browser's SpeechSynthesis in a page.
 | Builtin | Returns | Behaviour |
 | --- | --- | --- |
 | `speech::speak(text: string, options: {string: any})` | `string` | Queue `text` to be spoken and return its id. Utterances are spoken one after another. |
-| `speech::stop()` | | Stop speaking and drop everything queued. |
+| `speech::stop()` | | Stop speaking and drop everything queued; `is_speaking` answers false as soon as it returns. |
 | `speech::voices()` | `{string: any}[]` | The voices there are, each a map of `id`, `name` and `lang` (a BCP 47 tag such as `en-US`). |
 | `speech::is_speaking()` | `bool` | Whether an utterance is being spoken or waits its turn. |
 

@@ -1,0 +1,27 @@
+// speech::stop() drops everything queued, so is_speaking() asked in the same
+// handler answers false. Fixed: it used to answer true until the speech
+// thread had processed the stop.
+import "lumen.cdl";
+
+fn on_ready() {
+    lumen::event_on(lumen::node_document(), "command", "run_command");
+    get_by_id("go").on("click", "speak_then_stop");
+}
+
+fn speak_then_stop(ev: int) {
+    speech::speak("This sentence is cut off.", {});
+    speech::speak("This one never starts.", {});
+    signal<string>("before").set("before stop: " + string(speech::is_speaking()));
+    speech::stop();
+    signal<string>("after").set("right after stop: " + string(speech::is_speaking()));
+}
+
+// Ctrl+Shift+W closes the window, which has no title bar on a tiling desktop.
+fn run_command(ev: int) {
+    let detail = lumen::event_detail(ev) as {string: any};
+    if detail["id"] as string == "close-window" {
+        window::close();
+    }
+}
+
+fn main() {}

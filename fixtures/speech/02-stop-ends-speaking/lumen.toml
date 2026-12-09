@@ -1,0 +1,16 @@
+# speech::is_speaking() is false the moment speech::stop() returns. Needs a
+# running Speech Dispatcher on Linux.
+[window]
+title = "speech: stop ends speaking"
+size = [760, 300]
+
+[script]
+engine = "candela"
+
+[dependencies]
+lumen-commands = { bundled = true }
+lumen-speech = { bundled = true }
+
+# No introspection server, so a headless CI run binds no port.
+[mcp]
+port = 0
