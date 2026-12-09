@@ -1667,8 +1667,9 @@ fn on_speech_end(id: string, finished: bool) {
 
 The speech service is opened at the first call, and a call that finds none
 raises with the reason: on Linux, a Speech Dispatcher that is not installed.
-A voice name that no voice has, or one with a line break in it, speaks in
-the default voice.
+A service that goes away while it speaks ends that utterance with `finished`
+false, and the next utterance opens it again. A voice name that no voice has,
+or one with a line break in it, speaks in the default voice.
 In a page, `speech::voices` can be empty until the browser has loaded its
 voices.
 

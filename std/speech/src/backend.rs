@@ -75,6 +75,15 @@ pub trait Synth {
     /// The service did not answer.
     fn voices(&mut self) -> Result<Vec<VoiceInfo>, String>;
 
+    /// Whether the service is still there to speak to. A backend whose
+    /// connection closed answers false; the module then ends what was being
+    /// spoken as unfinished and opens the service afresh for the next
+    /// utterance, so a service that restarted is picked up again. The default
+    /// is a backend that cannot lose its service.
+    fn alive(&mut self) -> bool {
+        true
+    }
+
     /// Spend up to `for_at_most` here while an utterance is being spoken,
     /// before the module asks [`Self::busy`] again, and say whether the time
     /// was spent. A service that delivers its news on the thread's run loop
