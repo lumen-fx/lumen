@@ -627,6 +627,48 @@ fn a_file_that_is_not_a_video_raises_one_error() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// What the video raises reaches the script dispatch of the same tick: an
+/// app that is otherwise idle does not tick again to deliver it.
+#[cfg(target_os = "linux")]
+#[test]
+fn handler_calls_go_out_in_the_tick_that_raised_them() {
+    use bevy_ecs::prelude::{IntoScheduleConfigs, ResMut, Resource};
+    use lumen_core::plugin_events::{QueuedEvent, drain_plugin_events};
+    use lumen_core::tick::TickStage;
+    use lumen_script::{PluginEvent, ScriptSet};
+    #[derive(Resource, Default)]
+    struct Heard(Vec<String>);
+    let _serial = serial();
+    let mut app = cpu_app();
+    app.world.init_resource::<Heard>();
+    app.add_systems(
+        TickStage::Systems,
+        (|mut heard: ResMut<Heard>| {
+            for queued in drain_plugin_events() {
+                if let QueuedEvent::Value(v) = queued
+                    && let Some(PluginEvent::Call { event, key, .. }) =
+                        v.downcast_ref::<PluginEvent>()
+                {
+                    heard.0.push(format!("{event} {key}"));
+                }
+            }
+        })
+        .in_set(ScriptSet::Dispatch),
+    );
+    drain_plugin_events();
+    let _e = spawn_video(&mut app, "same-tick", &[("src", "/no/such/clip.ogv")]);
+    app.tick();
+    assert!(
+        app.world
+            .resource::<Heard>()
+            .0
+            .iter()
+            .any(|h| h == "on_video_error same-tick"),
+        "{:?}",
+        app.world.resource::<Heard>().0
+    );
+}
+
 /// A platform with no video backend says so through the element.
 #[cfg(not(target_os = "linux"))]
 #[test]

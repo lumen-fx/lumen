@@ -1,0 +1,20 @@
+# A video event reaches its handler while the app is otherwise idle.
+[app]
+entry = "main.lmn"
+id = "dev.lumenfx.fixture.video-idle-events"
+
+[script]
+engine = "candela"
+
+[dependencies]
+lumen-video = { bundled = true }
+# Ctrl+Shift+W closes the window.
+lumen-commands = { bundled = true, config = { persist = "none" } }
+
+[window]
+title = "video: idle-events"
+size = [760, 560]
+
+# No introspection server: a CI run must not bind a port.
+[mcp]
+port = 0
