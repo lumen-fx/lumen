@@ -1,0 +1,62 @@
+// Tour of the lumen-video module: the controls, the poster, seeking, the
+// rate, mute, loop, and every event the element raises. The labels under
+// the video show the element's state and its last few events.
+import "lumen.cdl";
+
+fn show() {
+    let s = "time=" + string(video::current_time("v")) + " dur=" + string(video::duration("v"))
+        + " paused=" + string(video::paused("v")) + " ended=" + string(video::ended("v"))
+        + " muted=" + string(video::muted("v")) + " rate=" + string(video::playback_rate("v"))
+        + " size=" + string(video::video_width("v")) + "x" + string(video::video_height("v"));
+    lumen::signal_set("state", s);
+}
+
+fn log(what: string) {
+    let n = signal<int>("n");
+    n.set(n.get() + 1);
+    let lines = lumen::signal_get("log").split("\n");
+    let keep = "";
+    let i = if lines.len() > 5 { lines.len() - 5 } else { 0 };
+    while i < lines.len() {
+        if lines[i] != "" && lines[i] != "-" { keep = keep + lines[i] + "\n"; }
+        i = i + 1;
+    }
+    lumen::signal_set("log", keep + string(n.get()) + ": " + what);
+    show();
+}
+
+fn on_ready() {
+    lumen::event_on(lumen::node_document(), "command", "on_command");
+    show();
+}
+
+fn on_click(id: string) {
+    if id == "play" { video::play("v"); }
+    if id == "pause" { video::pause("v"); }
+    if id == "seek5" { video::set_current_time("v", 5.0); }
+    if id == "seekend" { video::set_current_time("v", 9.9); }
+    if id == "rate2" { video::set_playback_rate("v", 2.0); }
+    if id == "mute" { video::set_muted("v", !video::muted("v")); }
+    if id == "loop" {
+        let n = document::get_by_id("v");
+        if lumen::node_get_attr(n, "loop") == "true" { lumen::node_set_attr(n, "loop", "false"); }
+        else { lumen::node_set_attr(n, "loop", "true"); }
+    }
+    show();
+}
+
+fn on_video_play(id: string) { log("play"); }
+fn on_video_pause(id: string) { log("pause"); }
+fn on_video_ended(id: string) { log("ended"); }
+fn on_video_timeupdate(id: string, t: float) { log("timeupdate " + string(t)); }
+fn on_video_loadedmetadata(id: string, d: float, w: int, h: int) {
+    log("loadedmetadata " + string(d) + "s " + string(w) + "x" + string(h));
+}
+fn on_video_error(id: string, why: string) { log("error " + why); }
+
+fn on_command(ev: int) {
+    let detail = lumen::event_detail(ev) as {string: any};
+    if detail["id"] as string == "close-window" { window::close(); }
+}
+
+fn main() {}
