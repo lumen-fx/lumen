@@ -1,0 +1,15 @@
+<root>
+  <label class="title" text="Each code's white margin matches its caption. Not a whole number means the default 4 modules." />
+  <label class="hint" text="Fixed: a huge count drew the default margin instead of the 64-module cap, and in a page 3px drew 3" />
+  <label class="hint" text="modules where the desktop drew 4." />
+  <row class="r">
+    <column class="cell"><qr-code value="q" quiet-zone="1" /><label text="1: thin margin" /></column>
+    <column class="cell"><qr-code value="q" quiet-zone="3px" /><label text="3px: default 4" /></column>
+    <column class="cell"><qr-code value="q" quiet-zone="2.5" /><label text="2.5: default 4" /></column>
+    <column class="cell"><qr-code value="q" quiet-zone="99999999999999999999999" /><label text="huge: capped at 64, tiny code" /></column>
+  </row>
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <script src="main.cdl" />
+</root>

@@ -96,12 +96,24 @@ impl Asked {
         Self {
             value: attr("value").to_string(),
             level: Level::parse(attr("error-correction")),
-            quiet_zone: attr("quiet-zone")
-                .trim()
-                .parse::<usize>()
-                .map_or(DEFAULT_QUIET_ZONE, |n| n.min(MAX_QUIET_ZONE)),
+            quiet_zone: quiet_zone(attr("quiet-zone")),
         }
     }
+}
+
+/// The quiet zone a `quiet-zone` attribute asks for: a whole number of
+/// modules, capped at [`MAX_QUIET_ZONE`] however many digits it has, and the
+/// default for anything else (`3px`, `2.5`, `-1`). The web half reads it the
+/// same way, so one attribute draws one margin on every target.
+fn quiet_zone(text: &str) -> usize {
+    let text = text.trim();
+    let digits = text.strip_prefix('+').unwrap_or(text);
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return DEFAULT_QUIET_ZONE;
+    }
+    digits
+        .parse::<usize>()
+        .map_or(MAX_QUIET_ZONE, |n| n.min(MAX_QUIET_ZONE))
 }
 
 /// QR codes for a Lumen app: install it and `<qr-code>` elements exist.
@@ -237,6 +249,20 @@ mod tests {
         assert_eq!(read("wide"), DEFAULT_QUIET_ZONE);
         assert_eq!(read("0"), 0);
         assert_eq!(read("100000"), MAX_QUIET_ZONE);
+    }
+
+    #[test]
+    fn a_quiet_zone_reads_whole_numbers_only_the_way_the_web_half_does() {
+        let read = |q: &str| Asked::read(Some(&attrs(&[("quiet-zone", q)]))).quiet_zone;
+        assert_eq!(read(" 2 "), 2);
+        assert_eq!(read("+2"), 2);
+        assert_eq!(read("3px"), DEFAULT_QUIET_ZONE);
+        assert_eq!(read("2.5"), DEFAULT_QUIET_ZONE);
+        assert_eq!(read("1e2"), DEFAULT_QUIET_ZONE);
+        assert_eq!(read("-0"), DEFAULT_QUIET_ZONE);
+        assert_eq!(read(""), DEFAULT_QUIET_ZONE);
+        // More digits than a usize holds is still a huge count.
+        assert_eq!(read("99999999999999999999999"), MAX_QUIET_ZONE);
     }
 
     #[test]

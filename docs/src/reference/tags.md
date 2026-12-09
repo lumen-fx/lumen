@@ -597,7 +597,7 @@ lumen-qrcode = { bundled = true }
 | --- | --- | --- |
 | `value` | text | The text to encode. Empty draws no symbol. |
 | `error-correction` | `L`, `M`, `Q` or `H` | How much of the symbol can be damaged and still read: about 7, 15, 25 or 30 percent. A higher level makes a denser symbol. Defaults to `M`. |
-| `quiet-zone` | integer | The light margin around the symbol, in modules. Defaults to 4, what readers expect; up to 64. |
+| `quiet-zone` | integer | The light margin around the symbol, in modules. Defaults to 4, what readers expect; a larger count is capped at 64, and a value that is not a whole number (`3px`, `2.5`) is the default. |
 
 CSS paints it: `color` is the dark modules, and `background-color` the light
 ones and the quiet zone. The symbol is the largest square of whole modules

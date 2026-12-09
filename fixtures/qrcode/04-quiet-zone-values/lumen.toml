@@ -1,0 +1,15 @@
+# quiet-zone reads whole numbers only, the same on the desktop and in a page.
+[window]
+title = "qr-code: quiet-zone values"
+size = [900, 360]
+
+[script]
+engine = "candela"
+
+[dependencies]
+lumen-commands = { bundled = true }
+lumen-qrcode = { bundled = true }
+
+# No introspection server, so a headless CI run binds no port.
+[mcp]
+port = 0
