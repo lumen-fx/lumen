@@ -1,0 +1,10 @@
+root { padding: 12px; gap: 8px; background-color: #e4e4e8; }
+.title { font-size: 15px; color: #111111; }
+.hint { font-size: 13px; color: #333333; }
+.bar { gap: 12px; align-items: center; }
+#round { font-size: 13px; color: #111111; }
+.codes { width: 100%; flex-grow: 1; }
+.grid { flex-direction: row; flex-wrap: wrap; gap: 10px; }
+.cell { width: 140px; gap: 2px; align-items: center; --lumen-qr-code-size: 120px; }
+.cell label { font-size: 11px; color: #222222; }
+button { background-color: #2f4fa8; color: #ffffff; padding: 8px 12px; border-radius: 6px; }
