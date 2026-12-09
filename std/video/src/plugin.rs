@@ -134,6 +134,9 @@ impl Plugin for VideoPlugin {
                 .in_set(VideoSet::Sync)
                 .after(VideoSet::Adopt)
                 .after(ClickSet::Producers)
+                // The handler calls it raises go out this tick: an app
+                // that is otherwise idle may not tick again.
+                .before(ScriptSet::Dispatch)
                 .before(ScriptSet::DomState),
         );
     }

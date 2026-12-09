@@ -1,0 +1,12 @@
+<root class="page">
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <label class="title" text="Nothing plays. The button points src at a file of random bytes" />
+  <label class="check" text="Correct: an 'error:' line shows below at once." />
+  <label class="check" text="Bug (fixed): nothing showed until something else (a hover, a key) ticked the app." />
+  <video id="v" controls="true" style="width: 384px; height: 216px" />
+  <row class="buttons"><button id="load" text="load a missing file" /></row>
+  <label bind-text="log" text="-" />
+  <script src="main.cdl" />
+</root>
