@@ -37,6 +37,11 @@ use peniko::kurbo::Affine;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+/// How many frames a feed takes past the one the app has yet to look at
+/// before it drops them: a tick that runs late still finds the newest frame
+/// uploaded, and an app that stopped ticking stops costing uploads.
+const UNTAKEN_FRAMES: u32 = 2;
+
 /// One frame as a producer hands it over: straight RGBA8, `stride` bytes
 /// per row.
 #[derive(Clone, Copy, Debug)]
@@ -123,8 +128,11 @@ struct State {
     pixels: Option<PixelImage>,
     /// The element is not on screen: frames are dropped as they come.
     hidden: bool,
-    /// A frame was dropped while hidden: the one on screen is stale.
+    /// A frame was dropped (hidden, or the app not looking): the one on
+    /// screen is stale.
     missed: bool,
+    /// Frames pushed since the app last called `take_fresh`.
+    untaken: u32,
     /// Set once a texture could not show: frames go to pixels from then on.
     pixels_only: bool,
     fresh: Option<Fresh>,
@@ -254,6 +262,16 @@ impl FrameFeed {
                 s.missed = true;
                 return;
             }
+            // Frames the app has not looked at pile up while it does not
+            // tick (a window the compositor does not show): past a few, they
+            // are dropped, and the next look asks for the one on screen.
+            if s.fresh.is_some() && s.resend.is_some() {
+                if s.untaken >= UNTAKEN_FRAMES {
+                    s.missed = true;
+                    return;
+                }
+                s.untaken += 1;
+            }
             let uploader = (!s.pixels_only).then(|| s.uploader.clone()).flatten();
             (uploader, s.pixels.take())
         };
@@ -320,8 +338,27 @@ impl FrameFeed {
     }
 
     /// What arrived since the last call needs; `None` when nothing did.
+    ///
+    /// Frames pushed while the app went a long time without calling this
+    /// are dropped rather than uploaded; the call then asks the producer to
+    /// resend the frame on screen first, so what it returns covers it.
     pub fn take_fresh(&self) -> Option<Fresh> {
-        self.state().fresh.take()
+        let (fresh, resend) = {
+            let mut s = self.state();
+            s.untaken = 0;
+            let resend = (!s.hidden && std::mem::take(&mut s.missed))
+                .then(|| s.resend.clone())
+                .flatten();
+            (s.fresh.take(), resend)
+        };
+        let Some(resend) = resend else {
+            return fresh;
+        };
+        resend();
+        match (fresh, self.state().fresh.take()) {
+            (Some(Fresh::Extract), _) | (_, Some(Fresh::Extract)) => Some(Fresh::Extract),
+            (a, b) => a.or(b),
+        }
     }
 
     /// A stamp that moves whenever what a paint draws changes in a way the
@@ -558,6 +595,61 @@ mod tests {
         feed.set_shown(false);
         feed.set_shown(true);
         assert_eq!(resent.load(Ordering::Relaxed), 1);
+    }
+
+    /// An app that stops looking (a window the compositor does not show
+    /// never ticks) stops costing uploads after a few frames; its next look
+    /// asks the producer for the frame on screen.
+    #[test]
+    fn frames_the_app_does_not_take_stop_uploading() {
+        let (seen, uploads) = uploads(true);
+        let feed = FrameFeed::new();
+        feed.attach(Some(&uploads));
+        let resent = Arc::new(AtomicUsize::new(0));
+        let r = resent.clone();
+        let again = feed.clone();
+        let data = frame(4, 4, [0, 0, 0, 255]);
+        let resend_data = data.clone();
+        feed.set_resend(Arc::new(move || {
+            r.fetch_add(1, Ordering::Relaxed);
+            again.push(&RgbaFrame {
+                width: 4,
+                height: 4,
+                stride: 16,
+                data: &resend_data,
+            });
+        }));
+        let push = || {
+            feed.push(&RgbaFrame {
+                width: 4,
+                height: 4,
+                stride: 16,
+                data: &data,
+            });
+        };
+        // Taken every frame: every frame goes up.
+        for _ in 0..5 {
+            push();
+            assert!(feed.take_fresh().is_some());
+        }
+        assert_eq!(seen.uploaded.load(Ordering::Relaxed), 5);
+        assert_eq!(resent.load(Ordering::Relaxed), 0);
+        // Not taken: the frame and two more go up, then none.
+        for _ in 0..10 {
+            push();
+        }
+        assert_eq!(
+            seen.uploaded.load(Ordering::Relaxed),
+            5 + 1 + UNTAKEN_FRAMES as usize
+        );
+        let stamp = feed.frame().unwrap().stamp;
+        // The next look brings the frame on screen up first.
+        assert_eq!(feed.take_fresh(), Some(Fresh::Present));
+        assert_eq!(resent.load(Ordering::Relaxed), 1);
+        assert!(feed.frame().unwrap().stamp > stamp);
+        assert_eq!(feed.take_fresh(), None);
+        push();
+        assert_eq!(feed.take_fresh(), Some(Fresh::Present));
     }
 
     /// An uploader that refuses leaves the frame as pixels.
