@@ -11,7 +11,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use bevy_ecs::prelude::*;
-use lumen_core::components::{LumenAttributes, LumenTag, TextContent};
+use lumen_core::components::{LumenAttributes, LumenClasses, LumenTag, TextContent};
 use lumen_core::prelude::App;
 use lumen_html::contract::{DATA_LM, DATA_LM_FOREIGN, ForeignElement};
 use lumen_ir::layout_ir::{Attributes, Element as IrElement, LayoutIR};
@@ -236,6 +236,47 @@ fn the_add_on_is_handed_its_element_and_nothing_inside_is_bound() {
         root.query_selector(&format!("[{DATA_LM_FOREIGN}=\"{TAG}\"]"))
             .unwrap()
             .is_none()
+    );
+}
+
+#[wasm_bindgen_test]
+fn the_add_ons_element_keeps_its_tag_class_and_the_class_a_script_gave_it() {
+    let root = prerender();
+    let heard: Heard = Rc::default();
+    let mut app = hydrate(root.clone(), &heard);
+    let entity = foreign_entity(&mut app);
+    let foreign = root
+        .query_selector(&format!("[{DATA_LM_FOREIGN}=\"{TAG}\"]"))
+        .unwrap()
+        .expect("the element is in the page");
+
+    // The element was written with a class, and its authored attributes
+    // carry it alongside the class list.
+    let mut attributes = LumenAttributes::default();
+    attributes.set("class", "framed".to_string());
+    attributes.set("style", "width: 10px".to_string());
+    attributes.set("data-mood", "calm".to_string());
+    app.world.entity_mut(entity).insert((
+        attributes,
+        LumenClasses(vec!["framed".into(), "picked".into()]),
+    ));
+    app.tick();
+    assert_eq!(
+        foreign.get_attribute("class").as_deref(),
+        Some(format!("lm-{TAG} framed picked").as_str())
+    );
+    assert_eq!(foreign.get_attribute("style"), None);
+    assert_eq!(foreign.get_attribute("data-mood").as_deref(), Some("calm"));
+
+    // Another attribute changing does not write the authored class back.
+    app.world
+        .get_mut::<LumenAttributes>(entity)
+        .unwrap()
+        .set("data-mood", "busy".to_string());
+    app.tick();
+    assert_eq!(
+        foreign.get_attribute("class").as_deref(),
+        Some(format!("lm-{TAG} framed picked").as_str())
     );
 }
 

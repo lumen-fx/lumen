@@ -135,6 +135,9 @@ pub fn project_classes(
     }
 }
 
+/// Attributes another projection writes, which the attribute map does not.
+const OWN_PROJECTION: &[&str] = &["class", "style"];
+
 /// Project the attributes that have no component of their own: `role`,
 /// `aria-*`, `data-*`, and whatever else a script set.
 ///
@@ -151,6 +154,14 @@ pub fn project_attributes(
         };
         let hooks = table.foreign_tag(entity).zip(foreign.as_deref());
         for (name, value) in &attributes.0 {
+            // The class list and the inline style have projections of their
+            // own, which write what the element has now. A module's element
+            // keeps the attributes it was written with here too, and writing
+            // those over them would drop its tag class and a script's later
+            // changes.
+            if OWN_PROJECTION.contains(&name.as_str()) {
+                continue;
+            }
             let changed = element.get_attribute(name).as_deref() != Some(value.as_str());
             set_attribute(element, name, Some(value));
             if changed && let Some((tag, foreign)) = hooks {

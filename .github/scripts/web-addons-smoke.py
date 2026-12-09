@@ -333,6 +333,18 @@ def run(url, chrome):
         if qr["box"] != "0 0 29 29" or qr["fill"] != "currentColor" or qr["runs"] < 50:
             fail(f"the qr-code holds {qr}")
 
+        # A quiet zone that is not a whole number is the default 4, as on the
+        # desktop, and an author's class leaves the element its own, so the
+        # module's default look still reaches it.
+        odd = script(
+            "const el = document.getElementById('qr-odd');"
+            "const svg = el && el.querySelector('svg');"
+            "return { box: svg && svg.getAttribute('viewBox'),"
+            "  classes: el ? el.className : null };"
+        )
+        if odd != {"box": "0 0 29 29", "classes": "lm-qr-code framed"}:
+            fail(f"the second qr-code holds {odd}")
+
         # The dock: its default layout as written, and its tabs switch.
         dock = (
             "const shown = (id) => { const e = document.getElementById(id);"
