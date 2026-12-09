@@ -32,6 +32,8 @@ use lumen_js as _;
 #[cfg(all(feature = "dev-run", not(feature = "dynamic-engine")))]
 use lumen_keyring as _;
 #[cfg(all(feature = "dev-run", not(feature = "dynamic-engine")))]
+use lumen_qrcode as _;
+#[cfg(all(feature = "dev-run", not(feature = "dynamic-engine")))]
 #[cfg(all(feature = "dev-run", not(feature = "dynamic-engine")))]
 use lumen_storage as _;
 #[cfg(all(feature = "dev-run", not(feature = "dynamic-engine")))]

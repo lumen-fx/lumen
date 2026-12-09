@@ -21,6 +21,7 @@
   <label id="canvas-size" bind-text="canvas_size" text="waiting" />
   <label id="keyring-web" bind-text="keyring_web" text="waiting" />
   <svg-view id="art" text="no drawing yet" />
+  <qr-code id="qr" value="lumen smoke" error-correction="Q" text="no code yet" />
   <canvas id="paint" width="40" height="20" />
   <dock id="desk">
     <dock-split axis="column">

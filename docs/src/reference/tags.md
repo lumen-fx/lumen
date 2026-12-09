@@ -577,6 +577,44 @@ In a web build the element is a placeholder in the `unsupported` state, and
 A producer in another process renders with the renderer's graphics API:
 Vulkan on Linux, Direct3D 12 on Windows, Metal on macOS.
 
+### `<qr-code>`
+
+A QR code of the text in its `value` attribute, drawn as vector shapes, so it
+stays sharp at any size and any display scale.
+
+The tag comes from the `lumen-qrcode` module:
+
+```toml
+[dependencies]
+lumen-qrcode = { bundled = true }
+```
+
+```html
+<qr-code value="https://lumenfx.dev" error-correction="Q" />
+```
+
+| Attribute | Value | Effect |
+| --- | --- | --- |
+| `value` | text | The text to encode. Empty draws no symbol. |
+| `error-correction` | `L`, `M`, `Q` or `H` | How much of the symbol can be damaged and still read: about 7, 15, 25 or 30 percent. A higher level makes a denser symbol. Defaults to `M`. |
+| `quiet-zone` | integer | The light margin around the symbol, in modules. Defaults to 4, what readers expect; up to 64. |
+
+CSS paints it: `color` is the dark modules, and `background-color` the light
+ones and the quiet zone. The symbol is the largest square of whole modules
+that fits the element's content box, centred in it, so padding moves it in
+and a box that is not square leaves the rest as background. The default look
+is a 160-pixel square, black on white, through the `--lumen-qr-code-size`,
+`--lumen-qr-code-color` and `--lumen-qr-code-background` custom properties;
+any stylesheet overrides it. Keep the colours dark on light with good
+contrast, which is what readers look for.
+
+A script changes the code by setting the attribute, such as
+`get_by_id("pay").set_attr("value", url)` in candela. Text too long for the largest QR code
+at the chosen level draws no symbol and logs a warning; at `M` that is about
+2,300 bytes.
+
+In a page the module's web half writes the same symbol as an inline SVG.
+
 ## Controls
 
 ### `<button>`

@@ -319,6 +319,19 @@ def run(url, chrome):
         if drawing != {"fill": "blue", "onclick": False, "scripts": 0, "urls": False}:
             fail(f"the svg-view holds {drawing}")
 
+        # The QR code: one SVG path, drawn in the element's colour, over a
+        # square view box with the quiet zone around a version 1 symbol.
+        qr = script(
+            "const el = document.getElementById('qr');"
+            "const svg = el && el.querySelector('svg');"
+            "const path = svg && svg.querySelector('path');"
+            "return { box: svg && svg.getAttribute('viewBox'),"
+            "  fill: path && path.getAttribute('fill'),"
+            "  runs: path ? (path.getAttribute('d').match(/z/g) || []).length : 0 };"
+        )
+        if qr["box"] != "0 0 29 29" or qr["fill"] != "currentColor" or qr["runs"] < 50:
+            fail(f"the qr-code holds {qr}")
+
         # The dock: its default layout as written, and its tabs switch.
         dock = (
             "const shown = (id) => { const e = document.getElementById(id);"

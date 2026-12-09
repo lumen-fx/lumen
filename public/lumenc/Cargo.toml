@@ -180,6 +180,7 @@ lumen-cookie = { workspace = true, optional = true }
 lumen-dock = { workspace = true, optional = true }
 lumen-js = { workspace = true, optional = true }
 lumen-keyring = { workspace = true, optional = true }
+lumen-qrcode = { workspace = true, optional = true }
 lumen-storage = { workspace = true, optional = true }
 lumen-surface = { workspace = true, optional = true }
 lumen-svg = { workspace = true, optional = true }
@@ -359,6 +360,7 @@ dev-run = [
     "dep:lumen-dock",
     "dep:lumen-js",
     "dep:lumen-keyring",
+    "dep:lumen-qrcode",
     "dep:lumen-storage",
     "dep:lumen-surface",
     "dep:lumen-svg",

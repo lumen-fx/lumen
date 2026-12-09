@@ -188,6 +188,13 @@ bucket/            the Scoop manifest; the repository is Lumen's Scoop bucket
   over zbus, the Keychain, the Credential Manager), opened at the first call.
   The web half throws "runs only on the desktop" from every function rather
   than keep secrets in page storage. Tests use keyring-core's mock store.
+- **lumen-qrcode** (`std/qrcode`): the `<qr-code>` element. The qrcode crate
+  encodes on the main world when the element's attributes change; the
+  symbol reaches the screen through the native-paint seam as one path of
+  module runs, snapped to device pixels. The web half encodes with a
+  vendored copy of Project Nayuki's generator and writes inline SVG; the
+  desktop half picks the same single-segment mode and scores masks with a
+  port of that generator's penalty, so both halves draw the same symbol.
 - **lumen-surface** (`std/surface`): the `<surface>` element, which shows
   frames another renderer draws on the GPU. It serves one channel per element
   on a session thread, imports the producer's images into the GPU renderer's
