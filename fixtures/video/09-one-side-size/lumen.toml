@@ -1,0 +1,20 @@
+# A video sized on one side only keeps the clip's aspect ratio (open).
+[app]
+entry = "main.lmn"
+id = "dev.lumenfx.fixture.video-one-side-size"
+
+[script]
+engine = "candela"
+
+[dependencies]
+lumen-video = { bundled = true }
+# Ctrl+Shift+W closes the window.
+lumen-commands = { bundled = true, config = { persist = "none" } }
+
+[window]
+title = "video: one-side-size"
+size = [760, 560]
+
+# No introspection server: a CI run must not bind a port.
+[mcp]
+port = 0

@@ -1,0 +1,28 @@
+// Open (known from the build): lumenc web does not copy the file a
+// <video src> names into the site, so the page's video finds nothing.
+import "lumen.cdl";
+
+fn log(what: string) {
+    let lines = lumen::signal_get("log").split("\n");
+    let keep = "";
+    let i = if lines.len() > 5 { lines.len() - 5 } else { 0 };
+    while i < lines.len() {
+        if lines[i] != "" && lines[i] != "-" { keep = keep + lines[i] + "\n"; }
+        i = i + 1;
+    }
+    lumen::signal_set("log", keep + what);
+}
+
+fn on_video_loadedmetadata(id: string, d: float, w: int, h: int) { log("loaded " + string(d) + "s"); }
+fn on_video_error(id: string, why: string) { log("error: " + why); }
+
+fn on_ready() {
+    lumen::event_on(lumen::node_document(), "command", "on_command");
+}
+
+fn on_command(ev: int) {
+    let detail = lumen::event_detail(ev) as {string: any};
+    if detail["id"] as string == "close-window" { window::close(); }
+}
+
+fn main() {}

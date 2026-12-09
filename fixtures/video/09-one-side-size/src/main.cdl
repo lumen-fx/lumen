@@ -1,0 +1,16 @@
+// Open: layout gives a replaced element (an <image>, a <video>) sized on
+// one side its natural size on the other, not the size its aspect ratio
+// gives. The fix is a layout change for every image, so it waits on a
+// ruling.
+import "lumen.cdl";
+
+fn on_ready() {
+    lumen::event_on(lumen::node_document(), "command", "on_command");
+}
+
+fn on_command(ev: int) {
+    let detail = lumen::event_detail(ev) as {string: any};
+    if detail["id"] as string == "close-window" { window::close(); }
+}
+
+fn main() {}

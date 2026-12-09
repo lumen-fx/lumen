@@ -1,0 +1,20 @@
+# A packaged app plays a video from its packed assets (open).
+[app]
+entry = "main.lmn"
+id = "dev.lumenfx.fixture.video-packed-src"
+
+[script]
+engine = "candela"
+
+[dependencies]
+lumen-video = { bundled = true }
+# Ctrl+Shift+W closes the window.
+lumen-commands = { bundled = true, config = { persist = "none" } }
+
+[window]
+title = "video: packed-src"
+size = [760, 560]
+
+# No introspection server: a CI run must not bind a port.
+[mcp]
+port = 0

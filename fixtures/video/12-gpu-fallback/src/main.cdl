@@ -1,0 +1,24 @@
+// Open (known from the build): FrameFeed falls back from a GPU texture to
+// pixels when a frame cannot show as a texture (faded, rotated, rounded),
+// and never goes back. Run windowed: a headless run captures only the CPU
+// renderer.
+import "lumen.cdl";
+
+fn on_click(id: string) {
+    let v = document::get_by_id("v");
+    let faded = signal<bool>("faded");
+    faded.set(!faded.get());
+    if faded.get() { lumen::node_set_style(v, "opacity", "0.5"); }
+    else { lumen::node_style_remove(v, "opacity"); }
+}
+
+fn on_ready() {
+    lumen::event_on(lumen::node_document(), "command", "on_command");
+}
+
+fn on_command(ev: int) {
+    let detail = lumen::event_detail(ev) as {string: any};
+    if detail["id"] as string == "close-window" { window::close(); }
+}
+
+fn main() {}
