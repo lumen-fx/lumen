@@ -38,6 +38,7 @@ pub use encode::{Level, Symbol, encode};
 
 use lumen_module::lumen_core::app::{App, Plugin};
 use lumen_module::lumen_core::components::{LumenAttributes, LumenTag};
+use lumen_module::lumen_core::native::next_revision;
 use lumen_module::lumen_core::prelude::*;
 use lumen_module::lumen_core::render_world::FrameDirty;
 use lumen_module::lumen_script::ScriptSet;
@@ -78,7 +79,8 @@ pub struct QrSymbol {
     pub symbol: Option<Arc<Symbol>>,
     /// The quiet zone, in modules.
     pub quiet_zone: usize,
-    /// Bumped whenever the symbol or its quiet zone changes.
+    /// A new value whenever the symbol or its quiet zone changes, never one
+    /// another element has had.
     pub revision: u64,
 }
 
@@ -191,7 +193,11 @@ fn encode_qr_codes(
         commands.entity(entity).insert(QrSymbol {
             symbol,
             quiet_zone: asked.quiet_zone,
-            revision: current.map_or(0, |c| c.revision) + 1,
+            // Unique across elements, not just rising per element: the
+            // frame diff takes a leaf with the same revision at the same
+            // place for the same pixels, so a code that replaces another
+            // where it stood must not count from the same start.
+            revision: next_revision(),
         });
         asked_for.insert(entity, asked);
         changed = true;
