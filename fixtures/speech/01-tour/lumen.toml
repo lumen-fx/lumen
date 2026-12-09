@@ -1,0 +1,17 @@
+# A tour of the speech module: speak, queue, stop, list voices, and the start
+# and end events. Needs a running Speech Dispatcher on Linux; without one,
+# each button says the call raised and the terminal prints why.
+[window]
+title = "speech tour"
+size = [760, 420]
+
+[script]
+engine = "candela"
+
+[dependencies]
+lumen-commands = { bundled = true }
+lumen-speech = { bundled = true }
+
+# No introspection server, so a headless CI run binds no port.
+[mcp]
+port = 0
