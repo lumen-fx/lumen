@@ -232,6 +232,14 @@ fn settings(utterance: &Utterance) -> [String; 3] {
 
 impl Synth for Ssip {
     fn start(&mut self, utterance: &Utterance) -> Result<(), String> {
+        // Only the message about to be queued is ever asked about, so the
+        // ends heard so far are forgotten: over a long run the set would
+        // otherwise keep one id for every message ever spoken.
+        self.heard
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .over
+            .clear();
         for line in settings(utterance) {
             self.command(&line)?;
         }
@@ -514,6 +522,19 @@ mod tests {
         ssip.cancel();
         assert!(!ssip.busy());
         assert!(fake.sent.lock().unwrap().contains("CANCEL self\r\n"));
+    }
+
+    #[test]
+    fn the_ends_heard_are_not_kept_past_the_next_message() {
+        let (mut ssip, _fake) = fake();
+        // A long run's worth of messages the service reported over.
+        ssip.heard.lock().unwrap().over.extend(1..=10_000);
+        ssip.start(&utterance("next")).expect("queued");
+        let heard = ssip.heard.lock().unwrap();
+        assert!(heard.over.len() <= 1, "{} ends kept", heard.over.len());
+        assert!(heard.over.iter().all(|&id| id == 7));
+        drop(heard);
+        assert!(ssip.busy());
     }
 
     #[test]
