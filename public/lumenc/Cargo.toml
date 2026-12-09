@@ -179,6 +179,7 @@ lumen-commands = { workspace = true, optional = true }
 lumen-cookie = { workspace = true, optional = true }
 lumen-dock = { workspace = true, optional = true }
 lumen-js = { workspace = true, optional = true }
+lumen-keyring = { workspace = true, optional = true }
 lumen-storage = { workspace = true, optional = true }
 lumen-surface = { workspace = true, optional = true }
 lumen-svg = { workspace = true, optional = true }
@@ -357,6 +358,7 @@ dev-run = [
     "dep:lumen-cookie",
     "dep:lumen-dock",
     "dep:lumen-js",
+    "dep:lumen-keyring",
     "dep:lumen-storage",
     "dep:lumen-surface",
     "dep:lumen-svg",

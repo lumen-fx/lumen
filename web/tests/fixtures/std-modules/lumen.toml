@@ -13,6 +13,7 @@ lumen-commands = { bundled = true }
 lumen-cookie = { bundled = true }
 lumen-dock = { bundled = true }
 lumen-js = { bundled = true, config = { allow = ["data:"] } }
+lumen-keyring = { bundled = true }
 lumen-storage = { bundled = true }
 lumen-svg = { bundled = true }
 lumen-websocket = { bundled = true }

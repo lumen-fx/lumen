@@ -58,6 +58,11 @@ fn on_ready() {
     // commands: a command made at run time, and the keys of both read back.
     commands::register("say.bye", "Say goodbye", "Alt+B");
     lumen::signal_set("commands_keys", commands::keys("say.hello") + "|" + commands::keys("say.bye"));
+    // keyring: a page has no credential store, so the call raises and ends
+    // this handler; the label keeps what it was set to before.
+    lumen::signal_set("keyring_web", "raised");
+    keyring::get("anyone");
+    lumen::signal_set("keyring_web", "kept a secret");
 }
 
 fn on_js_call_async(tag: string, value: any) {

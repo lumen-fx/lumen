@@ -721,6 +721,37 @@ succeed and the position keeps advancing, with nothing audible. A headless run
 opens no output device at all and behaves the same way: the transport, the
 position, and `on_audio_end` all work, and nothing is audible.
 
+## Keeping secrets
+
+Passwords and tokens belong in the operating system's credential store, not
+in a file next to the app's settings. The keyring module keeps them there:
+
+```toml
+[dependencies]
+lumen-keyring = { bundled = true }
+```
+
+```
+fn remember(account: string, token: string) {
+    keyring::set(account, token);
+}
+
+fn on_start() {
+    let token = keyring::get("me@example.com");
+    if token == null {
+        lumen::signal_set_bool("signed_in", false);
+    }
+}
+```
+
+The store is the Keychain on macOS, the Credential Manager on Windows, and
+the Secret Service (GNOME Keyring or KWallet) on Linux. Secrets are filed
+under the app's id, so another app's secrets for the same account stay
+apart. A locked or missing store raises with the system's reason, which ends
+the handler that made the call. A page has no safe place for a secret,
+so in a web build the calls raise rather than fall back to browser storage.
+See the [candela reference](../reference/scripting-candela.md#keyring).
+
 ## Running a program
 
 Running another program is candela's `std/process`. Start a program with the

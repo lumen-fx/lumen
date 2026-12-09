@@ -23,6 +23,7 @@ use lumen_commands as _;
 use lumen_cookie as _;
 use lumen_dock as _;
 use lumen_js as _;
+use lumen_keyring as _;
 use lumen_lua as _;
 use lumen_rhai as _;
 use lumen_storage as _;

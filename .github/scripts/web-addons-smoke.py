@@ -61,6 +61,7 @@ EXPECTED = {
     "svg-count": "1",
     "canvas-size": "40x20",
     "commands-keys": "Ctrl+Shift+H|Alt+B",
+    "keyring-web": "raised",
 }
 
 

@@ -1052,6 +1052,30 @@ Binary frames are not delivered; one arriving raises `on_ws_error`. A
 connection that fails raises `on_ws_error`, then `on_ws_close` with code 1006
 and `clean` false.
 
+## Keyring
+
+These functions come from the `lumen-keyring` runtime module and exist only
+when the app declares it under `[dependencies]` in `lumen.toml`:
+
+```toml
+[dependencies]
+lumen-keyring = { bundled = true }
+```
+
+They keep secrets in the operating system's credential store: the Keychain on
+macOS, the Credential Manager on Windows, and the Secret Service on Linux and
+the BSDs. A secret is named by a service and an account; the service is the
+app's id, or the module's `service` config key when it sets one.
+
+| Builtin | Returns | Behaviour |
+| --- | --- | --- |
+| `keyring.set(account, secret)` | | Keep `secret` for `account`, replacing what was there. |
+| `keyring.get(account)` | string or nil | The secret kept for `account`, or nil when there is none. |
+| `keyring.delete(account)` | boolean | Forget the secret kept for `account`; false when there was none. |
+
+A store that is locked, refuses, or is not running raises with the reason the
+operating system gave. See the [candela reference](scripting-candela.md#keyring).
+
 ## Browser-only modules
 
 `lumen-js`, `lumen-browser` and `lumen-svg` reach the page's JavaScript, the

@@ -183,6 +183,11 @@ bucket/            the Scoop manifest; the repository is Lumen's Scoop bucket
   which the core offers to any plugin and which names no cookie. The
   WebSocket client runs a thread per connection and delivers events over the
   plugin-event bus.
+- **lumen-keyring** (`std/keyring`): secrets in the OS credential store
+  through keyring-core and one store crate per platform (the Secret Service
+  over zbus, the Keychain, the Credential Manager), opened at the first call.
+  The web half throws "runs only on the desktop" from every function rather
+  than keep secrets in page storage. Tests use keyring-core's mock store.
 - **lumen-surface** (`std/surface`): the `<surface>` element, which shows
   frames another renderer draws on the GPU. It serves one channel per element
   on a session thread, imports the producer's images into the GPU renderer's
