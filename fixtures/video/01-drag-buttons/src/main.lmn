@@ -1,0 +1,11 @@
+<root class="page">
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <label class="title" text="Press Play, move the pointer a little while holding it, release" />
+  <label class="check" text="Correct: at most one toggle per press, however the pointer moves while held." />
+  <label class="check" text="Bug (fixed): every pointer move during the press toggled play/pause again." />
+  <video id="v" src="../media/timecode.ogv" controls="true" style="width: 480px; height: 270px" />
+  <label bind-text="log" text="-" />
+  <script src="main.cdl" />
+</root>

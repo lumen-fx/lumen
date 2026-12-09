@@ -1,0 +1,29 @@
+// Fixed: dragging across the video's Play or Mute button toggled it once
+// per pointer move. A button now answers a click only; a drag only scrubs
+// the seek bar.
+import "lumen.cdl";
+
+fn log(what: string) {
+    let lines = lumen::signal_get("log").split("\n");
+    let keep = "";
+    let i = if lines.len() > 5 { lines.len() - 5 } else { 0 };
+    while i < lines.len() {
+        if lines[i] != "" && lines[i] != "-" { keep = keep + lines[i] + "\n"; }
+        i = i + 1;
+    }
+    lumen::signal_set("log", keep + what);
+}
+
+fn on_video_play(id: string) { log("play"); }
+fn on_video_pause(id: string) { log("pause"); }
+
+fn on_ready() {
+    lumen::event_on(lumen::node_document(), "command", "on_command");
+}
+
+fn on_command(ev: int) {
+    let detail = lumen::event_detail(ev) as {string: any};
+    if detail["id"] as string == "close-window" { window::close(); }
+}
+
+fn main() {}

@@ -10,12 +10,15 @@ use crate::controls::{self, Part, PartKind, Parts};
 use crate::media::{self, Media, VideoEvent};
 use crate::paint::{EXTENSION_ID, VideoPainter, extract_videos};
 use crate::player::Audio;
+use bevy_ecs::hierarchy::ChildOf;
 use lumen_module::ModuleConfig;
 use lumen_module::lumen_core::app::{App, EventLoopWaker, Plugin};
 use lumen_module::lumen_core::components::{
     ImageComponent, LumenAttributes, LumenClasses, LumenId, LumenTag, StyleDirty,
 };
-use lumen_module::lumen_core::input::{ClickEvent, ClickSet, DragMoveEvent};
+use lumen_module::lumen_core::input::{
+    ClickEvent, ClickSet, DragMoveEvent, ScrollOffset, ancestor_scroll,
+};
 use lumen_module::lumen_core::prelude::*;
 use lumen_module::lumen_core::render_world::FrameDirty;
 use lumen_module::lumen_paint::Fresh;
@@ -472,19 +475,26 @@ fn raise(id: &str, event: &VideoEvent) {
 }
 
 /// Answer the controls: the play button, the mute button, and the seek bar.
+///
+/// A click presses a button or seeks; a drag only scrubs the seek bar. The
+/// buttons ignore the pointer moving while it is held on them, as a
+/// browser's do, so a hand that shifts mid-press does not toggle them once
+/// per move.
 fn hear_controls(
     mut clicks: MessageReader<ClickEvent>,
     mut drags: MessageReader<DragMoveEvent>,
     parts: Query<&Part>,
     videos: Query<&VideoElement>,
     transforms: Query<&lumen_module::lumen_core::components::Transform>,
+    parents: Query<&ChildOf>,
+    scrolls: Query<&ScrollOffset>,
 ) {
-    let mut hits: Vec<(Entity, glam::Vec2, Option<glam::Vec2>)> = clicks
+    let mut hits: Vec<(Entity, glam::Vec2, Option<glam::Vec2>, bool)> = clicks
         .read()
-        .map(|c| (c.entity, c.position, c.local))
+        .map(|c| (c.entity, c.position, c.local, false))
         .collect();
-    hits.extend(drags.read().map(|d| (d.entity, d.position, None)));
-    for (target, position, local) in hits {
+    hits.extend(drags.read().map(|d| (d.entity, d.position, None, true)));
+    for (target, position, local, dragged) in hits {
         let Ok(part) = parts.get(target) else {
             continue;
         };
@@ -493,20 +503,28 @@ fn hear_controls(
         };
         let media = &video.media;
         match part.kind {
-            PartKind::Play => {
+            PartKind::Play if !dragged => {
                 if media.paused() {
                     media.play();
                 } else {
                     media.pause();
                 }
             }
-            PartKind::Mute => media.set_muted(!media.muted()),
+            PartKind::Mute if !dragged => media.set_muted(!media.muted()),
+            PartKind::Play | PartKind::Mute => {}
             PartKind::Seek => {
-                let Ok(track) = transforms.get(part.track.unwrap_or(target)) else {
+                let track = part.track.unwrap_or(target);
+                let Ok(placed) = transforms.get(track) else {
                     continue;
                 };
-                let x = local.map_or(position.x - track.absolute.x, |l| l.x);
-                let fraction = (x / track.size.x.max(1.0)).clamp(0.0, 1.0);
+                // The track's box where it shows: its laid-out place moved
+                // by every scrolled ancestor, as the hit test sees it.
+                let left = placed.absolute.x - ancestor_scroll(track, &parents, &scrolls).x;
+                let x = match local {
+                    Some(l) if track == target => l.x,
+                    _ => position.x - left,
+                };
+                let fraction = (x / placed.size.x.max(1.0)).clamp(0.0, 1.0);
                 media.set_current_time(f64::from(fraction) * media.refresh_duration());
             }
         }
