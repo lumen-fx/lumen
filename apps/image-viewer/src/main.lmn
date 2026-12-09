@@ -4,4 +4,8 @@
   <image src="checker.png"
          width="80%" height="80%"
          margin="16" />
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W"/>
+  </commands>
+  <script src="main.cdl" />
 </root>

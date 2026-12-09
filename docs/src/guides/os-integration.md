@@ -221,7 +221,7 @@ detail:
 
 ```rhai
 fn on_ready() {
-    document_node().on("command", |e| {
+    document.root().on("command", |e| {
         if e.detail().id == "file.save" { save(); }
     });
 }
@@ -295,7 +295,7 @@ lumen-commands = { bundled = true, config = { persist = "none" } }
 In a page, the bindings are kept in the browser's local storage, a command
 also raises `command` on the JavaScript `document`, and a script hears it as
 `on_command(id)` (and a binding change as `on_keyschange(id, keys)`) rather
-than through `document_node().on`.
+than through a listener on the document.
 
 ## System tray
 

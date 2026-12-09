@@ -9,7 +9,13 @@ fn on_start() {
 }
 
 fn on_ready() {
+    lumen::event_on(lumen::node_document(), "command", "on_command");
     lumen::signal_set("candela_ready", "1");
+}
+
+fn on_command(ev: int) {
+    let detail = lumen::event_detail(ev) as {string: any};
+    if detail["id"] as string == "close-window" { window::close(); }
 }
 
 fn main() {}

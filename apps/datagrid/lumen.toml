@@ -17,3 +17,6 @@ mode = "off"
 
 [perf]
 shape_entries = 4096
+
+[dependencies]
+lumen-commands = { bundled = true }

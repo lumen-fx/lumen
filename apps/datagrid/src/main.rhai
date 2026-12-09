@@ -336,3 +336,9 @@ fn on_start() {
     do_fetch();
     set_interval("tick", 30000);
 }
+
+fn on_ready() {
+    document.root().on("command", |e| {
+        if e.detail().id == "close-window" { window.close(); }
+    });
+}

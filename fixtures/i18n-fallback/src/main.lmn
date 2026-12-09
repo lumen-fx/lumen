@@ -7,4 +7,8 @@
     <!-- Only the English one carries this one, so the authored text stands. -->
     <label id="thanks" translatable="thanks" text="Danke" />
   </column>
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W"/>
+  </commands>
+  <script src="main.cdl" />
 </root>

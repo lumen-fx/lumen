@@ -5,5 +5,8 @@
     </for>
   </column>
   <label id="count-label" bind-text="row_count" text="0" />
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W"/>
+  </commands>
   <script src="main.cdl" />
 </root>

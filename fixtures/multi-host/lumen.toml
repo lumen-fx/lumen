@@ -4,3 +4,6 @@
 # No introspection server - keeps `--headless` CI runs from binding a port.
 [mcp]
 port = 0
+
+[dependencies]
+lumen-commands = { bundled = true }

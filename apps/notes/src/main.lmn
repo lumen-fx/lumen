@@ -31,5 +31,8 @@
     </row>
   </row>
 
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W"/>
+  </commands>
   <script src="main.cdl" />
 </root>

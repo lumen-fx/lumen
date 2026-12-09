@@ -3,5 +3,8 @@
          bind-text="greeting"
          text="candela host - waiting" />
   <button id="bump" text="bump" />
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W"/>
+  </commands>
   <script src="main.cdl" />
 </root>

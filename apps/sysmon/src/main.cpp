@@ -324,6 +324,14 @@ int main() {
             sampler.find_bars();
             sampler.sample();
             lumen::window::set_interval(0.5, [&sampler] { sampler.sample(); });
+            if (auto doc = lumen::document::root()) {
+                doc->on("command", [](lumen::Event& e) {
+                    const lumen::Value detail = e.detail();
+                    for (const auto& [key, value] : detail.as_map()) {
+                        if (key == "id" && value.as_string() == "close-window") lumen::window::close();
+                    }
+                }).detach();
+            }
         });
 
         app.run();

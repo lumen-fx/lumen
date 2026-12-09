@@ -11,3 +11,6 @@ engine = "candela"
 
 [asset_roots]
 paths = ["icons"]
+
+[dependencies]
+lumen-commands = { bundled = true }

@@ -161,3 +161,9 @@ end
 function on_fetch_error(tag, msg)
     set_text("status", "Fetch " .. tag .. " failed: " .. msg)
 end
+
+function on_ready()
+    document.root():on("command", function(e)
+        if e:detail().id == "close-window" then window.close() end
+    end)
+end

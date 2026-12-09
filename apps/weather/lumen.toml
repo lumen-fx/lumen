@@ -10,3 +10,6 @@ size = [1280, 800]
 
 [asset_roots]
 paths = ["icons"]
+
+[dependencies]
+lumen-commands = { bundled = true }

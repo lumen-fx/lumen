@@ -10,6 +10,7 @@ size = [800, 500]
 
 [dependencies]
 lumen-dock = { bundled = true }
+lumen-commands = { bundled = true }
 
 [mcp]
 port = 0

@@ -11,6 +11,7 @@ engine = "candela"
 # what `lumenc package --static` and the dev `lumenc` both do.
 [dependencies]
 lumen-audio = { bundled = true }
+lumen-commands = { bundled = true }
 
 [window]
 title = "Waveform - Player"
