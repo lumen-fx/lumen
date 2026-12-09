@@ -532,7 +532,10 @@ rotation) the feed moves to pixels for good and calls the producer's
 
 - In the extract fn, hand each feed the render world's `FrameUploads` with
   `attach`, the resource the GPU renderer inserts beside `GpuContext`, and
-  stamp the leaf's revision with the feed's `revision`.
+  stamp the leaf's revision with the feed's `revision`. Tell the feed with
+  `set_shown` whether its element placed: a feed not shown drops the frames
+  pushed into it (no copy, no upload, no wake), and asks the producer to
+  resend the frame on screen once it shows again.
 - In the painter, call the feed's `paint` with the frame's transform.
 - Give the feed the app's `EventLoopWaker` through `set_waker`, so a parked
   app wakes when a frame arrives, and once a tick turn `take_fresh` into

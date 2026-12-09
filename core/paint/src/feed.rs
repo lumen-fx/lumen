@@ -22,6 +22,12 @@
 //! The producer's side wakes the app with the waker it was given
 //! ([`FrameFeed::set_waker`]); the element's side asks [`FrameFeed::take_fresh`]
 //! once a tick what the new frame needs: a present, or a new extract.
+//!
+//! A feed whose element is not on screen (hidden, or scrolled out of view)
+//! costs the app nothing: the extract fn says so with
+//! [`FrameFeed::set_shown`], and frames pushed meanwhile are neither copied
+//! nor uploaded, and wake nobody. Shown again, the feed asks the producer for
+//! the frame on screen ([`FrameFeed::set_resend`]).
 
 use crate::texture::{BackendImage, TextureId, TextureRefusal};
 use crate::{Painter, PixelImage};
@@ -115,6 +121,10 @@ struct State {
     uploader: Option<Arc<dyn FrameUploader>>,
     frame: Option<FeedFrame>,
     pixels: Option<PixelImage>,
+    /// The element is not on screen: frames are dropped as they come.
+    hidden: bool,
+    /// A frame was dropped while hidden: the one on screen is stale.
+    missed: bool,
     /// Set once a texture could not show: frames go to pixels from then on.
     pixels_only: bool,
     fresh: Option<Fresh>,
@@ -210,19 +220,44 @@ impl FrameFeed {
         self.state().resend = Some(resend);
     }
 
+    /// Whether the element showing the feed is on screen, from the extract
+    /// fn: `false` while it is hidden or scrolled out of view. A feed not
+    /// shown drops the frames pushed into it, so a video playing out of
+    /// sight decodes but is neither copied, uploaded nor painted, and wakes
+    /// nobody. Shown again after it dropped one, it asks the producer to
+    /// resend the frame on screen ([`Self::set_resend`]), which shows from
+    /// this extract on. A feed is shown until told otherwise.
+    pub fn set_shown(&self, shown: bool) {
+        let resend = {
+            let mut s = self.state();
+            s.hidden = !shown;
+            (shown && std::mem::take(&mut s.missed))
+                .then(|| s.resend.clone())
+                .flatten()
+        };
+        if let Some(resend) = resend {
+            resend();
+        }
+    }
+
     /// Show `frame` from the next paint on. Call from any thread; an invalid
-    /// frame is dropped.
+    /// frame is dropped, and so is every frame while the feed is not shown
+    /// ([`Self::set_shown`]).
     pub fn push(&self, frame: &RgbaFrame<'_>) {
         if !frame.is_valid() {
             return;
         }
         let size = (frame.width, frame.height);
-        let stamp = self.0.stamp.fetch_add(1, Ordering::Relaxed) + 1;
         let (uploader, mut pixels) = {
             let mut s = self.state();
+            if s.hidden {
+                s.missed = true;
+                return;
+            }
             let uploader = (!s.pixels_only).then(|| s.uploader.clone()).flatten();
             (uploader, s.pixels.take())
         };
+        let stamp = self.0.stamp.fetch_add(1, Ordering::Relaxed) + 1;
         let on_gpu = uploader.is_some_and(|u| u.upload(self.0.texture, frame, stamp));
         if on_gpu {
             pixels = None;
@@ -268,6 +303,7 @@ impl FrameFeed {
             s.fresh = Some(Fresh::Extract);
         }
         s.pixels = None;
+        s.missed = false;
         if let Some(u) = &s.uploader {
             u.forget(self.0.texture);
         }
@@ -474,6 +510,54 @@ mod tests {
         assert_eq!(woke.load(Ordering::Relaxed), 2);
         drop(feed);
         assert_eq!(seen.forgot.load(Ordering::Relaxed), 1);
+    }
+
+    /// A feed not shown drops frames: nothing is uploaded, kept or woken
+    /// for them. Shown again, it asks the producer for the frame on screen,
+    /// once.
+    #[test]
+    fn a_hidden_feed_drops_frames_until_shown() {
+        let (seen, uploads) = uploads(true);
+        let feed = FrameFeed::new();
+        feed.attach(Some(&uploads));
+        let woke = Arc::new(AtomicUsize::new(0));
+        let w = woke.clone();
+        feed.set_waker(Arc::new(move || {
+            w.fetch_add(1, Ordering::Relaxed);
+        }));
+        let resent = Arc::new(AtomicUsize::new(0));
+        let r = resent.clone();
+        feed.set_resend(Arc::new(move || {
+            r.fetch_add(1, Ordering::Relaxed);
+        }));
+        let data = frame(4, 4, [0, 0, 0, 255]);
+        let push = || {
+            feed.push(&RgbaFrame {
+                width: 4,
+                height: 4,
+                stride: 16,
+                data: &data,
+            });
+        };
+        feed.set_shown(false);
+        for _ in 0..3 {
+            push();
+        }
+        assert_eq!(seen.uploaded.load(Ordering::Relaxed), 0, "no upload");
+        assert_eq!(woke.load(Ordering::Relaxed), 0, "nobody woken");
+        assert_eq!(feed.take_fresh(), None);
+        assert_eq!(feed.frame(), None);
+        feed.set_shown(true);
+        assert_eq!(resent.load(Ordering::Relaxed), 1, "the frame is asked for");
+        feed.set_shown(true);
+        assert_eq!(resent.load(Ordering::Relaxed), 1, "once");
+        push();
+        assert_eq!(seen.uploaded.load(Ordering::Relaxed), 1);
+        assert_eq!(feed.take_fresh(), Some(Fresh::Extract));
+        // Hidden with nothing dropped, shown again: nothing to ask for.
+        feed.set_shown(false);
+        feed.set_shown(true);
+        assert_eq!(resent.load(Ordering::Relaxed), 1);
     }
 
     /// An uploader that refuses leaves the frame as pixels.

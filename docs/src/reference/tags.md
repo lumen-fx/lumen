@@ -652,7 +652,10 @@ background shows in the bars `contain` leaves; it defaults to the
 and `border-radius` rounds its corners, as they do an image's.
 
 Playback runs off the app's thread: frames reach the screen with no script
-involved and nothing repaints but the video. The element's state is a class:
+involved and nothing repaints but the video. A video out of sight (hidden,
+or scrolled out of its scroll container) plays on and keeps raising its
+events, but its frames are not drawn until it shows again, and a paused
+video costs nothing at all. The element's state is a class:
 `video-paused`, `video-playing`, `video-ended` or `video-error`, with
 `video-muted` beside it while the sound is off.
 

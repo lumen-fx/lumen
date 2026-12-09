@@ -75,7 +75,11 @@ pub fn extract_videos(main: &mut World, render: &mut World) {
     for (entity, transform, element, fit, rendering, visuals) in query.iter(main) {
         let feed = &element.media.feed;
         feed.attach(uploads.as_ref());
-        let Some(placed) = place.place(entity, transform) else {
+        // A video out of sight plays on, but its frames are not copied,
+        // uploaded or painted until it shows again.
+        let placed = place.place(entity, transform);
+        feed.set_shown(placed.is_some());
+        let Some(placed) = placed else {
             continue;
         };
         let fit = fit.copied().unwrap_or(ImageFit::Contain);
