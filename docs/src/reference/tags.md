@@ -637,7 +637,7 @@ lumen-video = { bundled = true }
 | Attribute | Value | Effect |
 | --- | --- | --- |
 | `id` | text | Names the video for the `video` functions and its events. |
-| `src` | path or URL | The video to play. A relative path resolves against the app directory; an `http(s)://` URL streams. A new value loads the new video. |
+| `src` | path or URL | The video to play. A relative path resolves against the app directory; an `http(s)://` URL streams. A new value loads the new video, and plays it when `autoplay` is set. |
 | `controls` | boolean | Draw the controls: a play button, a seek bar, the time and a mute button. |
 | `autoplay` | boolean | Start playing once loaded. |
 | `loop` | boolean | Start over at the end, rather than ending. |

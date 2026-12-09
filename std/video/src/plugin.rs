@@ -315,6 +315,11 @@ fn follow_attributes(mut commands: Commands, mut changed: ChangedAttributes, aud
                 media.unload();
             } else {
                 media.load(uri_of(&now.src), audio.0);
+                // HTML's load runs the autoplay check again for the new
+                // source.
+                if attrs.and_then(|a| a.get("autoplay")).is_some_and(on) {
+                    media.play();
+                }
             }
         }
         if now.controls != was.controls || now.poster != was.poster {

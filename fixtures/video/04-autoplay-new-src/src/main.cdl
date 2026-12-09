@@ -1,0 +1,35 @@
+// Fixed: a new src on a <video autoplay> loaded paused; HTML's load runs
+// the autoplay check again for the new source.
+import "lumen.cdl";
+
+fn log(what: string) {
+    let lines = lumen::signal_get("log").split("\n");
+    let keep = "";
+    let i = if lines.len() > 5 { lines.len() - 5 } else { 0 };
+    while i < lines.len() {
+        if lines[i] != "" && lines[i] != "-" { keep = keep + lines[i] + "\n"; }
+        i = i + 1;
+    }
+    lumen::signal_set("log", keep + what);
+}
+
+fn on_click(id: string) {
+    if id == "swap" {
+        lumen::node_set_attr(document::get_by_id("v"), "src", "../media/clipb.ogv");
+        log("src swapped");
+    }
+}
+
+fn on_video_play(id: string) { log("play"); }
+fn on_video_loadedmetadata(id: string, d: float, w: int, h: int) { log("loadedmetadata " + string(d) + "s"); }
+
+fn on_ready() {
+    lumen::event_on(lumen::node_document(), "command", "on_command");
+}
+
+fn on_command(ev: int) {
+    let detail = lumen::event_detail(ev) as {string: any};
+    if detail["id"] as string == "close-window" { window::close(); }
+}
+
+fn main() {}

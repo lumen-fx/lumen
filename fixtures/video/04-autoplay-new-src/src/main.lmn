@@ -1,0 +1,12 @@
+<root class="page">
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <label class="title" text="An autoplay video; 'swap' changes its src to clip B" />
+  <label class="check" text="Correct: clip B (magenta) starts playing by itself, as HTML's autoplay does." />
+  <label class="check" text="Bug (fixed): the new clip loaded and sat paused on its first frame." />
+  <video id="v" src="../media/timecode.ogv" autoplay="true" controls="true" style="width: 384px; height: 216px" />
+  <row class="buttons"><button id="swap" text="swap" /></row>
+  <label bind-text="log" text="-" />
+  <script src="main.cdl" />
+</root>

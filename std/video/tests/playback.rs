@@ -446,6 +446,32 @@ fn a_rate_set_before_loading_is_the_rate_it_plays_at() {
     );
 }
 
+/// A new `src` on an `autoplay` video plays, as HTML's load does.
+#[cfg(target_os = "linux")]
+#[test]
+fn autoplay_plays_a_new_src() {
+    let _serial = serial();
+    let mut app = cpu_app();
+    let e = spawn_video(
+        &mut app,
+        "autoplay-swap",
+        &[("src", "/no/such/clip.ogv"), ("autoplay", "")],
+    );
+    let mut seen = Vec::new();
+    tick_until(&mut app, "error", &mut seen, |_, s| {
+        has(s, |e| matches!(e, VideoEvent::Error(_)))
+    });
+    app.world
+        .get_mut::<LumenAttributes>(e)
+        .unwrap()
+        .set("src", clip());
+    seen.clear();
+    tick_until(&mut app, "the new video playing", &mut seen, |_, s| {
+        has(s, |e| *e == VideoEvent::Play)
+    });
+    assert!(!media::find("autoplay-swap").unwrap().paused());
+}
+
 /// The controls of a spawned `controls` video, once it has loaded.
 #[cfg(target_os = "linux")]
 fn loaded_with_controls(app: &mut App, id: &str) -> (bevy_ecs::entity::Entity, lumen_video::Parts) {
