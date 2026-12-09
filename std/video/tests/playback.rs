@@ -300,6 +300,47 @@ fn a_looping_video_does_not_end() {
 
 #[cfg(target_os = "linux")]
 #[test]
+fn a_hidden_video_plays_on_without_taking_frames() {
+    let _serial = serial();
+    let mut app = cpu_app();
+    let e = spawn_video(&mut app, "hidden", &[("src", &clip()), ("autoplay", "")]);
+    app.world.entity_mut(e).insert(Visible(false));
+    app.tick();
+    let m = media::find("hidden").unwrap();
+    let mut seen = Vec::new();
+    tick_until(&mut app, "playback", &mut seen, |_, _| {
+        m.current_time() > 0.3
+    });
+    let before = m.feed.frame().map(|f| f.stamp);
+    tick_until(&mut app, "more playback", &mut seen, |_, _| {
+        m.current_time() > 0.8
+    });
+    assert_eq!(
+        m.feed.frame().map(|f| f.stamp),
+        before,
+        "frames played out of sight are not taken"
+    );
+    assert!(has(&seen, |e| matches!(e, VideoEvent::TimeUpdate(_))));
+    m.pause();
+    m.set_current_time(1.25);
+    // The seek's frame lands while the video is out of sight, and is
+    // dropped.
+    let settle = Instant::now();
+    while settle.elapsed() < Duration::from_millis(500) {
+        app.tick();
+        events(&mut app, &mut seen);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(m.feed.frame().map(|f| f.stamp), before);
+    // Shown again, the frame it is on shows.
+    app.world.entity_mut(e).insert(Visible(true));
+    tick_until(&mut app, "the blue frame", &mut seen, |app, _| {
+        near(centre(app), [0, 0, 255])
+    });
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn a_missing_file_raises_error() {
     let _serial = serial();
     let mut app = cpu_app();

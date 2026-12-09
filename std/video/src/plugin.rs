@@ -428,7 +428,7 @@ fn sync_videos(
         // waits for loads holds its frame until the video shows.
         if !element.applied.src.is_empty()
             && media.error().is_none()
-            && media.feed.frame().is_none()
+            && media.video_size() == (0, 0)
             && let Some(loads) = loads.as_deref()
         {
             loads.request();
