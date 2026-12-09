@@ -1,0 +1,15 @@
+# A <qr-code> styled by class and by tag, to compare in a page (lumenc web) against the desktop.
+[window]
+title = "qr-code: styling in a page"
+size = [760, 380]
+
+[script]
+engine = "candela"
+
+[dependencies]
+lumen-commands = { bundled = true }
+lumen-qrcode = { bundled = true }
+
+# No introspection server, so a headless CI run binds no port.
+[mcp]
+port = 0

@@ -1,0 +1,20 @@
+// Compare the desktop with `lumenc web`. Fixed: in a page, an author's class
+// on a module element replaced the element's tag class, so the module's
+// default look (white ground, square) was lost. Open: a tag rule such as
+// `qr-code { width }` ties with the module's own sheet in a page, which is
+// linked later and wins.
+import "lumen.cdl";
+
+fn on_ready() {
+    lumen::event_on(lumen::node_document(), "command", "run_command");
+}
+
+// Ctrl+Shift+W closes the window, which has no title bar on a tiling desktop.
+fn run_command(ev: int) {
+    let detail = lumen::event_detail(ev) as {string: any};
+    if detail["id"] as string == "close-window" {
+        window::close();
+    }
+}
+
+fn main() {}
