@@ -1,0 +1,16 @@
+// Fixed: a <video> hosts its controls and poster as child elements, and the
+// layout measured only childless elements by their natural size, so a video
+// with controls or a poster and no CSS size collapsed to its children's
+// size: zero.
+import "lumen.cdl";
+
+fn on_ready() {
+    lumen::event_on(lumen::node_document(), "command", "on_command");
+}
+
+fn on_command(ev: int) {
+    let detail = lumen::event_detail(ev) as {string: any};
+    if detail["id"] as string == "close-window" { window::close(); }
+}
+
+fn main() {}

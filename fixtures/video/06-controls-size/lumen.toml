@@ -1,0 +1,20 @@
+# A video with controls or a poster and no CSS size takes its natural size.
+[app]
+entry = "main.lmn"
+id = "dev.lumenfx.fixture.video-controls-size"
+
+[script]
+engine = "candela"
+
+[dependencies]
+lumen-video = { bundled = true }
+# Ctrl+Shift+W closes the window.
+lumen-commands = { bundled = true, config = { persist = "none" } }
+
+[window]
+title = "video: controls-size"
+size = [760, 560]
+
+# No introspection server: a CI run must not bind a port.
+[mcp]
+port = 0

@@ -441,6 +441,10 @@ pub struct LayoutResource {
     /// calling it unconditionally per entity re-invalidated the whole styled
     /// set on every dirty frame.
     last_context: HashMap<Entity, NodeContext>,
+    /// The natural size last folded into the style of a replaced element
+    /// that hosts children of its own (see [`replaced_style`]), so a new
+    /// natural size pushes the style again.
+    last_replaced: HashMap<Entity, Vec2>,
     viewport: taffy::Size<AvailableSpace>,
     /// Computed boxes for every node, produced by the solver. taffy owns the
     /// styles and the child lists; it has no public setter for a node's own
@@ -487,6 +491,7 @@ impl LayoutResource {
             map: HashMap::new(),
             last_style: HashMap::new(),
             last_context: HashMap::new(),
+            last_replaced: HashMap::new(),
             viewport: taffy::Size {
                 width: AvailableSpace::MaxContent,
                 height: AvailableSpace::MaxContent,
@@ -889,6 +894,7 @@ pub fn sync_layout(
             }
             layout.last_style.remove(&e);
             layout.last_context.remove(&e);
+            layout.last_replaced.remove(&e);
             layout.remove_anon(e);
             if let Some(host) = layout.top_hosts.remove(&e) {
                 let _ = layout.tree.remove(host);
@@ -941,14 +947,34 @@ pub fn sync_layout(
                 d => d,
             })
             .unwrap_or(LayoutDirection::Ltr);
-        let style_changed = layout
-            .last_style
-            .get(&entity)
-            .map(|(prev_style, prev_dir)| prev_style != style || *prev_dir != dir)
-            .unwrap_or(true);
+        // A replaced element that hosts elements of its own (a `<video>`'s
+        // controls) is not a leaf, so taffy never measures it.
+        let replaced = match context {
+            NodeContext::Image(_) => image_q
+                .get(entity)
+                .ok()
+                .and_then(|img| img.natural_size)
+                .filter(|_| {
+                    children_q
+                        .get(entity)
+                        .is_ok_and(|kids| kids.iter().any(|c| style_q.contains(c)))
+                }),
+            _ => None,
+        };
+        let replaced_changed = layout.last_replaced.get(&entity).copied() != replaced;
+        let style_changed = replaced_changed
+            || layout
+                .last_style
+                .get(&entity)
+                .map(|(prev_style, prev_dir)| prev_style != style || *prev_dir != dir)
+                .unwrap_or(true);
+        match replaced {
+            Some(natural) => layout.last_replaced.insert(entity, natural),
+            None => layout.last_replaced.remove(&entity),
+        };
         if let Some(&node) = layout.map.get(&entity) {
             if style_changed {
-                let taffy_style = lumen_style_to_taffy(style, dir);
+                let taffy_style = replaced_style(lumen_style_to_taffy(style, dir), replaced);
                 let _ = layout.tree.set_style(node, taffy_style);
                 layout.last_style.insert(entity, (style.clone(), dir));
             }
@@ -962,7 +988,7 @@ pub fn sync_layout(
                 layout.last_context.insert(entity, context);
             }
         } else {
-            let taffy_style = lumen_style_to_taffy(style, dir);
+            let taffy_style = replaced_style(lumen_style_to_taffy(style, dir), replaced);
             let node = layout
                 .tree
                 .new_leaf_with_context(taffy_style, context)
@@ -1829,6 +1855,24 @@ fn build_measure_inputs(
         }
     }
     out
+}
+
+/// The style of a replaced element that hosts children, which taffy lays
+/// out as a container rather than measuring: on each axis whose size and
+/// minimum the author left `auto`, the natural size becomes the minimum, so
+/// the element is at least as large as a measured one would be and its
+/// children size it no smaller. `None` leaves the style as it is.
+fn replaced_style(mut style: taffy::Style, natural: Option<Vec2>) -> taffy::Style {
+    let Some(natural) = natural else {
+        return style;
+    };
+    if style.size.width.is_auto() && style.min_size.width.is_auto() {
+        style.min_size.width = taffy::style::Dimension::length(natural.x);
+    }
+    if style.size.height.is_auto() && style.min_size.height.is_auto() {
+        style.min_size.height = taffy::style::Dimension::length(natural.y);
+    }
+    style
 }
 
 fn fallback_size(known: taffy::Size<Option<f32>>) -> taffy::Size<f32> {

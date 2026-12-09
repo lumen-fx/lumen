@@ -1,0 +1,14 @@
+<root class="page">
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <label class="title" text="Three videos with no CSS size: plain, with controls, with a poster" />
+  <label class="check" text="Correct: all three are 192x108 (the clip's size), each below the last." />
+  <label class="check" text="Bug (fixed): the controls and poster ones were 0 tall; their bars piled up." />
+  <column style="gap: 8px; align-items: flex-start">
+    <video id="plain" src="../media/timecode.ogv" />
+    <video id="controls" src="../media/timecode.ogv" controls="true" />
+    <video id="poster" src="../media/timecode.ogv" poster="../media/poster.png" />
+  </column>
+  <script src="main.cdl" />
+</root>

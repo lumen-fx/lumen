@@ -289,6 +289,68 @@ fn image_lays_out_at_natural_size_and_relayouts_on_change() {
     assert_eq!(t1.size, glam::Vec2::new(64.0, 16.0));
 }
 
+/// A replaced element that hosts elements of its own (a `<video>` with its
+/// controls inside) lays out at its natural size like a childless one,
+/// rather than at the size of its absolutely placed children, and follows a
+/// new natural size.
+#[test]
+fn a_replaced_element_with_children_keeps_its_natural_size() {
+    let mut app = app_with_viewport(800.0, 600.0);
+    let root = app
+        .world
+        .spawn((
+            Style {
+                flex_direction: FlexDirection::Row,
+                align: FlexAlign::Start,
+                ..px_style(800.0, 600.0)
+            },
+            DirtyLayout,
+        ))
+        .id();
+    let video = app
+        .world
+        .spawn((
+            Style::default(),
+            ImageComponent {
+                source: "<video>".into(),
+                natural_size: Some(glam::Vec2::new(300.0, 150.0)),
+            },
+            ChildOf(root),
+            DirtyLayout,
+        ))
+        .id();
+    let _bar = app
+        .world
+        .spawn((
+            Style {
+                position: Position::Absolute,
+                ..px_style(100.0, 20.0)
+            },
+            ChildOf(video),
+            DirtyLayout,
+        ))
+        .id();
+    app.tick();
+    assert_eq!(
+        app.world.get::<Transform>(video).unwrap().size,
+        glam::Vec2::new(300.0, 150.0)
+    );
+    app.world
+        .get_mut::<ImageComponent>(video)
+        .unwrap()
+        .natural_size = Some(glam::Vec2::new(192.0, 108.0));
+    app.tick();
+    assert_eq!(
+        app.world.get::<Transform>(video).unwrap().size,
+        glam::Vec2::new(192.0, 108.0),
+        "a smaller natural size shrinks it again"
+    );
+    // A width the author gives still wins.
+    app.world.get_mut::<Style>(video).unwrap().width = Length::Px(400.0);
+    app.tick();
+    assert_eq!(app.world.get::<Transform>(video).unwrap().size.x, 400.0);
+}
+
 /// Spec section 0 / section 13: an explicit size beats the intrinsic bitmap size.
 #[test]
 fn explicit_size_beats_image_intrinsic() {
