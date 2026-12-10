@@ -12,6 +12,6 @@ fn on_start() {
 
 // A node handle needs the DOM index, which is published on the first tick.
 fn on_ready() {
-    let tile = lumen::node_get_by_id("tile");
-    lumen::node_set_style(tile, "bg", "#ff0000");
+    let tile = document::get_by_id("tile");
+    tile.set_style("bg", "#ff0000");
 }

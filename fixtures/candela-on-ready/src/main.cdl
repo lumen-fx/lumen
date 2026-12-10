@@ -2,27 +2,28 @@
 import "lumen.cdl";
 
 // on_start runs at load, before the first tick publishes the DOM index, so the
-// #playlist container is not queryable yet: node_get_by_id returns 0.
+// #playlist container is not queryable yet: `document::get_by_id` returns a
+// node with handle 0.
 fn on_start() {
-    lumen::signal_set("start_saw", string(lumen::node_get_by_id("playlist")));
+    signal<string>("start_saw").set(string(document::get_by_id("playlist").handle));
 }
 
 // on_ready runs on the first tick, after the DOM index is published, so the
 // query resolves the mounted container to a nonzero id. The app can build its
 // initial DOM here without the set_timeout("boot", 0) workaround.
 fn on_ready() {
-    lumen::event_on(lumen::node_document(), "command", "on_command");
-    lumen::signal_set("ready_saw", string(lumen::node_get_by_id("playlist")));
+    document::root().on("command", "on_command");
+    signal<string>("ready_saw").set(string(document::get_by_id("playlist").handle));
     // Counts dispatches: hot reload re-arms on_ready, and the runs label
     // moving from 1 to 2 is what proves the second dispatch.
     let runs = signal<int>("ready_runs");
     let seen = runs.get();
-    lumen::signal_set("ready_read", string(seen));
+    signal<string>("ready_read").set(string(seen));
     runs.set(seen + 1);
 }
 
 fn on_command(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
+    let detail = event(ev).detail() as {string: any};
     if detail["id"] as string == "close-window" { window::close(); }
 }
 

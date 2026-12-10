@@ -62,7 +62,7 @@ cargo run -p lumen-audio --bin lumen-gen-test-tracks -- apps/music/assets
   is what advances the playlist.
 - **Library table built through the DOM API** - `src/main.lmn` ships an empty
   `#playlist` container and the script fills it element by element with
-  `node_spawn` and `node_append`, one row per track, rebuilt when the playlist
+  `document::create` and `append`, one row per track, rebuilt when the playlist
   changes. The playing row gets a highlight class on each rebuild.
 - **Slider seek and volume** - two `<slider>`s; the seek bar scrubs playback,
   the volume bar drives `audio_volume`.

@@ -21,7 +21,7 @@ const MARKUP: &str = r#"<root id="app">
 const SCRIPT: &str = r##"import "lumen.cdl";
 
 fn on_ready() {
-    get_by_id("host").set_inner_markup("<input type=\"color\" id=\"tint\" value=\"#3366ff\" />");
+    document::get_by_id("host").set_inner_markup("<input type=\"color\" id=\"tint\" value=\"#3366ff\" />");
 }
 
 fn main() {}

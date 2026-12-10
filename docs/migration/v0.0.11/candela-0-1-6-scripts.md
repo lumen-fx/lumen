@@ -28,9 +28,8 @@ string join needs parentheses: `"n=" + (v as string)`.
 `m.get(k)` still exists and now returns an `Option`: `Some` of the value, or
 `None` for a missing key. An `import "std/..."` binds the module's name rather
 than merging its functions into the script, so `import "std/math";` is followed
-by `math::sqrt(x)`, not `sqrt(x)`. `import "lumen.cdl";` is unchanged: the
-`lumen::` builtins, `signal<T>(...)`, `get_by_id` and the rest stay as they
-were.
+by `math::sqrt(x)`, not `sqrt(x)`. `import "lumen.cdl";` is unchanged, and so is
+everything it brings into the script.
 
 Before:
 
@@ -40,7 +39,7 @@ import "lumen.cdl";
 fn on_http(tag: string, response: any) {
     let r = as_map(response);
     if as_bool(r.get("ok")) {
-        lumen::signal_set("status", "got " + str(as_str(r.get("body")).len()));
+        signal<string>("status").set("got " + str(as_str(r.get("body")).len()));
     }
 }
 
@@ -57,7 +56,7 @@ import "lumen.cdl";
 fn on_http(tag: string, response: any) {
     let r = response as {string: any};
     if r["ok"] as bool {
-        lumen::signal_set("status", "got " + string((r["body"] as string).len()));
+        signal<string>("status").set("got " + string((r["body"] as string).len()));
     }
 }
 

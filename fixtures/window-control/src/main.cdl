@@ -4,10 +4,10 @@
 import "lumen.cdl";
 
 fn on_ready() {
-    lumen::event_on(lumen::node_document(), "command", "on_command");
+    document::root().on("command", "on_command");
     window::set_title("lumen-window-check");
     window::set_size(640.0, 480.0);
-    lumen::signal_set("state", "asked");
+    signal<string>("state").set("asked");
     lumen::set_timeout("report", 250);
 }
 
@@ -25,7 +25,7 @@ fn on_timer(name: string) {
             return;
         }
         print("window-check title=" + window::title() + " size=" + string(size[0]) + "x" + string(size[1]));
-        lumen::signal_set("state", "reported");
+        signal<string>("state").set("reported");
         // Long enough for a test runner to read the window back from the
         // platform before the app closes it.
         lumen::set_timeout("leave", 15000);
@@ -50,7 +50,7 @@ fn on_close() -> bool {
 }
 
 fn on_command(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
+    let detail = event(ev).detail() as {string: any};
     if detail["id"] as string == "close-window" { window::close(); }
 }
 

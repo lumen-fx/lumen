@@ -16,19 +16,19 @@ fn side() -> string {
 }
 
 fn on_start() {
-    lumen::signal_set("side", side());
+    signal<string>("side").set(side());
     // A statement can carry a condition of its own.
     @cfg(desktop)
     print("compiled for " + side());
 }
 
 fn on_command(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
+    let detail = event(ev).detail() as {string: any};
     if detail["id"] as string == "close-window" { window::close(); }
 }
 
 fn on_ready() {
-    lumen::event_on(lumen::node_document(), "command", "on_command");
+    document::root().on("command", "on_command");
 }
 
 fn main() {}

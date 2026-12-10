@@ -263,12 +263,12 @@ fn prelude_grants_dom_write_side() {
     let src = r#"
 import "lumen.cdl";
 fn build() {
-    let root = lumen::node_spawn("column");
-    let row = lumen::node_spawn("row");
-    lumen::node_class_add(row, "track");
-    lumen::node_set_text(row, "Reference Tone");
-    lumen::node_set_attr(row, "id", "tr|1");
-    lumen::node_append(root, row);
+    let root = document::create("column");
+    let row = document::create("row");
+    row.add_class("track");
+    row.set_text("Reference Tone");
+    row.set_attr("id", "tr|1");
+    root.append(row);
 }
 fn main() {}
 "#;
@@ -279,45 +279,45 @@ fn main() {}
     assert_eq!(
         n(|c| matches!(c, ScriptCommand::Spawn { .. })),
         2,
-        "two node_spawn calls -> two Spawn commands"
+        "two document::create calls -> two Spawn commands"
     );
     assert!(
         out.commands
             .iter()
             .any(|c| matches!(c, ScriptCommand::ClassAdd { class, .. } if class == "track")),
-        "node_class_add reached the sink"
+        "add_class reached the sink"
     );
     assert!(
         out.commands.iter().any(
             |c| matches!(c, ScriptCommand::SetNodeText { text, .. } if text == "Reference Tone")
         ),
-        "node_set_text reached the sink"
+        "set_text reached the sink"
     );
     assert!(
         out.commands
             .iter()
             .any(|c| matches!(c, ScriptCommand::SetAttr { name, value, .. } if name == "id" && value == "tr|1")),
-        "node_set_attr reached the sink"
+        "set_attr reached the sink"
     );
     assert!(
         out.commands
             .iter()
             .any(|c| matches!(c, ScriptCommand::Insert { .. })),
-        "node_append reached the sink"
+        "append reached the sink"
     );
 }
 
 /// The `lm_append` prelude helper collapses the five-call element-build into one
-/// call and returns the new node id, so a follow-up mutation can target it.
+/// call and returns the new node, so a follow-up mutation can target it.
 #[test]
 fn prelude_lm_append_helper_builds_and_returns() {
     let mut host = CandelaHost::new();
     let src = r#"
 import "lumen.cdl";
 fn build() {
-    let root = lumen::node_spawn("column");
+    let root = document::create("column");
     let row = lm_append(root, "row", "track", "Cipher");
-    lumen::node_set_attr(row, "id", "tr|cipher");
+    row.set_attr("id", "tr|cipher");
 }
 fn main() {}
 "#;
@@ -346,13 +346,13 @@ fn main() {}
         out.commands
             .iter()
             .any(|c| matches!(c, ScriptCommand::SetAttr { value, .. } if value == "tr|cipher")),
-        "the helper's returned id is a valid mutation target"
+        "the helper's returned node is a valid mutation target"
     );
 }
 
-/// The prelude also grants the `window` / `document` namespaces in the same
-/// import, each declared as its own host block. A prelude-only app can drive
-/// window state without a hand-written block.
+/// The prelude also grants the `window` and `document` namespaces in the same
+/// import. A prelude-only app can drive window state without a hand-written
+/// block, and `document::create` hands back a `Node` it can call methods on.
 #[test]
 fn prelude_grants_web_namespaces() {
     let mut host = CandelaHost::new();
@@ -360,7 +360,8 @@ fn prelude_grants_web_namespaces() {
 import "lumen.cdl";
 fn go() {
     window::set_title("Waveform");
-    let doc = document::create("row");
+    let row = document::create("row");
+    row.add_class("fresh");
 }
 fn main() {}
 "#;
@@ -378,6 +379,12 @@ fn main() {}
             .iter()
             .any(|c| matches!(c, ScriptCommand::Spawn { .. })),
         "document::create reached the sink"
+    );
+    assert!(
+        out.commands
+            .iter()
+            .any(|c| matches!(c, ScriptCommand::ClassAdd { class, .. } if class == "fresh")),
+        "the Node document::create returned takes method calls"
     );
 }
 

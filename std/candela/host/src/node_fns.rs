@@ -164,6 +164,40 @@ fn query_fns() -> Vec<ScriptFn> {
         f("node_document", "The document root.", &[], T::Int, |_| {
             ScriptValue::I64(node_query::run_document().map(id_of).unwrap_or(0))
         }),
+        f(
+            "node_focused",
+            "The node holding keyboard focus, or 0.",
+            &[],
+            T::Int,
+            |_| ScriptValue::I64(node_query::focused_node().map(id_of).unwrap_or(0)),
+        ),
+        f(
+            "node_hovered",
+            "The innermost node under the pointer, or 0.",
+            &[],
+            T::Int,
+            |_| ScriptValue::I64(node_query::hovered_node().map(id_of).unwrap_or(0)),
+        ),
+        f(
+            "node_pointer_lock_element",
+            "The node holding pointer lock, or 0.",
+            &[],
+            T::Int,
+            |_| match event::pointer_lock_element() {
+                0 => ScriptValue::I64(0),
+                packed => ScriptValue::I64(id_of(packed)),
+            },
+        ),
+        f(
+            "exit_pointer_lock",
+            "Release pointer lock.",
+            &[],
+            T::Unit,
+            |_| {
+                event::exit_pointer_lock();
+                ScriptValue::Unit
+            },
+        ),
         step(
             "node_parent",
             "The parent node, or 0.",

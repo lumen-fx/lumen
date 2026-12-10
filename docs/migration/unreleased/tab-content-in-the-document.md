@@ -14,7 +14,7 @@ were only created on first show) now sees that content.
 
 A hidden tab's content is styled and laid out the first time the tab shows,
 as before. Until then it has no layout box, so a geometry read such as
-`node_rect` returns an empty map for it, as for a node created this tick.
+a node's `rect()` returns an empty map for it, as for a node created this tick.
 
 Rust code that named `PendingTabBody` or `mount_shown_tabs` reads the
 `DeferredContent` marker on the tab instead; `release_shown_tabs` removes it.

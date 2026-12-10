@@ -37,7 +37,7 @@ fn refresh_board() {
     for col in ["backlog", "doing", "done"] {
         let view = build_view(all, col, ql);
         signal_array("view_" + col).set(view);
-        lumen::signal_set("count_" + col, string(view.len()));
+        signal<string>("count_" + col).set(string(view.len()));
     }
 }
 
@@ -49,13 +49,13 @@ fn find_index(cur: any[], key: string) -> int {
 }
 
 fn open_editor(mode: string, key: string, title: string, tag: string, col: string, heading: string) {
-    lumen::signal_set("editor_mode", mode);
-    lumen::signal_set("edit_id", key);
-    lumen::signal_set("draft_title", title);
-    lumen::signal_set("draft_tag", tag);
-    lumen::signal_set("draft_col", col);
-    lumen::signal_set("editor_heading", heading);
-    lumen::signal_set("editor_open", "1");
+    signal<string>("editor_mode").set(mode);
+    signal<string>("edit_id").set(key);
+    signal<string>("draft_title").set(title);
+    signal<string>("draft_tag").set(tag);
+    signal<string>("draft_col").set(col);
+    signal<string>("editor_heading").set(heading);
+    signal<string>("editor_open").set("1");
 }
 
 fn open_add(id: string) {
@@ -73,7 +73,7 @@ fn edit_card(key: string) {
 fn save_card(id: string) {
     let title = signal<string>("draft_title").get().trim();
     if title == "" {
-        lumen::signal_set("editor_open", "");
+        signal<string>("editor_open").set("");
         return;
     }
     let tag = signal<string>("draft_tag").get();
@@ -98,12 +98,12 @@ fn save_card(id: string) {
         cur.push(card("c" + string(n), title, tag, col));
     }
     cards.set(cur);
-    lumen::signal_set("editor_open", "");
+    signal<string>("editor_open").set("");
     refresh_board();
 }
 
 fn cancel_edit(id: string) {
-    lumen::signal_set("editor_open", "");
+    signal<string>("editor_open").set("");
 }
 
 fn col_index(col: string) -> int => match col {
@@ -197,8 +197,8 @@ fn calc_search_filter(s: any) -> string {
 }
 
 fn on_start() {
-    lumen::signal_set("search", "");
-    lumen::signal_set("editor_open", "");
+    signal<string>("search").set("");
+    signal<string>("editor_open").set("");
     signal<int>("next_id").set(7);
 
     seed_cards();
@@ -228,12 +228,12 @@ fn on_click(id: string) {
 }
 
 fn on_command(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
+    let detail = event(ev).detail() as {string: any};
     if detail["id"] as string == "close-window" { window::close(); }
 }
 
 fn on_ready() {
-    lumen::event_on(lumen::node_document(), "command", "on_command");
+    document::root().on("command", "on_command");
 }
 
 fn main() {}

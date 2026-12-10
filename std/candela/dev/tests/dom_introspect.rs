@@ -163,4 +163,40 @@ fn candela_procedural_introspection_dispatches() {
         }
         other => panic!("probe_frame returned {other:?}"),
     }
+
+    // The same reads through the prelude: `document::` hands out `Node`
+    // values and the introspection calls are methods on them.
+    let mut host = CandelaHost::new();
+    host.load(PRELUDE_SRC, "introspect_prelude.cdl")
+        .expect("prelude script compiles");
+    let mut field = |name: &str, key: &str| match host.call(name, &[]).unwrap().ret {
+        Some(ScriptValue::Map(m)) => m.get(key).cloned(),
+        other => panic!("{name} returned {other:?}"),
+    };
+    assert_eq!(field("rect", "width"), Some(ScriptValue::F64(100.0)));
+    assert_eq!(
+        field("layout_box", "width"),
+        Some(ScriptValue::Str("100".into()))
+    );
+    assert!(field("entity", "index").is_some(), "entity_id has an index");
+    assert_eq!(
+        host.call("root_id", &[]).unwrap().ret,
+        Some(ScriptValue::Str("app".into())),
+        "document::root() is the root node"
+    );
+    assert_eq!(
+        host.call("found", &[]).unwrap().ret,
+        Some(ScriptValue::I64(1)),
+        "document::query hands back the matching nodes"
+    );
 }
+
+const PRELUDE_SRC: &str = r#"
+import "lumen.cdl";
+fn rect() { return document::get_by_id("btn").rect(); }
+fn layout_box() { return document::get_by_id("btn").component("LayoutBox"); }
+fn entity() { return document::get_by_id("btn").entity_id(); }
+fn root_id() { return document::root().id(); }
+fn found() { return document::query("button").len(); }
+fn main() {}
+"#;

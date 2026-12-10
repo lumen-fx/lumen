@@ -285,17 +285,18 @@ const SCRIPTED: &str = r##"<root>
 
 const SCRIPT: &str = r#"import "lumen.cdl";
 fn on_toggle(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
-    let seen = lumen::signal_get("seen") as string;
-    lumen::signal_set("seen", seen + lumen::event_type(ev) + ":" + (detail["new_state"] as string) + " ");
+    let e = event(ev);
+    let detail = e.detail() as {string: any};
+    let seen = signal<string>("seen");
+    seen.set(seen.get() + e.event_type() + ":" + (detail["new_state"] as string) + " ");
 }
-fn on_go(ev: int) { lumen::toggle_popover("panel"); }
+fn on_go(ev: int) { document::get_by_id("panel").toggle_popover(); }
 fn on_ready() {
-    lumen::signal_set("seen", "");
-    let panel = lumen::node_get_by_id("panel");
-    lumen::event_on(panel, "beforetoggle", "on_toggle");
-    lumen::event_on(panel, "toggle", "on_toggle");
-    lumen::event_on(lumen::node_get_by_id("go"), "click", "on_go");
+    signal<string>("seen").set("");
+    let panel = document::get_by_id("panel");
+    panel.on("beforetoggle", "on_toggle");
+    panel.on("toggle", "on_toggle");
+    document::get_by_id("go").on("click", "on_go");
 }
 fn main() {}
 "#;
@@ -383,12 +384,12 @@ fn a_menu_inside_a_clipping_row_takes_clicks_below_the_row() {
 fn a_dialog_body_is_there_before_the_dialog_first_opens() {
     let script = r#"import "lumen.cdl";
 fn on_open(ev: int) {
-    lumen::signal_set("dlg", "true");
-    let body = lumen::node_get_by_id("body");
-    lumen::node_set_style(body, "width", "321px");
+    signal<string>("dlg").set("true");
+    let body = document::get_by_id("body");
+    body.set_style("width", "321px");
 }
 fn on_ready() {
-    lumen::event_on(lumen::node_get_by_id("go"), "click", "on_open");
+    document::get_by_id("go").on("click", "on_open");
 }
 fn main() {}
 "#;

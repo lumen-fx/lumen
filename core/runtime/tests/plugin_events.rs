@@ -103,7 +103,7 @@ fn a_threaded_event_reaches_the_fallback_handler() {
         r#"import "lumen.cdl";
 
 fn on_any(key: string, n: int) {
-    lumen::signal_set("plugin_event", key + ":" + string(n));
+    signal<string>("plugin_event").set(key + ":" + string(n));
 }
 
 fn main() {}
@@ -134,11 +134,11 @@ fn on_start() {
 }
 
 fn on_special(key: string, arg: string) {
-    lumen::signal_set("special_route", "per-key:" + key);
+    signal<string>("special_route").set("per-key:" + key);
 }
 
 fn on_any(key: string, arg: string) {
-    lumen::signal_set("fallback_route", "fallback:" + key);
+    signal<string>("fallback_route").set("fallback:" + key);
 }
 
 fn main() {}

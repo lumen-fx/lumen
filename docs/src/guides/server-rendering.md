@@ -421,7 +421,8 @@ lumen-portable --bench boot` measures it on your own app.
 ## What the app reads of the request
 
 The address arrives as reserved signals, which markup binds to by name and
-every script host reads with `signal_get`:
+every script host reads like any other signal, as
+`signal<string>("request.path").get()` in candela:
 
 | Signal | Holds |
 | --- | --- |
@@ -482,10 +483,10 @@ import "lumen.cdl";
 fn main() {}
 
 fn on_start() {
-    lumen::signal_set("language", lumen::request_header("accept-language"));
-    lumen::signal_set("session", lumen::request_cookie("session"));
-    lumen::signal_set("submitted", lumen::request_body());
-    lumen::signal_set("tab", window::location_query());
+    signal<string>("language").set(lumen::request_header("accept-language"));
+    signal<string>("session").set(lumen::request_cookie("session"));
+    signal<string>("submitted").set(lumen::request_body());
+    signal<string>("tab").set(window::location_query());
 }
 ```
 

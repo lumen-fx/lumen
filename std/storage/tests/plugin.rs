@@ -80,12 +80,12 @@ fn the_local_set_outlives_the_run_and_the_session_set_does_not() {
         r#"import "lumen.cdl";
 
 fn on_start() {
-    lumen::signal_set_bool("set", storage::set_item("greeting", "hi"));
+    signal<bool>("set").set(storage::set_item("greeting", "hi"));
     storage::set_item("gone", "soon");
     storage::remove_item("gone");
     storage::session_set_item("visit", "first");
-    lumen::signal_set("session", string(storage::session_get_item("visit")));
-    lumen::signal_set("missing", string(storage::get_item("never")));
+    signal<string>("session").set(string(storage::session_get_item("visit")));
+    signal<string>("missing").set(string(storage::get_item("never")));
 }
 
 fn main() {}
@@ -105,11 +105,11 @@ fn main() {}
         r#"import "lumen.cdl";
 
 fn on_start() {
-    lumen::signal_set("local", string(storage::get_item("greeting")));
-    lumen::signal_set("keys", string(storage::keys()));
-    lumen::signal_set("session", string(storage::session_get_item("visit")));
+    signal<string>("local").set(string(storage::get_item("greeting")));
+    signal<string>("keys").set(string(storage::keys()));
+    signal<string>("session").set(string(storage::session_get_item("visit")));
     storage::clear();
-    lumen::signal_set("cleared", string(storage::keys()));
+    signal<string>("cleared").set(string(storage::keys()));
 }
 
 fn main() {}

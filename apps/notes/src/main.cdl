@@ -1,8 +1,7 @@
 // Margin - markdown notes on the candela dynamic DOM API.
 //
 // The sidebar note list and the live preview are built as real elements
-// (create / append, the Node method sugar over lumen.cdl's node_spawn /
-// node_append), the way JavaScript uses createElement / appendChild. That is
+// (`document::create` / `append`), the way JavaScript uses createElement / appendChild. That is
 // what this app demonstrates; a list of uniform rows would instead use an
 // array signal and <for>. main.lmn ships two empty containers
 // (#note-list-body, #preview-body) and this script fills them.
@@ -31,13 +30,13 @@ dylib "margin_md" {
 
 // --- Per-note state, stored in signals ---------------------------------------
 
-fn note_body(id: string) -> string => lumen::signal_get("body:" + id);
+fn note_body(id: string) -> string => signal<string>("body:" + id).get();
 
 fn seed_note(id: string, body: string) {
-    lumen::signal_set("body:" + id, body);
+    signal<string>("body:" + id).set(body);
 }
 
-fn note_ids() -> string[] => lumen::signal_get("note_ids").split("|");
+fn note_ids() -> string[] => signal<string>("note_ids").get().split("|");
 
 // --- Title / snippet derived from a note body --------------------------------
 
@@ -64,17 +63,17 @@ fn note_snippet(id: string) -> string {
 // --- Sidebar list (built element by element) ---------------------------------
 
 fn add_sidebar_row(container: Node, id: string, cur: string) {
-    let col = create("column");
+    let col = document::create("column");
     col.set_attr("class", if id == cur { "note note-active" } else { "note" });
     col.set_attr("id", "nt|" + id);
     container.append(col);
 
-    let title_lbl = create("label");
+    let title_lbl = document::create("label");
     title_lbl.set_attr("class", "note-title");
     title_lbl.set_text(note_title(id));
     col.append(title_lbl);
 
-    let snip_lbl = create("label");
+    let snip_lbl = document::create("label");
     snip_lbl.set_attr("class", "note-snip");
     snip_lbl.set_text(note_snippet(id));
     col.append(snip_lbl);
@@ -87,12 +86,12 @@ fn clear_children(container: Node) {
 }
 
 fn rebuild_sidebar() {
-    let container = get_by_id("note-list-body");
+    let container = document::get_by_id("note-list-body");
     if !container.exists() {
         return;
     }
     clear_children(container);
-    let cur = lumen::signal_get("current");
+    let cur = signal<string>("current").get();
     for id in note_ids() {
         add_sidebar_row(container, id, cur);
     }
@@ -105,19 +104,19 @@ fn add_preview_block(container: Node, line: string) {
     if cls == "blk-blank" {
         return;
     }
-    let lbl = create("label");
+    let lbl = document::create("label");
     lbl.set_attr("class", cls);
     lbl.set_text(margin_md::md_text(line));
     container.append(lbl);
 }
 
 fn rebuild_preview() {
-    let container = get_by_id("preview-body");
+    let container = document::get_by_id("preview-body");
     if !container.exists() {
         return;
     }
     clear_children(container);
-    for line in note_body(lumen::signal_get("current")).split("\n") {
+    for line in note_body(signal<string>("current").get()).split("\n") {
         add_preview_block(container, line);
     }
 }
@@ -125,8 +124,8 @@ fn rebuild_preview() {
 // --- Note selection / editing ------------------------------------------------
 
 fn load_note(id: string) {
-    lumen::signal_set("current", id);
-    lumen::signal_set("body", note_body(id));
+    signal<string>("current").set(id);
+    signal<string>("body").set(note_body(id));
     rebuild_preview();
     rebuild_sidebar();
 }
@@ -139,11 +138,11 @@ fn on_text_input(id: string, text: string) {
     if id != "editor" {
         return;
     }
-    let cur = lumen::signal_get("current");
+    let cur = signal<string>("current").get();
     if cur == "" {
         return;
     }
-    lumen::signal_set("body:" + cur, text);
+    signal<string>("body:" + cur).set(text);
     rebuild_preview();
     rebuild_sidebar();
 }
@@ -153,22 +152,22 @@ fn new_note(clicked_id: any) {
     let n = next_id.get();
     next_id.set(n + 1);
     let new_id = "n" + string(n);
-    let updated = lumen::signal_get("note_ids") + "|" + new_id;
-    lumen::signal_set("note_ids", updated);
+    let ids = signal<string>("note_ids");
+    ids.set(ids.get() + "|" + new_id);
     seed_note(new_id, "# Untitled\n\nWrite something.");
     load_note(new_id);
 }
 
 fn toggle_theme(clicked_id: any) {
-    let theme = lumen::signal_get("theme");
-    if theme == "dark" {
-        lumen::signal_set("theme", "light");
+    let theme = signal<string>("theme");
+    if theme.get() == "dark" {
+        theme.set("light");
         lumen::set_root_class("app theme-light");
-        lumen::signal_set("theme_label", "Light mode");
+        signal<string>("theme_label").set("Light mode");
     } else {
-        lumen::signal_set("theme", "dark");
+        theme.set("dark");
         lumen::set_root_class("app theme-dark");
-        lumen::signal_set("theme_label", "Dark mode");
+        signal<string>("theme_label").set("Dark mode");
     }
 }
 
@@ -181,12 +180,12 @@ fn on_click(id: string) {
 }
 
 fn on_start() {
-    lumen::signal_set("theme", "dark");
-    lumen::signal_set("theme_label", "Dark mode");
+    signal<string>("theme").set("dark");
+    signal<string>("theme_label").set("Dark mode");
     signal<int>("next_id").set(4);
-    lumen::signal_set("body", "");
-    lumen::signal_set("current", "");
-    lumen::signal_set("note_ids", "n1|n2|n3");
+    signal<string>("body").set("");
+    signal<string>("current").set("");
+    signal<string>("note_ids").set("n1|n2|n3");
 
     seed_note("n1", "# Welcome to Margin\n\nA two-pane markdown editor built on Lumen.\n\n- Type on the left\n- See it render on the right\n- Switch notes without losing a word\n\n## How it renders\n\nEach line runs through a C markdown parser, one label per block.");
     seed_note("n2", "# Release checklist\n\n## Before tagging\n\n- Zero CSS warnings across examples\n- Snapshots eyeballed on the headless display\n- README run command verified\n\n## Notes\n\nThe reconciler keeps focus and scroll across edits, so typing in this list never jumps the caret.");
@@ -200,12 +199,12 @@ fn on_start() {
 // containers are queryable. The initial note load (and its markdown parse via
 // the C library) lives here, not in on_start.
 fn on_ready() {
-    lumen::event_on(lumen::node_document(), "command", "on_command");
+    document::root().on("command", "on_command");
     load_note("n1");
 }
 
 fn on_command(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
+    let detail = event(ev).detail() as {string: any};
     if detail["id"] as string == "close-window" { window::close(); }
 }
 

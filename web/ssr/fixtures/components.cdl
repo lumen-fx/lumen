@@ -7,6 +7,6 @@ fn main() {}
 // Called by name from the tree, so the parameter is annotated: a compiled
 // program is callable by name only where it says what its arguments are.
 fn Shout(who: string) {
-    lumen::signal_set("shouted", who + "!");
+    signal<string>("shouted").set(who + "!");
     return lumen::fragment_spawn("shout", ["who", who], []);
 }

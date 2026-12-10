@@ -44,11 +44,11 @@ const MARKUP: &str = r#"<root>
 
 const CANDELA: &str = r#"import "lumen.cdl";
 fn on_command(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
-    lumen::signal_set("ran", detail["id"] as string);
+    let detail = event(ev).detail() as {string: any};
+    signal<string>("ran").set(detail["id"] as string);
 }
 fn on_ready() {
-    lumen::event_on(lumen::node_document(), "command", "on_command");
+    document::root().on("command", "on_command");
     commands::register("tool.extra", "Extra tool", "F7");
 }
 fn main() {}

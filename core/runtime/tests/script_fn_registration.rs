@@ -238,7 +238,7 @@ fn a_registration_no_host_can_bind_leaves_the_script_running() {
 
     let app = app_with(
         "import \"lumen.cdl\";\n\
-         fn on_start() { lumen::signal_set(\"alive\", \"yes\"); }\n\
+         fn on_start() { signal<string>(\"alive\").set(\"yes\"); }\n\
          fn main() {}\n",
         vec![Box::new(|o: RunOptions| o.with_plugin(BadNamePlugin))],
     );

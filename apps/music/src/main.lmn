@@ -34,7 +34,7 @@
 
       <scroll class="lib-body" grow="1">
         <!-- Empty container the candela script fills imperatively via the
-             DOM API (node_set_inner_markup); rows carry id "tr|<track>". -->
+             DOM API (`document::create` / `append`); rows carry id "tr|<track>". -->
         <column id="playlist" gap="2" />
       </scroll>
     </column>

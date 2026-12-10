@@ -162,20 +162,13 @@ The runtime type of the argument picks the stored type: an integer literal
 stores an integer, a float literal a float, a string a string. Hex colours need
 the explicit `set_color` method.
 
-### Typed accessors
+### Other signal builtins
 
-These predate the chained form and remain available.
+`signal_get_int`, `signal_set_int` and their `_float`, `_bool` and `_color`
+siblings predate the chained form and are deprecated; use the chained form.
 
 | Builtin | Returns | Behaviour |
 | --- | --- | --- |
-| `signal_get_int(name)` | `int` | Read as an integer; `()` on miss. |
-| `signal_set_int(name, value)` | | Write an integer. |
-| `signal_get_float(name)` | `float` | Read as a float; `()` on miss. |
-| `signal_set_float(name, value)` | | Write a float. |
-| `signal_get_bool(name)` | `bool` | Read as a boolean; `()` on miss. |
-| `signal_set_bool(name, value)` | | Write a boolean. |
-| `signal_get_color(name)` | `map` | Read as `#{ r, g, b, a }` with integer channels; `()` on miss. |
-| `signal_set_color(name, hex)` | | Write a hex colour: `#rgb`, `#rgba`, `#rrggbb`, or `#rrggbbaa`. An unparseable value is ignored. |
 | `signals_all()` | `map` | The whole signal set as a name-to-value map. |
 | `is_valid(id)` | `bool` | Whether the element with that `id` currently passes validation. `true` for an element with no validation state. |
 
@@ -266,9 +259,12 @@ update on the next frame; see
 
 | Builtin | Returns | Behaviour |
 | --- | --- | --- |
-| `query(selector)` | `NodeQuery` | Every element matching a CSS selector, document order. A malformed selector raises. |
-| `get_by_id(id)` | `Node` or `()` | Element with that `id`. |
-| `document()` | `Node` or `()` | The document root. |
+| `document.query(selector)` | `NodeQuery` | Every element matching a CSS selector, document order. A malformed selector raises. |
+| `document.get_by_id(id)` | `Node` or `()` | Element with that `id`. |
+| `document.root()` | `Node` or `()` | The document root. |
+
+The globals `query`, `get_by_id`, `document()` and `create` are older
+spellings of the `document` calls.
 
 | `NodeQuery` method | Returns | Behaviour |
 | --- | --- | --- |
@@ -299,7 +295,7 @@ mutation already see it.
 
 | Builtin or method | Returns | Behaviour |
 | --- | --- | --- |
-| `create(tag)` / `document.create(tag)` | `Node` | Create a detached element. The handle is valid for the rest of the tick; attach it before the tick ends. |
+| `document.create(tag)` | `Node` | Create a detached element. The handle is valid for the rest of the tick; attach it before the tick ends. |
 | `Node.clone_deep()` | `Node` | Deep-clone the subtree into a fresh detached element. |
 | `Node.set_attr(name, value)` | `Node` | Set an attribute. `id`, `class`, `text`, and `disabled` route to their typed component; anything else lands in the attribute map. |
 | `Node.remove_attr(name)` | `Node` | Remove an attribute. |
@@ -372,7 +368,7 @@ pointer that unbinds when called.
 | `Node.request_pointer_lock()` | | Lock the pointer to this element: the cursor hides and stays put, and pointer moves carry the motion. Granted only to the focused element, during or just after a key or button press; `pointerlockchange` or `pointerlockerror` on the element answers. |
 
 ```rhai
-let off = get_by_id("save").on("click", |e| {
+let off = document.get_by_id("save").on("click", |e| {
     e.prevent_default();
     print(e.event_type());
 });
@@ -615,8 +611,8 @@ This host has no file, process, download or archive functions; those are
 candela's standard library (see
 [candela scripting](scripting-candela.md#files-programs-downloads-and-archives)).
 
-A menu's items are elements: `get_by_id` finds one before the menu first
-opens, `create("menuitem")` with `append` or `insert_before` adds one, `remove`
+A menu's items are elements: `document.get_by_id` finds one before the menu
+first opens, `document.create("menuitem")` with `append` or `insert_before` adds one, `remove`
 takes one out, and `set_attr` changes its `label`, `accel` and `disabled`.
 
 ## Styling and theming
