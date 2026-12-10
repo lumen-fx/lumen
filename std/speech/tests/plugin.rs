@@ -119,7 +119,7 @@ fn on_start() {
     let first = speech::speak("Hello there", {"voice": "Alex", "rate": "1.5", "pitch": "0.5", "volume": "0.8"});
     let second = speech::speak("Second", {"rate": 0.9, "volume": 1.0});
     lumen::signal_set("ids", string(first) + "," + string(second));
-    lumen::signal_set_bool("speaking", speech::is_speaking());
+    signal<bool>("speaking").set(speech::is_speaking());
     let voices = speech::voices();
     let voice = voices[0] as {string: any};
     lumen::signal_set("voice", string(voice["name"]) + " " + string(voice["lang"]) + " " + string(voice["id"]));
@@ -134,12 +134,12 @@ fn on_speech_start(id: string) {
 
 fn on_speech_end(id: string, finished: bool) {
     lumen::signal_set("ended", id + " " + string(finished));
-    lumen::signal_set_bool("speaking_after", speech::is_speaking());
+    signal<bool>("speaking_after").set(speech::is_speaking());
     if id == "1" {
         lumen::signal_set("ended_first", string(finished));
     }
     if speech::is_speaking() == false {
-        lumen::signal_set_bool("reading", false);
+        signal<bool>("reading").set(false);
     }
 }
 

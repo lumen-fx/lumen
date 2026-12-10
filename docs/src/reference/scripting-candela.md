@@ -1660,7 +1660,7 @@ returned, so a handler tells utterances apart by it:
 ```
 fn on_speech_end(id: string, finished: bool) {
     if speech::is_speaking() == false {
-        lumen::signal_set_bool("reading", false);
+        signal<bool>("reading").set(false);
     }
 }
 ```
