@@ -740,7 +740,7 @@ fn read_aloud(text: string) {
 }
 
 fn on_speech_end(id: string, finished: bool) {
-    lumen::signal_set_bool("reading", speech::is_speaking());
+    signal<bool>("reading").set(speech::is_speaking());
 }
 ```
 
@@ -769,7 +769,7 @@ fn remember(account: string, token: string) {
 fn on_start() {
     let token = keyring::get("me@example.com");
     if token == null {
-        lumen::signal_set_bool("signed_in", false);
+        signal<bool>("signed_in").set(false);
     }
 }
 ```
