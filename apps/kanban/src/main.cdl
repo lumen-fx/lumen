@@ -29,14 +29,14 @@ fn build_view(all: any[], col: string, ql: string) -> any[] {
     return view;
 }
 
-fn all_cards() -> any[] => signal_array("cards").all() as any[];
+fn all_cards() -> any[] => signal<any[]>("cards").all();
 
 fn refresh_board() {
     let all = all_cards();
     let ql = signal<string>("search").get().lowercase();
     for col in ["backlog", "doing", "done"] {
         let view = build_view(all, col, ql);
-        signal_array("view_" + col).set(view);
+        signal<any[]>("view_" + col).set(view);
         signal<string>("count_" + col).set(string(view.len()));
     }
 }
@@ -79,7 +79,7 @@ fn save_card(id: string) {
     let tag = signal<string>("draft_tag").get();
     let col = signal<string>("draft_col").get();
     let mode = signal<string>("editor_mode").get();
-    let cards = signal_array("cards");
+    let cards = signal<any[]>("cards");
     let cur = all_cards();
 
     if mode == "edit" {
@@ -114,7 +114,7 @@ fn col_index(col: string) -> int => match col {
 
 fn move_card(key: string, dir: int) {
     let cols = ["backlog", "doing", "done"];
-    let cards = signal_array("cards");
+    let cards = signal<any[]>("cards");
     let cur = all_cards();
     let idx = find_index(cur, key);
     if idx < 0 { return; }
@@ -131,7 +131,7 @@ fn without_card(cur: any[], key: string) -> any[] =>
     cur.filter(fn(item) => field(item, "id") != key);
 
 fn delete_card(key: string) {
-    signal_array("cards").set(without_card(all_cards(), key));
+    signal<any[]>("cards").set(without_card(all_cards(), key));
     refresh_board();
 }
 
@@ -149,7 +149,7 @@ fn col_from_target(tid: string) -> string => match tid {
 fn on_drop(target_id: string, payload: string) {
     let col = col_from_target(target_id);
     if col == "" { return; }
-    let cards = signal_array("cards");
+    let cards = signal<any[]>("cards");
     let cur = all_cards();
     let idx = find_index(cur, payload);
     if idx < 0 { return; }
@@ -166,7 +166,7 @@ fn card(id: string, title: string, tag: string, col: string) -> {string: string}
     {"id": id, "title": title, "tag": tag, "col": col};
 
 fn seed_cards() {
-    signal_array("cards").set([
+    signal<any[]>("cards").set([
         card("c1", "Ship the reconciler fast-path", "feature", "done"),
         card("c2", "Popup edge-flip near viewport bottom", "bug", "done"),
         card("c3", "Grid track sizing (fr + minmax)", "feature", "doing"),

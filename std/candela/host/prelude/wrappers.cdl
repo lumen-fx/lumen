@@ -52,7 +52,7 @@ struct Event { handle: int }
 // `Signal<any>` is the dynamic slot: it reads as `any` and writes through the
 // string sink, and it is what a call with no type argument hands back, because
 // a type parameter nothing pins is `any`. There is no default value: seed a
-// cell by writing it once, as `signal_array` does.
+// cell by writing it once.
 
 struct Signal<T> { name: string }
 
@@ -110,34 +110,81 @@ impl Signal<any> {
 
 // --- Array signals ------------------------------------------------------------
 //
-// `signal_array("rows")` returns a handle to the named reactive array that
+// `signal<T[]>("rows")` is the handle to the named reactive array that
 // `<for each="rows">` renders, so a list is driven by data instead of by
-// element-by-element DOM building. The struct holds only the signal name; every
-// method calls the matching name-keyed builtin above.
+// element-by-element DOM building. The element type picks the impl below, so
+// `get` returns a `T` and `all` a `T[]` with no downcast. A record list is
+// `signal<{string: any}[]>`; `<for>` binds a record's fields by name.
 //
-// An item is a record whose fields `<for>` binds by name.
-//
-//     let rows = signal_array("rows");
+//     let rows = signal<{string: any}[]>("rows");
 //     rows.push({"id": "a", "title": "First"});
-//     let back = rows.get(0) as {string: any};
+//     let title = rows.get(0)["title"];
 //
-// Indices are zero-based. `get` and `all` return `any`; read them with the
-// `as` downcast, `v as {string: any}` or `v as any[]`. `ArraySignal` takes no
-// type argument: a record is a map whose fields each carry their own type, so
-// there is no one type for a reader to hand back.
+// Indices are zero-based, and reading past the end is a runtime error, so
+// check `len()` first; `signal<any[]>` reads a missing item as null.
+//
+// One impl per element type: candela binds an impl's type parameters to the
+// type's arguments as written, so `impl<T> Signal<T[]>` does not compile.
+// The record and `any` lists take `any` on the way in, because candela does
+// not pass a `{string: string}` map where a `{string: any}` one is declared.
 
-struct ArraySignal { name: string }
+impl Signal<int[]> {
+    fn set(self, items: int[]) => lumen::signal_array_set(self.name, items);
+    fn push(self, item: int) => lumen::signal_array_push(self.name, item);
+    fn get(self, index: int) -> int => lumen::signal_array_get(self.name, index) as int;
+    fn all(self) -> int[] => lumen::signal_array_all(self.name) as int[];
+    fn len(self) -> int => lumen::signal_array_len(self.name);
+    fn remove(self, index: int) => lumen::signal_array_remove(self.name, index);
+    fn clear(self) => lumen::signal_array_clear(self.name);
+}
 
-/// Wraps the named reactive array as an `ArraySignal`.
-fn signal_array(name: string) -> ArraySignal => ArraySignal { name };
+impl Signal<float[]> {
+    fn set(self, items: float[]) => lumen::signal_array_set(self.name, items);
+    fn push(self, item: float) => lumen::signal_array_push(self.name, item);
+    fn get(self, index: int) -> float => lumen::signal_array_get(self.name, index) as float;
+    fn all(self) -> float[] => lumen::signal_array_all(self.name) as float[];
+    fn len(self) -> int => lumen::signal_array_len(self.name);
+    fn remove(self, index: int) => lumen::signal_array_remove(self.name, index);
+    fn clear(self) => lumen::signal_array_clear(self.name);
+}
 
-impl ArraySignal {
-    fn set(self, items) => lumen::signal_array_set(self.name, items);
-    fn push(self, item) => lumen::signal_array_push(self.name, item);
-    fn get(self, index) => lumen::signal_array_get(self.name, index);
-    fn all(self) => lumen::signal_array_all(self.name);
-    fn len(self) => lumen::signal_array_len(self.name);
-    fn remove(self, index) => lumen::signal_array_remove(self.name, index);
+impl Signal<bool[]> {
+    fn set(self, items: bool[]) => lumen::signal_array_set(self.name, items);
+    fn push(self, item: bool) => lumen::signal_array_push(self.name, item);
+    fn get(self, index: int) -> bool => lumen::signal_array_get(self.name, index) as bool;
+    fn all(self) -> bool[] => lumen::signal_array_all(self.name) as bool[];
+    fn len(self) -> int => lumen::signal_array_len(self.name);
+    fn remove(self, index: int) => lumen::signal_array_remove(self.name, index);
+    fn clear(self) => lumen::signal_array_clear(self.name);
+}
+
+impl Signal<string[]> {
+    fn set(self, items: string[]) => lumen::signal_array_set(self.name, items);
+    fn push(self, item: string) => lumen::signal_array_push(self.name, item);
+    fn get(self, index: int) -> string => lumen::signal_array_get(self.name, index) as string;
+    fn all(self) -> string[] => lumen::signal_array_all(self.name) as string[];
+    fn len(self) -> int => lumen::signal_array_len(self.name);
+    fn remove(self, index: int) => lumen::signal_array_remove(self.name, index);
+    fn clear(self) => lumen::signal_array_clear(self.name);
+}
+
+impl Signal<{string: any}[]> {
+    fn set(self, items: any) => lumen::signal_array_set(self.name, items);
+    fn push(self, item: any) => lumen::signal_array_push(self.name, item);
+    fn get(self, index: int) -> {string: any} => lumen::signal_array_get(self.name, index) as {string: any};
+    fn all(self) -> {string: any}[] => lumen::signal_array_all(self.name) as {string: any}[];
+    fn len(self) -> int => lumen::signal_array_len(self.name);
+    fn remove(self, index: int) => lumen::signal_array_remove(self.name, index);
+    fn clear(self) => lumen::signal_array_clear(self.name);
+}
+
+impl Signal<any[]> {
+    fn set(self, items: any) => lumen::signal_array_set(self.name, items);
+    fn push(self, item: any) => lumen::signal_array_push(self.name, item);
+    fn get(self, index: int) -> any => lumen::signal_array_get(self.name, index) as any;
+    fn all(self) -> any[] => lumen::signal_array_all(self.name) as any[];
+    fn len(self) -> int => lumen::signal_array_len(self.name);
+    fn remove(self, index: int) => lumen::signal_array_remove(self.name, index);
     fn clear(self) => lumen::signal_array_clear(self.name);
 }
 

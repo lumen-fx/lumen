@@ -22,7 +22,7 @@ cargo run -p lumenc -- run apps/notes
   is candela calling a bundled C library on the host runtime.
 - **Element-wise DOM lists** - the sidebar note list and the preview blocks
   are built element by element with `document::create` and `append`, not with
-  `<for>` or `signal_array`. Per-row layout lives in CSS classes.
+  `<for>` or an array signal. Per-row layout lives in CSS classes.
 - **Event-driven live preview** - the editor's input event (`on_text_input`)
   writes the new text back into the current note and rebuilds the preview and
   sidebar. There is no tick watcher.

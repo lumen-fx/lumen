@@ -86,7 +86,7 @@ fn on_ready() {
         {"id": "a", "title": "Alpha"},
         {"id": "b", "title": "Beta"}
     ];
-    signal_array("rows").set(rows);
+    signal<{string: any}[]>("rows").set(rows);
     lumen::mount(App());
     lumen::mount(Wrap());
 }

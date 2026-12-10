@@ -193,7 +193,7 @@ mod pipeline_integration_tests {
             {"id": "2", "label": "beta"},
             {"id": "3", "label": "gamma"}
         ];
-        signal_array("todos").set(todos);
+        signal<{string: any}[]>("todos").set(todos);
     }
     fn main() {}
   ]]></script>
@@ -227,7 +227,7 @@ mod pipeline_integration_tests {
         }
     }
 
-    /// A record the way a script's `signal_array(...).set(...)` delivers it.
+    /// A record the way a script's `signal<{string: any}[]>(..).set(..)` delivers it.
     fn record(pairs: &[(&str, &str)]) -> lumen_core::signals::ArrayItem {
         pairs
             .iter()
@@ -236,7 +236,7 @@ mod pipeline_integration_tests {
     }
 
     /// Replace an array signal through the command every script host
-    /// sends for `signal_array(name).set(items)`, then tick once.
+    /// sends for `signal<{string: any}[]>(name).set(items)`, then tick once.
     fn set_rows(app: &mut App, items: Vec<lumen_core::signals::ArrayItem>) {
         use bevy_ecs::message::Messages;
         use lumen_script::runtime::ScriptCommandEvent;
@@ -430,7 +430,7 @@ mod pipeline_integration_tests {
             {"id": "1", "label": "alpha"},
             {"id": "2", "label": "beta"}
         ];
-        signal_array("todos").set(todos);
+        signal<{string: any}[]>("todos").set(todos);
     }
     fn main() {}
   ]]></script>
@@ -629,17 +629,17 @@ mod pipeline_integration_tests {
   <button id="add" text="Add" />
   <button id="add2" text="Add too" />
   <label id="n" bind-text="n" />
-  <script>
+  <script><![CDATA[
     import "lumen.cdl";
     fn count_items(items: any) { return string((items as any[]).len()) + " items"; }
     fn on_start() {
         let items = ["a"];
-        signal_array("items").set(items);
+        signal<string[]>("items").set(items);
         lumen::derive("n", ["items"], "count_items");
     }
-    fn on_click(id: string) { signal_array("items").push("b"); }
+    fn on_click(id: string) { signal<string[]>("items").push("b"); }
     fn main() {}
-  </script>
+  ]]></script>
 </root>
 "#;
 

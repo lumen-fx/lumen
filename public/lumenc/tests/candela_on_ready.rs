@@ -143,7 +143,7 @@ fn on_start() {
     signal<string>("page").set("a");
     signal<bool>("flag").set(true);
     let rows = [{"id": "a", "title": "Alpha"}, {"id": "b", "title": "Beta"}];
-    signal_array("rows").set(rows);
+    signal<{string: any}[]>("rows").set(rows);
 }
 fn on_ready() {
     let a = document::get_by_id("chips");
