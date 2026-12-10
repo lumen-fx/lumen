@@ -189,15 +189,15 @@ fn a_script_changes_a_menu_s_items() {
         Some(
             r#"import "lumen.cdl";
 fn on_ready() {
-    let menu = get_by_id("file");
-    let recent = create("menuitem");
+    let menu = document::get_by_id("file");
+    let recent = document::create("menuitem");
     recent.set_id("recent");
     recent.set_attr("label", "Open Recent");
-    menu.insert_before(recent, get_by_id("close"));
-    get_by_id("open").set_attr("accel", "CommandOrControl+O");
-    get_by_id("quit").set_attr("label", "Exit");
-    get_by_id("close").remove();
-    lumen::signal_set("found", string(menu.valid()));
+    menu.insert_before(recent, document::get_by_id("close"));
+    document::get_by_id("open").set_attr("accel", "CommandOrControl+O");
+    document::get_by_id("quit").set_attr("label", "Exit");
+    document::get_by_id("close").remove();
+    signal<string>("found").set(string(menu.valid()));
 }
 fn main() {}
 "#,

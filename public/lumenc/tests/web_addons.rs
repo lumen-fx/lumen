@@ -210,7 +210,7 @@ fn check_names_the_target_a_web_only_call_breaks() {
     // The add-on call, with no condition keeping it out of the desktop build.
     std::fs::write(
         app.join("src/main.cdl"),
-        "import \"lumen.cdl\";\nfn on_start() { lumen::signal_set(\"side\", greet::hello(\"web\")); }\nfn main() {}\n",
+        "import \"lumen.cdl\";\nfn on_start() { signal<string>(\"side\").set(greet::hello(\"web\")); }\nfn main() {}\n",
     )
     .expect("write the script");
     let output = Command::new(env!("CARGO_BIN_EXE_lumenc"))

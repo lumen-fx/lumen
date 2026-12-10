@@ -434,7 +434,7 @@ import "lumen.cdl";
 fn on_start() {
     native::control();
     let xs = ["only"];
-    let i = lumen::signal_get_int("never-set") + 5;
+    let i = signal<int>("never-set").get() + 5;
     native::report(xs[i]);
 }
 

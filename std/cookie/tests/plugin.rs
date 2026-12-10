@@ -91,10 +91,10 @@ fn on_start() {{
 fn on_http(tag: string, response: any) {{
     let r = response as {{string: any}};
     if tag == "login" {{
-        lumen::signal_set("read", string(cookie::get("sid")));
+        signal<string>("read").set(string(cookie::get("sid")));
         lumen::http({{"url": "http://127.0.0.1:{port}/me", "tag": "me"}});
     }} else {{
-        lumen::signal_set("echoed", r["body"] as string);
+        signal<string>("echoed").set(r["body"] as string);
     }}
 }}
 

@@ -402,13 +402,13 @@ fn a_resize_moves_a_grid_to_its_new_column_count() {
 
 const RANGE_CANDELA: &str = r#"import "lumen.cdl";
 fn on_range(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
+    let detail = event(ev).detail() as {string: any};
     let first = detail["first"] as int;
     let last = detail["last"] as int;
-    lumen::signal_set("candela_range", string(first) + ":" + string(last));
+    signal<string>("candela_range").set(string(first) + ":" + string(last));
 }
 fn on_ready() {
-    lumen::event_on(lumen::node_get_by_id("assets"), "rangechange", "on_range");
+    document::get_by_id("assets").on("rangechange", "on_range");
 }
 fn main() {}
 "#;

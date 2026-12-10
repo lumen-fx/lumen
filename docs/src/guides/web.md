@@ -397,7 +397,7 @@ fn on_ready() {
 }
 
 fn on_echo(tag: string, value: any) {
-    lumen::signal_set("greeting", string(value));
+    signal<string>("greeting").set(string(value));
 }
 ```
 

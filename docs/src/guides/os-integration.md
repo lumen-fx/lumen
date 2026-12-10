@@ -6,9 +6,11 @@ drag and drop, opening links, keeping the machine awake, recent files,
 autostart, single-instance launches, and audio. Some of these are markup, the
 rest are script calls with a callback.
 
-Examples here are written in Rhai. Lua uses the same names with Lua syntax;
+Examples here are written in Rhai. Lua uses the same names with Lua syntax.
 candela puts them in the `lumen` namespace, so `notify(...)` becomes
-`lumen::notify(...)`. Full per-host signatures are in the
+`lumen::notify(...)`, and reaches the document through `document::`, so
+`document.get_by_id(...)` becomes `document::get_by_id(...)`. Full per-host signatures
+are in the
 [candela](../reference/scripting-candela.md),
 [Rhai](../reference/scripting-rhai.md), and
 [Lua](../reference/scripting-lua.md) references.
@@ -92,7 +94,7 @@ on every platform:
 fn handle_open_menu(ev) { open_menu("actions"); }
 
 fn on_ready() {
-    get_by_id("open-actions-menu").on("click", Fn("handle_open_menu"));
+    document.get_by_id("open-actions-menu").on("click", Fn("handle_open_menu"));
     on("menu", "rename", "handle_menu_action");
     on("menu", "delete", "handle_menu_action");
 }
@@ -114,14 +116,14 @@ calls you use for any element:
 import "lumen.cdl";
 
 fn add_layout(id: string, name: string) {
-    let item = create("menuitem");
+    let item = document::create("menuitem");
     item.set_id("layout-" + id);
     item.set_attr("label", name);
-    get_by_id("window").append(item);
+    document::get_by_id("window").append(item);
 }
 
 fn rename_layout(id: string, name: string) {
-    get_by_id("layout-" + id).set_attr("label", name);
+    document::get_by_id("layout-" + id).set_attr("label", name);
 }
 
 fn main() {}
@@ -169,11 +171,11 @@ import "lumen.cdl";
 fn show_canvas_menu(ev: int) {
     let e = event(ev);
     e.prevent_default();
-    lumen::open_menu_at("canvas-menu", e.client_x(), e.client_y());
+    document::get_by_id("canvas-menu").open_menu_at(e.client_x(), e.client_y());
 }
 
 fn on_ready() {
-    get_by_id("canvas").on("contextmenu", "show_canvas_menu");
+    document::get_by_id("canvas").on("contextmenu", "show_canvas_menu");
 }
 
 fn main() {}
@@ -398,7 +400,7 @@ Every dialog call takes a `tag` you choose, and the answer comes back on a
 callback carrying that tag:
 
 ```rhai
-fn on_ready() { get_by_id("open").on("click", Fn("handle_open")); }
+fn on_ready() { document.get_by_id("open").on("click", Fn("handle_open")); }
 
 fn handle_open(ev) { pick_file("import"); }
 
@@ -433,8 +435,8 @@ For clipboard text under your own control:
 
 ```rhai
 fn on_ready() {
-    get_by_id("copy").on("click", Fn("handle_copy"));
-    get_by_id("paste").on("click", Fn("handle_paste"));
+    document.get_by_id("copy").on("click", Fn("handle_copy"));
+    document.get_by_id("paste").on("click", Fn("handle_paste"));
 }
 
 fn handle_copy(ev) { clipboard_write("copied from Lumen"); }
@@ -481,7 +483,7 @@ failure logs to stderr.
 While a long job runs, hold off the screensaver and system sleep:
 
 ```rhai
-fn on_ready() { get_by_id("export").on("click", Fn("start_export")); }
+fn on_ready() { document.get_by_id("export").on("click", Fn("start_export")); }
 
 fn start_export(ev)  { keep_awake("export", "Exporting video"); }
 
@@ -521,7 +523,7 @@ under the platform's user-data directory, the same root `data_dir()` uses.
 
 ```rhai
 fn on_ready() {
-    get_by_id("autostart-toggle").on("click", Fn("handle_toggle"));
+    document.get_by_id("autostart-toggle").on("click", Fn("handle_toggle"));
     query_autostart("startup-toggle");
 }
 
@@ -620,18 +622,18 @@ scrolling included:
 
 ```rust
 fn on_viewport_drop(ev: int) {
-    let path = lumen::event_get_data(ev, "application/x-asset");
-    place_asset(path, lumen::event_x(ev), lumen::event_y(ev));
+    let e = event(ev);
+    let path = e.get_data("application/x-asset");
+    place_asset(path, e.x(), e.y());
 }
 fn on_ready() {
-    lumen::event_on(lumen::node_get_by_id("viewport"), "drop", "on_viewport_drop");
+    document::get_by_id("viewport").on("drop", "on_viewport_drop");
 }
 ```
 
-`lumen::event_types(ev)` lists the types a drag carries. A `dragstart` handler
-can add more with `lumen::event_set_data(ev, type, value)`, and a target's
-`accept` list sees them; its `prevent_default` cancels the drag. Rhai and Lua
-spell these `e.types()`, `e.get_data(type)` and `e.set_data(type, value)`.
+`e.types()` lists the types a drag carries. A `dragstart` handler can add more
+with `e.set_data(type, value)`, and a target's `accept` list sees them; its
+`prevent_default` cancels the drag. Rhai and Lua use the same method names.
 
 Two global functions are the short form, the way `on_click` sits beside
 `click`. They receive the payload's `text/plain` value, or its only value when
@@ -658,7 +660,7 @@ carrying `text/uri-list`, and `on_drop` receives the same uri:
 
 ```rust
 fn on_zone_drop(ev: int) {
-    lumen::signal_set("dropped", lumen::event_get_data(ev, "text/uri-list"));
+    signal<string>("dropped").set(event(ev).get_data("text/uri-list"));
 }
 ```
 
@@ -690,7 +692,7 @@ One track plays at a time:
 ```rhai
 fn on_ready() {
     audio_play("music/track.ogg");
-    get_by_id("pause").on("click", Fn("handle_pause"));
+    document.get_by_id("pause").on("click", Fn("handle_pause"));
 }
 
 fn handle_pause(ev) { audio_pause(); }

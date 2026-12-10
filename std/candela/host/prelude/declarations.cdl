@@ -87,6 +87,10 @@ host "lumen" {
     fn node_query(selector: string) -> int[];
     fn node_get_by_id(id: string) -> int;
     fn node_document() -> int;
+    fn node_focused() -> int;
+    fn node_hovered() -> int;
+    fn node_pointer_lock_element() -> int;
+    fn exit_pointer_lock();
     fn node_parent(node: int) -> int;
     fn node_first_child(node: int) -> int;
     fn node_last_child(node: int) -> int;
@@ -232,18 +236,6 @@ host "history" {
     fn back();
     fn forward();
     fn go(delta: int);
-}
-
-host "document" {
-    // Registered by the candela host itself.
-    fn root() -> int;
-    fn query(selector: string) -> int[];
-    fn get_by_id(id: string) -> int;
-    fn focused() -> int;
-    fn hovered() -> int;
-    fn create(tag: string) -> int;
-    fn exit_pointer_lock();
-    fn pointer_lock_element() -> int;
 }
 
 host "app" {

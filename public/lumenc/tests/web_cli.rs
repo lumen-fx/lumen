@@ -751,7 +751,8 @@ fn a_component_inside_a_for_is_reported_once() {
          </for>\n  <script src=\"main.cdl\" />\n</root>\n",
         "import \"lumen.cdl\";\n\nfn Row(label) {\n    let t = string(label);\n    return \
          lmn!(<label text=\"{t}\" />);\n}\n\nfn on_start() {\n    \
-         lumen::signal_array_set(\"rows\", [{\"id\": \"a\", \"label\": \"Alpha\"}]);\n}\
+         let rows = [{\"id\": \"a\", \"label\": \"Alpha\"}];\n    \
+         signal_array(\"rows\").set(rows);\n}\
          \n\nfn main() {}\n",
     );
 
@@ -1394,9 +1395,9 @@ fn app_that_publishes_on_start(scratch: &Path) -> PathBuf {
     std::fs::write(
         app.join("src").join("main.cdl"),
         "import \"lumen.cdl\";\n\nfn main() {}\n\nfn on_start() {\n    \
-         lumen::signal_set(\"loaded\", \"true\");\n    lumen::signal_array_set(\"todos\", \
+         signal<string>(\"loaded\").set(\"true\");\n    let todos = \
          [\n        {\"id\": \"1\", \"title\": \"written by the app\"},\n        {\"id\": \"2\", \
-         \"title\": \"and so was this\"}\n    ]);\n}\n",
+         \"title\": \"and so was this\"}\n    ];\n    signal_array(\"todos\").set(todos);\n}\n",
     )
     .expect("write the script");
     std::fs::write(

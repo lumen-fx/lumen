@@ -546,7 +546,7 @@ fn page_current_reads_the_active_page() {
         dir.join("src").join("main.cdl"),
         "import \"lumen.cdl\";\n\
          fn on_ready() { let key = lumen::page_current(); \
-         lumen::signal_set(\"seen\", key); }\n\
+         signal<string>(\"seen\").set(key); }\n\
          fn main() {}\n",
     )
     .unwrap();

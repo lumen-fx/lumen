@@ -268,14 +268,21 @@ pub fn prepare(
     }
 }
 
-/// Whether `source` already opens a `host "<ns>"` block of its own.
+/// Whether `source` already claims the namespace `ns`: it opens a
+/// `host "<ns>"` block, or it declares a struct of that name, whose
+/// receiverless functions a call reaches as `<ns>::f()`. The prelude's
+/// `window` and `document` are such structs.
 ///
 /// A `//` comment is not code, so a namespace named in one does not count. The
 /// smoke fixture describes the block it does not write, and a plain search of
 /// the text reads that sentence as the declaration.
 pub fn declares_namespace(source: &str, ns: &str) -> bool {
-    let needle = format!("host \"{ns}\"");
-    source.lines().any(|line| code_of(line).contains(&needle))
+    let host = format!("host \"{ns}\"");
+    let strukt = format!("struct {ns} {{");
+    source.lines().any(|line| {
+        let code = code_of(line);
+        code.contains(&host) || code.contains(&strukt)
+    })
 }
 
 /// The part of `line` ahead of its `//` comment.

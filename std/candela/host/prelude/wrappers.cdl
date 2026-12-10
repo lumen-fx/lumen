@@ -115,14 +115,10 @@ impl Signal<any> {
 // element-by-element DOM building. The struct holds only the signal name; every
 // method calls the matching name-keyed builtin above.
 //
-// An item is a record whose fields `<for>` binds by name. Bind the record to a
-// variable first: a collection literal written directly in a call to a
-// script-level function trips a candela compiler bug, while the same literal
-// passed to a `lumen::` host function is fine.
+// An item is a record whose fields `<for>` binds by name.
 //
 //     let rows = signal_array("rows");
-//     let first = {"id": "a", "title": "First"};
-//     rows.push(first);
+//     rows.push({"id": "a", "title": "First"});
 //     let back = rows.get(0) as {string: any};
 //
 // Indices are zero-based. `get` and `all` return `any`; read them with the
@@ -145,7 +141,8 @@ impl ArraySignal {
     fn clear(self) => lumen::signal_array_clear(self.name);
 }
 
-/// Wraps a raw node handle (e.g. the return of `lumen::node_spawn(...)`) as a `Node`.
+/// Wraps a raw node handle (an `lmn!` block's return value, or an id a host
+/// function hands back) as a `Node`.
 fn node(handle: int) -> Node => Node { handle };
 
 /// Wraps a raw event id (the value an event handler receives as its argument)
@@ -155,20 +152,41 @@ fn event(handle: int) -> Event => Event { handle };
 /// Wraps every handle in `handles` as a `Node`, preserving order.
 fn wrap_nodes(handles: int[]) -> Node[] => handles.map(node);
 
-// -- Node construction / lookup (there is no existing node to call these on) --
+// -- The document: lookup and construction --------------------------------------
+//
+// `document::root()`, `document::get_by_id(id)` and the rest read like the
+// browser's `document` object and hand out wrapped nodes. `document` is a
+// struct only so its receiverless functions are called by that path; nothing
+// builds a value of it.
 
-/// Creates a detached `tag` element and returns it, wrapped.
-fn create(tag: string) -> Node => node(lumen::node_spawn(tag));
+struct document { unused: int }
 
-/// Looks up an element by its `id` attribute. Returns a `Node` with handle 0
-/// when nothing matches; check with `.exists()`.
-fn get_by_id(id: string) -> Node => node(lumen::node_get_by_id(id));
+impl document {
+    /// The document root.
+    fn root() -> Node => node(lumen::node_document());
 
-/// The document root, wrapped.
-fn document_node() -> Node => node(lumen::node_document());
+    /// Looks up an element by its `id` attribute. Returns a `Node` with handle
+    /// 0 when nothing matches; check with `.exists()`.
+    fn get_by_id(id: string) -> Node => node(lumen::node_get_by_id(id));
 
-/// Every element matching a CSS-style selector, wrapped.
-fn query(selector: string) -> Node[] => wrap_nodes(lumen::node_query(selector));
+    /// Every element matching a CSS-style selector, in document order.
+    fn query(selector: string) -> Node[] => wrap_nodes(lumen::node_query(selector));
+
+    /// Creates a detached `tag` element.
+    fn create(tag: string) -> Node => node(lumen::node_spawn(tag));
+
+    /// The element that holds keyboard focus; handle 0 when none does.
+    fn focused() -> Node => node(lumen::node_focused());
+
+    /// The innermost element under the pointer; handle 0 when none is.
+    fn hovered() -> Node => node(lumen::node_hovered());
+
+    /// The element holding pointer lock; handle 0 when none does.
+    fn pointer_lock_element() -> Node => node(lumen::node_pointer_lock_element());
+
+    /// Releases pointer lock.
+    fn exit_pointer_lock() => lumen::exit_pointer_lock();
+}
 
 impl Node {
     // -- tree read side --
@@ -217,6 +235,14 @@ impl Node {
     fn z_index(self) => lumen::node_z_index(self.handle);
     fn classes(self) => lumen::node_classes(self.handle);
     fn components(self) => lumen::node_components(self.handle);
+    fn component(self, name) => lumen::node_component(self.handle, name);
+    fn rect(self) => lumen::node_rect(self.handle);
+    fn content_rect(self) => lumen::node_content_rect(self.handle);
+    fn scroll(self) => lumen::node_scroll(self.handle);
+    fn inline_style(self) => lumen::node_inline_style(self.handle);
+    fn attrs(self) => lumen::node_attrs(self.handle);
+    fn entity_id(self) => lumen::node_entity_id(self.handle);
+    fn matched_rules(self) => lumen::matched_rules(self.handle);
     fn outer_markup(self) => lumen::node_outer_markup(self.handle);
     fn inner_markup(self) => lumen::node_inner_markup(self.handle);
 
@@ -236,6 +262,15 @@ impl Node {
 
     // -- pointer lock --
     fn request_pointer_lock(self) => lumen::node_request_pointer_lock(self.handle);
+
+    // -- popovers and menus: the host functions take the element's id, so the
+    // node needs an `id` attribute --
+    fn show_popover(self) => lumen::show_popover(lumen::node_id(self.handle));
+    fn hide_popover(self) => lumen::hide_popover(lumen::node_id(self.handle));
+    fn toggle_popover(self) => lumen::toggle_popover(lumen::node_id(self.handle));
+    fn open_menu(self) => lumen::open_menu(lumen::node_id(self.handle));
+    fn open_menu_at(self, x, y) => lumen::open_menu_at(lumen::node_id(self.handle), x, y);
+    fn close_menu(self) => lumen::close_menu(lumen::node_id(self.handle));
 }
 
 impl Event {
@@ -283,14 +318,14 @@ impl Event {
 }
 
 // Element-wise row building helper. On the precompiled (AOT) path the
-// from-source markup parser is absent, so node_set_inner_markup is a no-op and
-// lists are built node by node. lm_append spawns a `tag` element, gives it a
-// class and text, appends it under `parent`, and returns the new node id, so a
+// from-source markup parser is absent, so `set_inner_markup` is a no-op and
+// lists are built node by node. `lm_append` creates a `tag` element, gives it a
+// class and text, appends it under `parent`, and returns the new node, so a
 // row is one call instead of five. Pass "" for cls or text to skip that step.
-fn lm_append(parent: int, tag: string, cls: string, text: string) {
-    let e = lumen::node_spawn(tag);
-    if cls != "" { lumen::node_class_add(e, cls); }
-    if text != "" { lumen::node_set_text(e, text); }
-    lumen::node_append(parent, e);
+fn lm_append(parent: Node, tag: string, cls: string, text: string) -> Node {
+    let e = document::create(tag);
+    if cls != "" { e.add_class(cls); }
+    if text != "" { e.set_text(text); }
+    parent.append(e);
     return e;
 }

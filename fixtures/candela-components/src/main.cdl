@@ -82,10 +82,11 @@ fn Wrap() {
 }
 
 fn on_ready() {
-    lumen::signal_array_set("rows", [
+    let rows = [
         {"id": "a", "title": "Alpha"},
         {"id": "b", "title": "Beta"}
-    ]);
+    ];
+    signal_array("rows").set(rows);
     lumen::mount(App());
     lumen::mount(Wrap());
 }

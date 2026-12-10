@@ -21,7 +21,7 @@ cargo run -p lumenc -- run apps/notes
   `md_class` / `md_text` per line to get each block's CSS class and text. This
   is candela calling a bundled C library on the host runtime.
 - **Element-wise DOM lists** - the sidebar note list and the preview blocks
-  are built element by element with `node_spawn` and `node_append`, not with
+  are built element by element with `document::create` and `append`, not with
   `<for>` or `signal_array`. Per-row layout lives in CSS classes.
 - **Event-driven live preview** - the editor's input event (`on_text_input`)
   writes the new text back into the current note and rebuilds the preview and

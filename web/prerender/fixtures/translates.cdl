@@ -5,6 +5,6 @@ import "lumen.cdl";
 fn main() {}
 
 fn on_start() {
-    lumen::signal_set("greeting", lumen::t("greeting"));
-    lumen::signal_set("running_in", lumen::locale());
+    signal<string>("greeting").set(lumen::t("greeting"));
+    signal<string>("running_in").set(lumen::locale());
 }

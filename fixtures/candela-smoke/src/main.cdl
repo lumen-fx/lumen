@@ -1,5 +1,5 @@
 // candela host smoke script. One `import "lumen.cdl";` pulls in the entire
-// Lumen host surface (signal_set / on / ...); no hand-declared
+// Lumen host surface (signals / on / ...); no hand-declared
 // `host "lumen" { ... }` block needed. The CandelaHost splices the prelude in.
 
 import "lumen.cdl";
@@ -7,22 +7,22 @@ import "lumen.cdl";
 // on_start runs once at load: seed the `greeting` signal (a `bind-text`
 // label mirrors it) and route clicks on `bump` to `handle_bump`.
 fn on_start() {
-    lumen::signal_set("greeting", "candela host - ready");
+    signal<string>("greeting").set("candela host - ready");
     lumen::on("click", "bump", "handle_bump");
 }
 
 // Per-id click handler: the runtime dispatches with the element id string.
 fn handle_bump(id: string) {
-    lumen::signal_set("greeting", "candela host - clicked");
+    signal<string>("greeting").set("candela host - clicked");
 }
 
 fn on_command(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
+    let detail = event(ev).detail() as {string: any};
     if detail["id"] as string == "close-window" { window::close(); }
 }
 
 fn on_ready() {
-    lumen::event_on(lumen::node_document(), "command", "on_command");
+    document::root().on("command", "on_command");
 }
 
 fn main() {}

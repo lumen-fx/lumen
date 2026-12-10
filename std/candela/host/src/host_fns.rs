@@ -97,7 +97,8 @@ pub const RESIDUAL_DECLARATIONS: &[(&str, &str)] = &[
         "fn derive(name: string, inputs: string[], handler: string);",
     ),
     // The web namespaces (section 4.8) are their own host blocks; an app
-    // reaches them as `window::set_title(..)`, `document::get_by_id(..)`.
+    // reaches them as `window::set_title(..)`. `document::` is the prelude's
+    // own struct over the `node_*` lookups, so it hands out `Node` values.
     ("window", "fn set_href(href: string);"),
     ("window", "fn href() -> string;"),
     ("window", "fn reload();"),
@@ -113,14 +114,6 @@ pub const RESIDUAL_DECLARATIONS: &[(&str, &str)] = &[
     ("history", "fn back();"),
     ("history", "fn forward();"),
     ("history", "fn go(delta: int);"),
-    ("document", "fn root() -> int;"),
-    ("document", "fn query(selector: string) -> int[];"),
-    ("document", "fn get_by_id(id: string) -> int;"),
-    ("document", "fn focused() -> int;"),
-    ("document", "fn hovered() -> int;"),
-    ("document", "fn create(tag: string) -> int;"),
-    ("document", "fn exit_pointer_lock();"),
-    ("document", "fn pointer_lock_element() -> int;"),
     ("app", "fn quit();"),
 ];
 
@@ -840,14 +833,6 @@ fn arg_value(args: &[Value], idx: usize) -> ScriptValue {
         .map_or(ScriptValue::Unit, candela_value_to_script)
 }
 
-/// Intern a packed handle back into a candela `int` id (`0` for none).
-fn cd_packed_to_id(packed: u64) -> i64 {
-    match lumen_core::node::NodeHandle::unpack(packed) {
-        Some(h) => lumen_core::node::intern_node(h.entity, h.generation) as i64,
-        None => 0,
-    }
-}
-
 /// Resolve a candela `int` id to its raw packed bits (a live handle OR a
 /// reserved spawn token), for the mutation surface.
 fn cd_id_to_raw(id: i64) -> Option<u64> {
@@ -919,14 +904,11 @@ fn register_event_bindings<S: HostFnSink>(engine: &mut S, r: &Registries) {
     }
 }
 
-/// Register the `window` / `document` / `history` / `app` namespaces
-/// (section 4.8) for candela. Unlike per-node handles, candela namespaces
-/// (`window.set_href(..)`) compile today, so these bind natively. Each is a
-/// separate host namespace the app declares with its own `host "..." { ... }`
-/// block.
+/// Register the `window` / `history` / `app` namespaces (section 4.8) for
+/// candela. Each is a separate host namespace the app declares with its own
+/// `host "..." { ... }` block. `document::` is not among them: the prelude
+/// declares it over the `node_*` lookups so it hands out `Node` values.
 fn register_web_namespaces<S: HostFnSink>(engine: &mut S, r: &Registries) {
-    use lumen_script::node_query;
-
     // window navigation + state.
     engine.register_host_fn("window", "set_href", |path: String| {
         lumen_core::nav::navigate(path);
@@ -1014,45 +996,6 @@ fn register_web_namespaces<S: HostFnSink>(engine: &mut S, r: &Registries) {
             }
         }
     });
-
-    // document entry points.
-    engine.register_host_fn("document", "root", || -> i64 {
-        node_query::run_document().map(cd_packed_to_id).unwrap_or(0)
-    });
-    engine.register_host_fn("document", "query", |selector: String| -> Vec<i64> {
-        node_query::run_query(&selector)
-            .map(|q| q.nodes.iter().map(|&p| cd_packed_to_id(p)).collect())
-            .unwrap_or_default()
-    });
-    engine.register_host_fn("document", "get_by_id", |id: String| -> i64 {
-        node_query::run_get_by_id(&id)
-            .map(cd_packed_to_id)
-            .unwrap_or(0)
-    });
-    engine.register_host_fn("document", "focused", || -> i64 {
-        node_query::focused_node().map(cd_packed_to_id).unwrap_or(0)
-    });
-    engine.register_host_fn("document", "hovered", || -> i64 {
-        node_query::hovered_node().map(cd_packed_to_id).unwrap_or(0)
-    });
-    engine.register_host_fn("document", "exit_pointer_lock", || {
-        lumen_script::event::exit_pointer_lock();
-    });
-    engine.register_host_fn("document", "pointer_lock_element", || -> i64 {
-        match lumen_script::event::pointer_lock_element() {
-            0 => 0,
-            packed => cd_packed_to_id(packed),
-        }
-    });
-    {
-        let sink = r.sink.clone();
-        engine.register_host_fn("document", "create", move |tag: String| -> i64 {
-            let (handle, cmd) = node_query::build_spawn(&tag);
-            lumen_script::dom_overlay::stage(&cmd);
-            sink.lock().unwrap().push(cmd);
-            cd_intern_raw(handle)
-        });
-    }
 }
 
 /// Register the typed `signal_get_int` / `signal_set_int` pair.

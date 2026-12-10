@@ -155,36 +155,36 @@ fn markup_tabs() {
     <tab id="f-y" name="y"><label text="Y"/></tab>
   </tabs>
   <column id="host"/>
-  <script>
+  <script><![CDATA[
     import "lumen.cdl";
     fn on_change(ev: int) {
-        lumen::signal_set("changed", lumen::event_value(ev));
+        signal<string>("changed").set(event(ev).value());
     }
-    fn tab(name: string, label: string) -> int {
-        let t = lumen::node_spawn("tab");
-        lumen::node_set_id(t, "s-" + name);
-        lumen::node_set_attr(t, "name", name);
-        lumen::node_set_attr(t, "label", label);
+    fn tab(name: string, label: string) -> Node {
+        let t = document::create("tab");
+        t.set_id("s-" + name);
+        t.set_attr("name", name);
+        t.set_attr("label", label);
         return t;
     }
     fn on_ready() {
-        lumen::event_on(lumen::node_get_by_id("bound"), "change", "on_change");
-        let rows = lumen::node_get_by_id("rows-b");
+        document::get_by_id("bound").on("change", "on_change");
+        let rows = document::get_by_id("rows-b");
         for i in ["1", "2", "3"] {
-            let row = lumen::node_spawn("label");
-            lumen::node_set_id(row, "row-" + i);
-            lumen::node_set_text(row, "Row " + i);
-            lumen::node_append(rows, row);
+            let row = document::create("label");
+            row.set_id("row-" + i);
+            row.set_text("Row " + i);
+            rows.append(row);
         }
-        let s = lumen::node_spawn("tabs");
-        lumen::node_set_id(s, "built");
-        lumen::node_append(lumen::node_get_by_id("host"), s);
-        lumen::node_append(s, tab("one", "One"));
-        lumen::node_append(s, tab("two", "Two"));
-        lumen::node_append(s, tab("three", "Three"));
+        let s = document::create("tabs");
+        s.set_id("built");
+        document::get_by_id("host").append(s);
+        s.append(tab("one", "One"));
+        s.append(tab("two", "Two"));
+        s.append(tab("three", "Three"));
     }
     fn main() {}
-  </script>
+  ]]></script>
 </root>"#,
     );
 

@@ -83,20 +83,22 @@ const COUNTER: &str = r#"
   <button id="bump" text="+1" width="200px" height="40px" />
   <label id="clicks" bind-text="clicks" />
   <label id="doubles" bind-text="doubles" />
-  <script>
+  <script><![CDATA[
     import "lumen.cdl";
     fn on_start() {
-        lumen::signal_set_int("clicks", 0);
-        lumen::signal_set_int("doubles", 0);
+        signal<int>("clicks").set(0);
+        signal<int>("doubles").set(0);
     }
     fn on_click(id: string) {
-        lumen::signal_set_int("clicks", lumen::signal_get_int("clicks") + 1);
+        let clicks = signal<int>("clicks");
+        clicks.set(clicks.get() + 1);
     }
     fn on_double_click(id: string) {
-        lumen::signal_set_int("doubles", lumen::signal_get_int("doubles") + 1);
+        let doubles = signal<int>("doubles");
+        doubles.set(doubles.get() + 1);
     }
     fn main() {}
-  </script>
+  ]]></script>
 </root>
 "#;
 

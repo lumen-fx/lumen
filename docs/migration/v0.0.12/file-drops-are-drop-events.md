@@ -12,10 +12,10 @@ fn on_file_dropped(id: string, path: string) { open_image(path); }
 
 // after
 fn on_zone_drop(ev: int) {
-    open_image(lumen::event_get_data(ev, "text/uri-list"));
+    open_image(event(ev).get_data("text/uri-list"));
 }
 fn on_ready() {
-    lumen::event_on(lumen::node_get_by_id("zone"), "drop", "on_zone_drop");
+    document::get_by_id("zone").on("drop", "on_zone_drop");
 }
 ```
 
@@ -25,7 +25,7 @@ A target whose `accept` names a type other than `text/plain` used to refuse
 every in-app drag; it now takes a drag whose `drag-type` matches, and a drag
 lights `:drag-over` only on targets that take it.
 
-An event's `x` / `y` (`event_x`, `ev.x()`, `LumenEvent.local_x`) inside a
+An event's `x` / `y` (`ev.x()`, `LumenEvent.local_x`) inside a
 scrolled `<scroll>` is now measured from the element as it is painted. A
 handler that subtracted the scroll offset itself should stop doing so.
 
