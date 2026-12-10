@@ -291,8 +291,11 @@ fn relink(job: &EngineJob<'_>) -> Result<Engine, Stop> {
     let linked = kit::plan(
         &kit, &manifest, &linked_in, &selected, &library, job.out, job.out,
     )
-    .and_then(|plan| {
+    .and_then(|mut plan| {
         kit::link(&plan)?;
+        if !windows {
+            drop_unused_system_libraries(&mut plan)?;
+        }
         kit::finish(&plan, &[])
     });
     let _ = std::fs::remove_file(&exports);
@@ -323,6 +326,80 @@ fn relink(job: &EngineJob<'_>) -> Result<Engine, Stop> {
         left_out,
         unlinked: kit::unlinked(&manifest.capabilities, &selected),
     })
+}
+
+/// Link again without the system libraries the engine names but calls nothing
+/// in.
+///
+/// The recorded line asks for every system library the full engine uses, and
+/// leaving a capability out does not take its requests off the line. Under
+/// `--as-needed` LLD keeps a library only when a live section calls into it,
+/// but GNU ld, which is the `cc` default a replay runs, decides before it
+/// collects the dead sections, so a library only a left-out capability called
+/// stays in the engine's `DT_NEEDED`. The app then loads it at every start,
+/// and does not start on a machine that lacks it. A library counts as unused
+/// when it is needed by name and defines none of the engine's undefined
+/// symbols; one the driver cannot locate, or that is not a shared ELF library,
+/// stays.
+fn drop_unused_system_libraries(plan: &mut kit::Plan) -> Result<(), String> {
+    let engine = std::fs::read(plan.output())
+        .map_err(|e| format!("read {}: {e}", plan.output().display()))?;
+    let Some(needed) = elf_needed(&engine) else {
+        return Ok(());
+    };
+    let undefined = symbols(&engine)?.undefined;
+    let unused: Vec<String> = plan
+        .system_libraries()
+        .into_iter()
+        .filter(|name| {
+            let Some(library) = plan
+                .shared_library(name)
+                .and_then(|path| std::fs::read(path).ok())
+            else {
+                return false;
+            };
+            let Some(soname) = elf_soname(&library) else {
+                return false;
+            };
+            needed.contains(&soname)
+                && symbols(&library).is_ok_and(|defined| defined.defined.is_disjoint(&undefined))
+        })
+        .collect();
+    if unused.is_empty() {
+        return Ok(());
+    }
+    plan.drop_system_libraries(&unused);
+    kit::link(plan)
+}
+
+/// The `DT_NEEDED` names of a 64-bit ELF file; `None` for anything else.
+fn elf_needed(bytes: &[u8]) -> Option<BTreeSet<String>> {
+    Some(
+        elf_dynamic_strings(bytes, object::elf::DT_NEEDED)?
+            .into_iter()
+            .collect(),
+    )
+}
+
+/// The `DT_SONAME` of a 64-bit ELF shared library.
+fn elf_soname(bytes: &[u8]) -> Option<String> {
+    elf_dynamic_strings(bytes, object::elf::DT_SONAME)?
+        .into_iter()
+        .next()
+}
+
+/// The string values of every `tag` entry in an ELF file's dynamic table.
+fn elf_dynamic_strings(bytes: &[u8], tag: object::elf::DynamicTag) -> Option<Vec<String>> {
+    let file = object::read::elf::ElfFile64::<object::Endianness>::parse(bytes).ok()?;
+    let table = file.elf_dynamic_table().ok()?;
+    Some(
+        table
+            .iter()
+            .filter(|d| d.tag == tag)
+            .filter_map(|d| table.string(d).ok())
+            .map(|s| String::from_utf8_lossy(s).into_owned())
+            .collect(),
+    )
 }
 
 /// Whether the kit is the link of the engine this toolchain ships. On Linux
