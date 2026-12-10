@@ -6,8 +6,8 @@
 //! for every desktop target as `candela-std-natives-<target>.tar.gz`, checked
 //! by the release's `sha256sums.txt`, and they only load into the compiler
 //! built beside them. So the release asked for is the one the candela
-//! dependency was pinned at ([`lumen_candela_dev::CANDELA_RELEASE`]), never
-//! this `lumenc`'s own version.
+//! dependency was pinned at (read from the build's lock, see
+//! `linked_candela.rs`), never this `lumenc`'s own version.
 //!
 //! Two things read them:
 //!
@@ -58,16 +58,11 @@ pub(crate) fn asset_name(target: Target) -> String {
 }
 
 /// The candela release the libraries come from, as its tag.
-fn release() -> Result<&'static str, String> {
-    match lumen_candela_dev::CANDELA_RELEASE {
-        "" => Err(
-            "this lumenc was built without knowing which candela release it links, so it \
-             cannot fetch candela's native libraries"
-                .to_string(),
-        ),
-        tag => Ok(tag),
-    }
-}
+///
+/// The build script reads it from the lock rather than this crate naming the
+/// compiler host's crate: a reference to that crate would link it, and with it
+/// a whole second compiler, into every binary and library built on `lumenc`.
+const RELEASE: &str = env!("LUMENC_CANDELA_RELEASE");
 
 /// The libraries an app imports, as paths under `libs` without the platform
 /// extension (`std_src/net/net`), in name order.
@@ -185,7 +180,7 @@ pub(crate) fn prepare_for_compile(app: &Path, import_roots: &[PathBuf]) -> Resul
             )),
         };
     }
-    let tag = release()?;
+    let tag = RELEASE;
     let stamp = libs.join(NATIVE_ROOT).join(RELEASE_STAMP);
     let stamped = std::fs::read_to_string(&stamp).ok();
     let current = stamped.as_deref().is_none_or(|s| s.trim() == tag);
@@ -279,7 +274,7 @@ fn stage_from(
 /// license files at its root and the libraries under `libs/`. Downloaded and
 /// verified the first time, and read from the cache after that.
 fn cached(target: Target, natives: &Natives) -> Result<PathBuf, String> {
-    let tag = release()?;
+    let tag = RELEASE;
     let asset = asset_name(target);
     let fail = |why: &str| {
         format!(
@@ -683,7 +678,6 @@ mod tests {
 
     #[test]
     fn the_release_comes_from_the_pinned_dependency() {
-        let tag = release().expect("the build read the candela pin");
-        assert!(tag.starts_with('v'), "{tag}");
+        assert!(RELEASE.starts_with('v'), "{RELEASE}");
     }
 }

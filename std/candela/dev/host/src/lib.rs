@@ -78,13 +78,6 @@ pub use lumen_candela_host::{HOST_NAMESPACE, HostFnSink, LANGUAGE, NATIVE_NAMESP
 // without declaring its own dependency on it.
 pub use candela;
 
-/// The candela release this host's compiler was pinned at, as its tag
-/// (`v0.3.1`). The standard library's prebuilt native libraries are published
-/// with that release and only load into the compiler built beside them, so a
-/// toolchain that fetches them asks for this tag, never for its own version.
-/// Empty when the build could not read the dependency graph.
-pub const CANDELA_RELEASE: &str = env!("LUMEN_CANDELA_RELEASE");
-
 /// Registers the `candela` language, run from source with the compiler.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct CandelaDevPlugin;
