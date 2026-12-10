@@ -4,7 +4,7 @@
 #![cfg(feature = "dev-run")]
 
 //! A candela handler reads its own DOM writes: an appended child is counted,
-//! a set text reads back, a removed node is gone and `get_by_id` finds an
+//! a set text reads back, a removed node is gone and `document::get_by_id` finds an
 //! element created and appended earlier in the handler. After the tick
 //! applies the writes, the tree holds each one once.
 
@@ -32,18 +32,18 @@ fn on_start() {
 }
 
 fn handle_add(id: any) {
-    let list = get_by_id("list");
-    let row = create("label");
+    let list = document::get_by_id("list");
+    let row = document::create("label");
     row.set_id("fresh");
     row.set_text("Row 2");
     list.append(row);
-    lumen::signal_set("count", string(list.children().len()));
-    lumen::signal_set("text", row.text());
-    lumen::signal_set("found", string(get_by_id("fresh").handle == row.handle));
-    let first = get_by_id("first");
+    signal<string>("count").set(string(list.children().len()));
+    signal<string>("text").set(row.text());
+    signal<string>("found").set(string(document::get_by_id("fresh").handle == row.handle));
+    let first = document::get_by_id("first");
     first.remove();
-    lumen::signal_set("first_valid", string(first.valid()));
-    lumen::signal_set("after", string(list.children().len()));
+    signal<string>("first_valid").set(string(first.valid()));
+    signal<string>("after").set(string(list.children().len()));
 }
 
 fn main() {}

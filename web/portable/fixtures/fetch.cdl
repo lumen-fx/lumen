@@ -11,10 +11,10 @@ fn on_start() {
 }
 
 fn on_fetch(tag: string, body: string) {
-    lumen::signal_set("fetched", tag);
-    lumen::signal_set("body", body);
+    signal<string>("fetched").set(tag);
+    signal<string>("body").set(body);
 }
 
 fn on_fetch_error(tag: string, message: string) {
-    lumen::signal_set("failed", message);
+    signal<string>("failed").set(message);
 }

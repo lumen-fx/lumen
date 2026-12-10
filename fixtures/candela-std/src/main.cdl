@@ -7,19 +7,19 @@ import "std/time";
 import "std/math" as math;
 
 fn on_start() {
-    lumen::signal_set("clock", string(time::now()));
+    signal<string>("clock").set(string(time::now()));
     let counts = [1, 2, 3];
-    lumen::signal_set("total", string(counts.sum()));
-    lumen::signal_set("root", string(math::cbrt(64.0)));
+    signal<string>("total").set(string(counts.sum()));
+    signal<string>("root").set(string(math::cbrt(64.0)));
 }
 
 fn on_command(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
+    let detail = event(ev).detail() as {string: any};
     if detail["id"] as string == "close-window" { window::close(); }
 }
 
 fn on_ready() {
-    lumen::event_on(lumen::node_document(), "command", "on_command");
+    document::root().on("command", "on_command");
 }
 
 fn main() {}

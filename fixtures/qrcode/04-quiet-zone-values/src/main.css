@@ -1,0 +1,6 @@
+root { padding: 14px; gap: 10px; background-color: #e4e4e8; --lumen-qr-code-size: 160px; }
+.title { font-size: 15px; color: #111111; }
+.hint { font-size: 13px; color: #444444; }
+.r { gap: 12px; }
+.cell { width: 200px; gap: 4px; align-items: center; }
+.cell label { font-size: 12px; color: #222222; }

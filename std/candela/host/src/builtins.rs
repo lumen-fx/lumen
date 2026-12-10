@@ -1054,6 +1054,30 @@ pub const BUILTINS: &[BuiltinFn] = &[
         doc: "Return the document root node id.",
     },
     BuiltinFn {
+        name: "node_focused",
+        params: &[],
+        ret: "int",
+        doc: "Return the node holding keyboard focus, or 0.",
+    },
+    BuiltinFn {
+        name: "node_hovered",
+        params: &[],
+        ret: "int",
+        doc: "Return the innermost node under the pointer, or 0.",
+    },
+    BuiltinFn {
+        name: "node_pointer_lock_element",
+        params: &[],
+        ret: "int",
+        doc: "Return the node holding pointer lock, or 0.",
+    },
+    BuiltinFn {
+        name: "exit_pointer_lock",
+        params: &[],
+        ret: "()",
+        doc: "Release pointer lock.",
+    },
+    BuiltinFn {
         name: "node_parent",
         params: &[BuiltinParam {
             name: "node",

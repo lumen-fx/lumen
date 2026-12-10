@@ -105,8 +105,8 @@ import "lumen.cdl";
 fn on_ready() {
     signal<int>("clicks").set(0);
 
-    get_by_id("bump").on("click", "on_bump");
-    get_by_id("reset").on("click", "on_reset");
+    document::get_by_id("bump").on("click", "on_bump");
+    document::get_by_id("reset").on("click", "on_reset");
 }
 
 // A handler is called with the event id. Wrap it with `event(ev)` to read the
@@ -124,14 +124,15 @@ fn main() {}
 ```
 
 `import "lumen.cdl";` brings in the Lumen host surface: the `lumen::`
-functions, the `window::` and `document::` namespaces, and the `get_by_id` and
-`query` lookups that hand back element handles. `main()` stays empty: a Lumen
-app does its work in lifecycle handlers, not in a top-level program.
+functions and the `window::` and `document::` namespaces.
+`document::get_by_id` and `document::query` look elements up and hand back
+`Node` values. `main()` stays empty: a Lumen app does its work in lifecycle
+handlers, not in a top-level program.
 
 `on_ready()` runs once, on the first tick, after the markup has been mounted.
-The timing is the reason to use it: `get_by_id` only finds an element that
-exists, and during `on_start`, which runs at load, none do yet. Bind events
-from `on_ready`.
+The timing is the reason to use it: `document::get_by_id` only finds an
+element that exists, and during `on_start`, which runs at load, none do yet.
+Bind events from `on_ready`.
 
 It does two things:
 
@@ -139,10 +140,10 @@ It does two things:
   UI can follow; the label's `bind-text="clicks"` is what makes the connection.
   `signal<int>("clicks")` is a handle on that cell, and the type argument is
   what lets `get()` hand back a number you can add to.
-- Binds a click handler to each button. `get_by_id("bump")` returns a handle to
-  the element with `id="bump"`, and `.on("click", "on_bump")` routes clicks on
-  that element to `on_bump`. Each button gets its own function instead of a
-  branch inside a shared handler.
+- Binds a click handler to each button. `document::get_by_id("bump")` returns
+  the `Node` for the element with `id="bump"`, and `.on("click", "on_bump")`
+  routes clicks on that element to `on_bump`. Each button gets its own
+  function instead of a branch inside a shared handler.
 
 The handler is named by a string because the host takes a function name, not a
 function value. It is called with the id of the event that fired, and

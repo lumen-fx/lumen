@@ -1,0 +1,11 @@
+<root>
+  <label class="title" text="Press Speak, run 'killall speech-dispatcher' while it talks, then press Speak again." />
+  <label class="hint" text="Correct: the cut sentence ends with false, and the second press speaks (the service is started" />
+  <label class="hint" text="again). Fixed: it ended true, and every later Speak failed until the app restarted." />
+  <button id="go" text="Speak" />
+  <label id="events" bind-text="events" text="events:" />
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <script src="main.cdl" />
+</root>

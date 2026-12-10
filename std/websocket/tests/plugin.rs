@@ -108,25 +108,25 @@ fn a_frame_goes_out_and_comes_back_and_the_close_reports_its_code() {
         r#"import "lumen.cdl";
 
 fn on_start() {{
-    lumen::signal_set_bool("opened", ws::open("echo", "ws://127.0.0.1:{port}/"));
-    lumen::signal_set_bool("again", ws::open("echo", "ws://127.0.0.1:{port}/"));
-    lumen::signal_set("state_at_start", ws::state("echo"));
-    lumen::signal_set("unknown", ws::state("nobody"));
+    signal<bool>("opened").set(ws::open("echo", "ws://127.0.0.1:{port}/"));
+    signal<bool>("again").set(ws::open("echo", "ws://127.0.0.1:{port}/"));
+    signal<string>("state_at_start").set(ws::state("echo"));
+    signal<string>("unknown").set(ws::state("nobody"));
 }}
 
 fn on_ws_open(key) {{
-    lumen::signal_set("state_on_open", ws::state(key));
+    signal<string>("state_on_open").set(ws::state(key));
     ws::send(key, "hello");
 }}
 
 fn on_ws_message(key, text) {{
-    lumen::signal_set("message", text);
+    signal<string>("message").set(text);
     ws::close(key, 1000, "done");
 }}
 
 fn on_ws_close(key, code, reason, clean) {{
-    lumen::signal_set("closed", string(code) + " " + reason + " " + string(clean));
-    lumen::signal_set("state_after", ws::state(key));
+    signal<string>("closed").set(string(code) + " " + reason + " " + string(clean));
+    signal<string>("state_after").set(ws::state(key));
 }}
 
 fn main() {{}}
@@ -169,11 +169,11 @@ fn on_start() {{
 }}
 
 fn on_ws_error(key, message) {{
-    lumen::signal_set("error", message);
+    signal<string>("error").set(message);
 }}
 
 fn on_ws_close(key, code, reason, clean) {{
-    lumen::signal_set("closed", string(code) + " " + string(clean));
+    signal<string>("closed").set(string(code) + " " + string(clean));
 }}
 
 fn main() {{}}

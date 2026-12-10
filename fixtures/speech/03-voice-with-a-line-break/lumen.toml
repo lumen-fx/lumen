@@ -1,0 +1,15 @@
+# A voice name with a line break in it speaks in the default voice and sends nothing else. Needs Speech Dispatcher.
+[window]
+title = "speech: voice with a line break"
+size = [760, 320]
+
+[script]
+engine = "candela"
+
+[dependencies]
+lumen-commands = { bundled = true }
+lumen-speech = { bundled = true }
+
+# No introspection server, so a headless CI run binds no port.
+[mcp]
+port = 0

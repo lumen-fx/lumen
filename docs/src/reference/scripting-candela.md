@@ -39,18 +39,19 @@ import line declares the whole Lumen surface:
 import "lumen.cdl";
 
 fn on_start() {
-    lumen::signal_set("greeting", "hi");
+    signal<string>("greeting").set("hi");
 }
 
 fn main() {}
 ```
 
 The import is replaced with the declarations before compilation, so no
-`lumen.cdl` file is read from disk. Without the import (or a hand-written `host`
-block), the source still compiles, and calling a builtin fails at run time:
+`lumen.cdl` file is read from disk. Without the import, `signal`, `document`
+and the rest of the prelude are not defined, and a `lumen::` call fails naming
+the import:
 
 ```text
-lumen::signal_set: the `lumen` builtins are not declared here; add `import "lumen.cdl";`
+lumen::set_timeout: the `lumen` builtins are not declared here; add `import "lumen.cdl";`
 ```
 
 A call to a name the namespace does not have reads differently. The import is in
@@ -73,7 +74,7 @@ files join into one program and the declarations land once for the whole
 program, so a repeated import costs nothing.
 
 The prelude also declares the `window`, `document`, `history`, and `app` namespaces and
-defines the `Node`, `Event`, `Signal<T>`, and `ArraySignal` method wrappers
+defines the `Node`, `Event`, and `Signal<T>` method wrappers
 described below, plus the `Color` record a color signal reads back as.
 
 Types in signatures are candela types: `int`, `float`, `bool`, `string`, arrays
@@ -110,13 +111,11 @@ the value to a variable first.
   arguments.
 
 ```rust
-let rows = signal_array("rows");
-let row = {"id": "a", "title": "First"};
-rows.push(row);
-lumen::signal_array_push("rows", {"id": "b"});   // literal straight to a builtin
+let row = {"id": "a", "n": "1"};       // one value type per map literal
+signal<{string: any}[]>("rows").push(row);
 
-let n = lumen::signal_array_len("rows");         // not nested in the next call
-signal<int>("row_count").set(n);
+let n = lumen::format_number(2.5);     // not nested in the next call
+lumen::set_text("total", n);
 ```
 
 ## The candela standard library
@@ -128,7 +127,7 @@ module by name and gets the functions the candela documentation describes:
 import "std/time";
 
 fn on_start() {
-    lumen::signal_set("started", string(time::now()));
+    signal<string>("started").set(string(time::now()));
 }
 
 fn main() {}
@@ -198,7 +197,7 @@ fn on_start() {
     let path = lumen::data_dir() + "/visits.txt";
     let visits = fs::read(path) else "";
     let _ = fs::write(path, visits + "visit\n");
-    lumen::signal_set("visits", string(visits.lines().len() + 1));
+    signal<int>("visits").set(visits.lines().len() + 1);
 }
 
 fn main() {}
@@ -249,7 +248,7 @@ Define these as free functions. Each is optional; a missing hook is a no-op.
 
 | Hook | Fires |
 | --- | --- |
-| `on_start()` | Once at app construction, before the first tick. No element is queryable yet: `node_get_by_id` returns `0`. |
+| `on_start()` | Once at app construction, before the first tick. No element is queryable yet: `document::get_by_id` returns a node whose `exists()` is `false`. |
 | `on_ready()` | Once per mount, on the first tick after the element tree is published. Queries resolve here, including inside the `<if>` and `<for>` bodies the signals `on_start` wrote open. Re-armed after a hot reload, so it runs again on the fresh tree. |
 | `on_close()` | Before the window closes: on its close button, an interrupt signal, or the app's own window close or quit. Return `false` to veto the close and keep the window open. |
 | `on_audio_end(path: string)` | When a track played through the `lumen-audio` module reaches its end; `path` is the path passed to `audio_play`. |
@@ -347,35 +346,11 @@ handler to reach the other elements of the instance that fired it.
 Signals are the named reactive cells markup binds to with `bind-text` and
 friends.
 
-| Builtin | Returns | Behaviour |
-| --- | --- | --- |
-| `lumen::signal_get(name: string)` | `string` | Read as a string. Empty when never written. |
-| `lumen::signal_set(name: string, value: string)` | | Write a string. |
-| `lumen::signal_get_int(name: string)` | `int` | Read as an integer. `0` on miss or a non-numeric value. |
-| `lumen::signal_set_int(name: string, value: int)` | | Write an integer. |
-| `lumen::signal_get_float(name: string)` | `float` | Read as a float. `0.0` on miss or a non-numeric value. |
-| `lumen::signal_set_float(name: string, value: float)` | | Write a float. |
-| `lumen::signal_get_bool(name: string)` | `bool` | Read as a boolean. `false` on miss or an unparseable value. |
-| `lumen::signal_set_bool(name: string, value: bool)` | | Write a boolean. |
-| `lumen::signal_set_color(name: string, hex: string)` | | Write a hex color: `#rgb`, `#rgba`, `#rrggbb`, or `#rrggbbaa`. The alpha-free forms are opaque. Unparseable input is ignored. |
-| `lumen::signal_get_color(name: string)` | `{string: int}` | Read a color as an `{ r, g, b, a }` map of 0-255 channels. Empty when the signal holds no color. |
-| `lumen::signals_all()` | `{string: string}` | The whole signal set as a name-to-value map. |
-
-The four typed setters are the marshalling layer the signal handle below calls;
-reach for the handle instead, which carries the type once instead of in every
-call name.
-
-A getter converts across the scalar types: an integer cell read through
-`signal_get_float` yields the same number as a float, and a string cell parses.
-
-A color signal is a typed cell, not a string: CSS reads it as a color, so
-writing `"#ff8800"` to `accent` recolors everything bound to `accent`.
-
 ### The signal handle
 
-`signal<T>(name)` is the spelling to reach for. The type argument says what the
-cell holds, and that is what makes one `get` / `set` pair enough: `get` returns
-that type and `set` takes it.
+`signal<T>(name)` returns a handle to the named cell. The type argument says
+what the cell holds, and that is what makes one `get` / `set` pair enough:
+`get` returns that type and `set` takes it.
 
 ```rust
 import "lumen.cdl";
@@ -394,15 +369,21 @@ fn main() {}
 
 | Handle | `get` returns | `set` takes |
 | --- | --- | --- |
-| `signal<int>(name)` | `int` | `int` |
-| `signal<float>(name)` | `float` | `float` |
-| `signal<bool>(name)` | `bool` | `bool` |
-| `signal<string>(name)` | `string` | `string` |
-| `signal<Color>(name)` | `Color`, the `{ r, g, b, a }` record of 0-255 channels. A cell holding no color reads as transparent black. | the hex form: `#rgb`, `#rgba`, `#rrggbb`, or `#rrggbbaa` |
+| `signal<int>(name)` | `int`; `0` on a miss or a non-numeric value | `int` |
+| `signal<float>(name)` | `float`; `0.0` on a miss or a non-numeric value | `float` |
+| `signal<bool>(name)` | `bool`; `false` on a miss or an unparseable value | `bool` |
+| `signal<string>(name)` | `string`; empty when never written | `string` |
+| `signal<Color>(name)` | `Color`, the `{ r, g, b, a }` record of 0-255 channels. A cell holding no color reads as transparent black. | the hex form: `#rgb`, `#rgba`, `#rrggbb`, or `#rrggbbaa`. The alpha-free forms are opaque; unparseable input is ignored. |
 | `signal<any>(name)` | `any` | `string` |
 
-The handle holds only the name and calls the builtins above, so it reaches the
-same cells they do. There is no default value: seed a cell by writing it once.
+The handle holds only the name, so two handles with one name reach the same
+cell. There is no default value: seed a cell by writing it once.
+
+A getter converts across the scalar types: an integer cell read through
+`signal<float>` yields the same number as a float, and a string cell parses.
+
+A color signal is a typed cell, not a string: CSS reads it as a color, so
+writing `"#ff8800"` to `accent` recolors everything bound to `accent`.
 
 Write the type argument wherever the cell's type is known: it is what makes
 `get` hand back that type and `set` take it. A bare `signal("clicks")` pins
@@ -410,45 +391,56 @@ nothing, and a type parameter nothing pins is `any`, so it is the same handle
 as `signal<any>("clicks")`: reads come back as `any` and writes go through the
 string sink. That is the form for a cell whose type is not fixed.
 
+```rust
+lumen::signals_all() -> {string: string}
+```
+
+The whole signal set as a name-to-value map.
+
 ### Array signals
 
 An array signal is the reactive list `<for each="name">` renders, one element
 per item. An item is usually a record, a string-keyed map whose fields `<for>`
 binds by name. An item that is not a map renders as a one-field `value` row, so
 `<for>` binds it as `value`; the array itself keeps the item as pushed, and
-`signal_array_get` and `signal_array_all` return it unchanged.
+`get` and `all` return it unchanged.
 
-| Builtin | Returns | Behaviour |
-| --- | --- | --- |
-| `lumen::signal_array_set(name: string, items: any)` | | Replace the whole array with a list of items. |
-| `lumen::signal_array_push(name: string, item: any)` | | Append one item. |
-| `lumen::signal_array_get(name: string, index: int)` | `any` | One item by zero-based index, as pushed; null when out of range. |
-| `lumen::signal_array_all(name: string)` | `any` | Every item, as a list. |
-| `lumen::signal_array_len(name: string)` | `int` | Item count. |
-| `lumen::signal_array_remove(name: string, index: int)` | | Drop the item at `index`. An out-of-range index does nothing. |
-| `lumen::signal_array_clear(name: string)` | | Empty the array. |
-
-`signal_array(name)` wraps the name so the same calls read as methods:
+`signal<T[]>(name)` returns the handle. The element type is what `get` returns
+and `push` takes, so a read needs no downcast. A list of records is
+`signal<{string: any}[]>`:
 
 ```rust
 import "lumen.cdl";
 
 fn on_start() {
-    let rows = signal_array("rows");
-    let first = {"id": "a", "title": "Alpha"};
-    rows.push(first);
-    let back = rows.get(0) as {string: any};
+    let rows = signal<{string: any}[]>("rows");
+    rows.push({"id": "a", "title": "Alpha"});
+    let title = rows.get(0)["title"];
+    signal<string[]>("tags").set(["new", "urgent"]);
 }
 
 fn main() {}
 ```
 
-Methods: `set`, `push`, `get`, `all`, `len`, `remove`, `clear`.
+The element types are `int`, `float`, `bool`, `string`, `{string: any}` and
+`any`. `signal<any[]>` holds items of mixed types and reads them back as `any`.
+A record list and `signal<any[]>` accept any value in `set` and `push`, so a
+record whose fields are all strings goes in as it is.
+
+| Method | Returns | Behaviour |
+| --- | --- | --- |
+| `set(items: T[])` | | Replace the whole array with a list of items. |
+| `push(item: T)` | | Append one item. |
+| `get(index: int)` | `T` | One item by zero-based index, as pushed. Reading past the end is a runtime error, so check `len()` first; `signal<any[]>` reads a missing item as null. |
+| `all()` | `T[]` | Every item, as a list. |
+| `len()` | `int` | Item count. |
+| `remove(index: int)` | | Drop the item at `index`. An out-of-range index does nothing. |
+| `clear()` | | Empty the array. |
 
 Field values are stringified on the way into the rendered row, so a record built
 from a map literal carries strings. A record from `parse_json`, a response body,
 or the host side keeps every field's own type when you read it back with
-`signal_array_get`.
+`get`.
 
 ### Validation state
 
@@ -566,51 +558,83 @@ let a = animations::animate("toast",
 
 ## Query and traverse the element tree
 
-Node handles are `int` ids; `0` means "no node". Reads see the writes made
-before them, so a handle to a removed element reads as invalid at once. Values
-a restyle or a layout derives update on the next frame; see
+An element is a `Node`. `document::root()`, `document::get_by_id(id)`,
+`document::query(selector)` and `document::create(tag)` hand them out, and the
+methods below read and change the element. A lookup that finds nothing returns
+a node whose `exists()` is `false`. Reads see the writes made before them, so
+a node removed earlier reads as invalid at once. Values a restyle or a layout
+derives update on the next frame; see
 [building elements at runtime](../guides/scripting.md#building-elements-at-runtime).
 
-| Builtin | Returns | Behaviour |
+```rust
+import "lumen.cdl";
+
+fn on_ready() {
+    let list = document::get_by_id("list");
+    let row = document::create("row");
+    row.add_class("item");
+    row.set_text("hello");
+    list.append(row);
+    row.on("click", "handle_row");
+}
+
+fn handle_row(ev: int) {
+    event(ev).target().toggle_class("picked");
+}
+
+fn main() {}
+```
+
+| Function or method | Returns | Behaviour |
 | --- | --- | --- |
-| `lumen::node_query(selector: string)` | `int[]` | Every element matching a CSS selector, document order. |
-| `lumen::node_get_by_id(id: string)` | `int` | Element with that `id`, or `0`. |
-| `lumen::node_document()` | `int` | The document root. |
-| `lumen::node_parent(node: int)` | `int` | Parent, or `0`. |
-| `lumen::node_first_child(node: int)` | `int` | First child, or `0`. |
-| `lumen::node_last_child(node: int)` | `int` | Last child, or `0`. |
-| `lumen::node_next(node: int)` | `int` | Next sibling, or `0`. |
-| `lumen::node_prev(node: int)` | `int` | Previous sibling, or `0`. |
-| `lumen::node_children(node: int)` | `int[]` | Children in document order. |
-| `lumen::node_closest(node: int, selector: string)` | `int` | Nearest ancestor-or-self matching the selector, or `0`. |
-| `lumen::node_valid(node: int)` | `bool` | Whether the handle names an element in the tree, one created this tick included. |
+| `document::root()` | `Node` | The document root. |
+| `document::get_by_id(id: string)` | `Node` | Element with that `id`. |
+| `document::query(selector: string)` | `Node[]` | Every element matching a CSS selector, document order. |
+| `document::focused()` | `Node` | The focused element. |
+| `document::hovered()` | `Node` | The innermost element under the pointer. |
+| `n.exists()` | `bool` | Whether the lookup found an element. |
+| `n.valid()` | `bool` | Whether the node names an element in the tree, one created this tick included. |
+| `n.parent()` | `Node` | Parent. |
+| `n.first_child()` / `n.last_child()` | `Node` | First or last child. |
+| `n.next()` / `n.prev()` | `Node` | Next or previous sibling. |
+| `n.children()` | `Node[]` | Children in document order. |
+| `n.closest(selector: string)` | `Node` | Nearest ancestor-or-self matching the selector. |
 
 ## Mutate the element tree
 
 Mutations queue a command applied later in the same tick. Reads made after a
 mutation already see it.
 
-| Builtin | Returns | Behaviour |
+| Function or method | Returns | Behaviour |
 | --- | --- | --- |
-| `lumen::node_spawn(tag: string)` | `int` | Create a detached element. The handle is valid for the rest of the tick; attach it before the tick ends. |
-| `lumen::node_clone_deep(source: int)` | `int` | Deep-clone a subtree into a fresh detached element. |
-| `lumen::node_set_attr(node: int, name: string, value: string)` | | Set an attribute. `id`, `class`, `text`, and `disabled` route to their typed component; anything else lands in the attribute map. |
-| `lumen::node_remove_attr(node: int, name: string)` | | Remove an attribute. |
-| `lumen::node_set_id(node: int, id: string)` | | Set the `id` attribute. |
-| `lumen::node_set_text(node: int, text: string)` | | Replace the text content. |
-| `lumen::node_set_inner_markup(node: int, markup: string)` | | Replace the children with a parsed markup fragment. Do not feed untrusted content. A no-op when the app runs from a precompiled artifact, which links no parser. |
-| `lumen::node_class_add(node: int, class: string)` | | Add one class. |
-| `lumen::node_class_remove(node: int, class: string)` | | Remove one class. |
-| `lumen::node_class_toggle(node: int, class: string)` | | Toggle one class. |
-| `lumen::node_set_class(node: int, classes: string)` | | Replace the whole class list. |
-| `lumen::node_set_style(node: int, name: string, value: string)` | | Set one inline style property. |
-| `lumen::node_style_remove(node: int, name: string)` | | Remove one inline style property. |
-| `lumen::node_append(parent: int, child: int)` | | Append `child` under `parent`. |
-| `lumen::node_insert_before(parent: int, child: int, reference: int)` | | Insert `child` before `reference` under `parent`. A `reference` of `0` appends. |
-| `lumen::node_set_parent(node: int, parent: int)` | | Reparent `node` under `parent`. |
-| `lumen::node_move_to(node: int, parent: int)` | | Same as `node_set_parent`. |
-| `lumen::node_replace_with(old: int, new: int)` | | Replace `old` with `new`, despawning `old`'s subtree. |
-| `lumen::node_remove(node: int)` | | Detach and despawn the element and its subtree. |
+| `document::create(tag: string)` | `Node` | Create a detached element. It is valid for the rest of the tick; attach it before the tick ends. |
+| `n.clone_deep()` | `Node` | Deep-clone the subtree into a fresh detached element. |
+| `n.set_attr(name: string, value: string)` | | Set an attribute. `id`, `class`, `text`, and `disabled` route to their typed component; anything else lands in the attribute map. |
+| `n.remove_attr(name: string)` | | Remove an attribute. |
+| `n.set_id(id: string)` | | Set the `id` attribute. |
+| `n.set_text(text: string)` | | Replace the text content. |
+| `n.set_inner_markup(markup: string)` | | Replace the children with a parsed markup fragment. Do not feed untrusted content. A no-op when the app runs from a precompiled artifact, which links no parser. |
+| `n.add_class(class: string)` | | Add one class. |
+| `n.remove_class(class: string)` | | Remove one class. |
+| `n.toggle_class(class: string)` | | Toggle one class. |
+| `n.set_class(classes: string)` | | Replace the whole class list. |
+| `n.set_style(name: string, value: string)` | | Set one inline style property. |
+| `n.style_remove(name: string)` | | Remove one inline style property. |
+| `n.append(child: Node)` | | Append `child` under `n`. |
+| `n.insert_before(child: Node, reference: Node)` | | Insert `child` before `reference` under `n`. A `reference` that does not exist appends. |
+| `n.set_parent(parent: Node)` | | Reparent `n` under `parent`. |
+| `n.move_to(parent: Node)` | | Same as `set_parent`. |
+| `n.replace_with(other: Node)` | | Replace `n` with `other`, despawning `n`'s subtree. |
+| `n.remove()` | | Detach and despawn the element and its subtree. |
+
+One helper builds a list row in a single call:
+
+```rust
+lm_append(parent: Node, tag: string, cls: string, text: string) -> Node
+```
+
+It creates a `tag` element, applies `cls` and `text` when they are non-empty,
+appends the result under `parent`, and returns the new node.
 
 ## Markup blocks
 
@@ -645,7 +669,7 @@ A block obeys three rules the compiler enforces:
   built. Something that changes while the app runs is a `bind-*` attribute
   inside the block.
 - **A handle is valid for the tick it was minted in.** Attach what a component
-  returns before the tick ends, the same as a `node_spawn` handle.
+  returns before the tick ends, the same as a node from `document::create`.
 
 A component element inside a block is a use site, not a call: the build
 resolves it against the component it names. Where that component returns its
@@ -660,34 +684,34 @@ a malformed one fails ahead of the run.
 
 ## Read element state
 
-| Builtin | Returns | Behaviour |
+| Method | Returns | Behaviour |
 | --- | --- | --- |
-| `lumen::node_get_attr(node: int, name: string)` | `string` | One attribute value; empty when absent. |
-| `lumen::node_text(node: int)` | `string` | Text content. |
-| `lumen::node_id(node: int)` | `string` | The `id` attribute. |
-| `lumen::node_class_contains(node: int, class: string)` | `bool` | Whether the class list contains `class`. |
-| `lumen::node_style_get(node: int, prop: string)` | `string` | One inline style override. |
-| `lumen::node_computed_style(node: int, prop: string)` | `string` | One resolved style property after the cascade. |
-| `lumen::node_computed_style_all(node: int)` | `{string: string}` | Every resolved style property. Spelled apart from `node_computed_style` because a candela host function takes one arity per name. |
-| `lumen::node_inline_style(node: int)` | `{string: string}` | Every inline style override. |
-| `lumen::node_attrs(node: int)` | `{string: string}` | Every attribute. |
-| `lumen::node_classes(node: int)` | `string[]` | The class list. |
+| `n.get_attr(name: string)` | `string` | One attribute value; empty when absent. |
+| `n.text()` | `string` | Text content. |
+| `n.id()` | `string` | The `id` attribute. |
+| `n.has_class(class: string)` | `bool` | Whether the class list contains `class`. |
+| `n.style_get(prop: string)` | `string` | One inline style override. |
+| `n.computed_style(prop: string)` | `string` | One resolved style property after the cascade. |
+| `n.computed_style_all()` | `{string: string}` | Every resolved style property. Spelled apart from `computed_style` because a candela host function takes one arity per name. |
+| `n.inline_style()` | `{string: string}` | Every inline style override. |
+| `n.attrs()` | `{string: string}` | Every attribute. |
+| `n.classes()` | `string[]` | The class list. |
 
 ## Introspection
 
-| Builtin | Returns | Behaviour |
+| Function or method | Returns | Behaviour |
 | --- | --- | --- |
-| `lumen::node_rect(node: int)` | `{string: float}` | Post-layout border box: `x`, `y`, `width`, `height`, `client_x`, `client_y`. Local `x` / `y` are relative to the parent; `client_*` are window coordinates. |
-| `lumen::node_content_rect(node: int)` | `{string: float}` | Same keys, for the content box (padding and border removed). |
-| `lumen::node_scroll(node: int)` | `{string: float}` | `x`, `y`, `max_x`, `max_y`. |
-| `lumen::node_is_visible(node: int)` | `bool` | Effective visibility. |
-| `lumen::node_z_index(node: int)` | `int` | Resolved stacking order. |
-| `lumen::node_entity_id(node: int)` | `{string: int}` | `index` and `generation` of the backing entity. |
-| `lumen::node_components(node: int)` | `string[]` | Names of the introspectable components on the element. |
-| `lumen::node_component(node: int, name: string)` | `{string: string}` | Field map of one component. Empty for an absent or non-introspectable name. |
-| `lumen::node_outer_markup(node: int)` | `string` | The subtree serialized to markup text. |
-| `lumen::node_inner_markup(node: int)` | `string` | The children serialized to markup text. |
-| `lumen::matched_rules(node: int)` | `any` | The stylesheet rules that matched the node, ascending in cascade order (last wins). Each record is `{ selector, specificity, source, source_order, declarations }`, where `specificity` is a three-int list and `declarations` a property-to-value map. |
+| `n.rect()` | `{string: float}` | Post-layout border box: `x`, `y`, `width`, `height`, `client_x`, `client_y`. Local `x` / `y` are relative to the parent; `client_*` are window coordinates. |
+| `n.content_rect()` | `{string: float}` | Same keys, for the content box (padding and border removed). |
+| `n.scroll()` | `{string: float}` | `x`, `y`, `max_x`, `max_y`. |
+| `n.is_visible()` | `bool` | Effective visibility. |
+| `n.z_index()` | `int` | Resolved stacking order. |
+| `n.entity_id()` | `{string: int}` | `index` and `generation` of the backing entity. |
+| `n.components()` | `string[]` | Names of the introspectable components on the element. |
+| `n.component(name: string)` | `{string: string}` | Field map of one component. Empty for an absent or non-introspectable name. |
+| `n.outer_markup()` | `string` | The subtree serialized to markup text. |
+| `n.inner_markup()` | `string` | The children serialized to markup text. |
+| `n.matched_rules()` | `any` | The stylesheet rules that matched the element, ascending in cascade order (last wins). Each record is `{ selector, specificity, source, source_order, declarations }`, where `specificity` is a three-int list and `declarations` a property-to-value map. |
 | `lumen::dump_tree()` | `string` | Whole-tree structural dump. |
 | `lumen::pointer_state()` | `{string: string}` | `x`, `y`, `inside`, `buttons`, `shift`, `ctrl`, `alt`, `super`. Values are stringified. |
 | `lumen::frame_info()` | `{string: float}` | `frame`, `dt_ms`, `dirty_count`. |
@@ -698,54 +722,62 @@ The introspectable components are `LayoutBox`, `Visuals`, `Opacity`, `ZIndex`,
 
 ## Element events
 
-Bind a handler to one element and one event type. Binding returns a token; pass
-it to `event_off` to unbind.
+Bind a handler to one element and one event type. Binding returns a token;
+`event(token).off()` unbinds it.
 
-| Builtin | Returns | Behaviour |
+| Method | Returns | Behaviour |
 | --- | --- | --- |
-| `lumen::event_on(node: int, event_type: string, handler: string)` | `int` | Bind `handler` (a function name) for the bubble phase. Returns the off token, or `0` for an unknown node. |
-| `lumen::event_on_capture(node: int, event_type: string, handler: string)` | `int` | Same, for the capture phase. |
-| `lumen::event_off(token: int)` | | Unbind. |
-| `lumen::node_set_pointer_capture(node: int, pointer: int)` | | Send that pointer's events to `node` until its last button comes up. Does nothing while no button is held. |
-| `lumen::node_release_pointer_capture(node: int, pointer: int)` | | Give the pointer back to hit testing, when `node` holds it. |
-| `lumen::node_has_pointer_capture(node: int, pointer: int)` | `bool` | Whether `node` holds the pointer, counting a capture set in the running handler. |
-| `lumen::node_request_pointer_lock(node: int)` | | Lock the pointer to `node`: the cursor hides and stays put, and pointer moves carry the motion. Granted only to the focused element, during or just after a key or button press; `pointerlockchange` or `pointerlockerror` on `node` answers. |
+| `n.on(event_type: string, handler: string)` | `int` | Bind `handler` (a function name) for the bubble phase. Returns the off token, or `0` for a node that does not exist. |
+| `n.on_capture(event_type: string, handler: string)` | `int` | Same, for the capture phase. |
+| `n.set_pointer_capture(pointer: int)` | | Send that pointer's events to `n` until its last button comes up. Does nothing while no button is held. |
+| `n.release_pointer_capture(pointer: int)` | | Give the pointer back to hit testing, when `n` holds it. |
+| `n.has_pointer_capture(pointer: int)` | `bool` | Whether `n` holds the pointer, counting a capture set in the running handler. |
+| `n.request_pointer_lock()` | | Lock the pointer to `n`: the cursor hides and stays put, and pointer moves carry the motion. Granted only to the focused element, during or just after a key or button press; `pointerlockchange` or `pointerlockerror` on `n` answers. |
+| `document::pointer_lock_element()` | `Node` | The element holding the pointer lock. |
 
 The handler takes one parameter, the event id, for every event type:
 `fn handle_click(ev: int)`. Annotate it the same way, and read the event
-through the accessors below:
+through `event(ev)`:
 
-| Accessor | Returns | Value |
+```rust
+fn handle_click(ev: int) {
+    let e = event(ev);
+    if e.shift() { e.prevent_default(); }
+}
+```
+
+| Method | Returns | Value |
 | --- | --- | --- |
-| `lumen::event_target(ev: int)` | `int` | The element the event originated on. |
-| `lumen::event_current_target(ev: int)` | `int` | The element whose handler is running. |
-| `lumen::event_type(ev: int)` | `string` | Event type name. |
-| `lumen::event_key(ev: int)` | `string` | Key name for keyboard events. |
-| `lumen::event_code(ev: int)` | `string` | Where the key sits, by the DOM `code` name (`"KeyW"`, `"ShiftLeft"`, `"Numpad1"`): the same key on every layout, which is what a game binds movement to. |
-| `lumen::event_value(ev: int)` | `string` | Text value for `input` / `change` / `submit`. |
-| `lumen::event_types(ev: int)` | `string[]` | The MIME types a drag event carries (`"text/plain"`, `"application/x-asset"`), in the order they were set; empty for other events. |
-| `lumen::event_get_data(ev: int, kind: string)` | `string` | What a drag event carries under a MIME type, as text; `""` when it carries none. Case and parameters do not count, and `"text"` / `"url"` stand for `text/plain` / `text/uri-list`. |
-| `lumen::event_set_data(ev: int, kind: string, value: string)` | `bool` | In a `dragstart` handler, put a value in the drag under a MIME type, replacing what it carried there. Answers `false` in any other handler. |
-| `lumen::event_detail(ev: int)` | `any` | What a module's custom event carries, a `rangechange`'s `first` / `last`, or a popover `toggle`'s `old_state` / `new_state`: a map, empty for the other built-in events. Unwrap it with `as {string: any}`. |
-| `lumen::event_button(ev: int)` | `int` | The web `button` code: `0` primary, `1` middle, `2` secondary, `3` back, `4` forward, `5` pen eraser, `-1` none (a move). |
-| `lumen::event_buttons(ev: int)` | `int` | Buttons held, as a mask: `1` primary, `2` secondary, `4` middle, `8` back, `16` forward, `32` eraser. |
-| `lumen::event_pointer_id(ev: int)` | `int` | The pointer's id; the mouse is `1`, each touch and pen has its own. |
-| `lumen::event_pointer_type(ev: int)` | `string` | `"mouse"`, `"pen"`, or `"touch"`. |
-| `lumen::event_is_primary(ev: int)` | `bool` | Whether the pointer is the primary one of its kind. |
-| `lumen::event_pressure(ev: int)` | `float` | Normalized pressure, `0` to `1`; `0.5` while pressed on a device without a sensor. |
-| `lumen::event_tangential_pressure(ev: int)` | `float` | Normalized barrel pressure, `-1` to `1`. |
-| `lumen::event_tilt_x(ev: int)` / `lumen::event_tilt_y(ev: int)` | `float` | Pen tilt toward the right and toward the user, `-90` to `90` degrees. |
-| `lumen::event_twist(ev: int)` | `float` | Pen rotation about its axis, `0` to `359` degrees. |
-| `lumen::event_width(ev: int)` / `lumen::event_height(ev: int)` | `float` | Contact size in logical pixels; `1` for a point device. |
-| `lumen::event_x(ev: int)` / `lumen::event_y(ev: int)` | `float` | Pointer position relative to the target's top-left as it is painted, scrolling included. |
-| `lumen::event_client_x(ev: int)` / `lumen::event_client_y(ev: int)` | `float` | Pointer position in window coordinates. |
-| `lumen::event_movement_x(ev: int)` / `lumen::event_movement_y(ev: int)` | `float` | How far the pointer moved since its previous move, in logical pixels. Under a pointer lock the position stays put and these carry the device's motion. |
-| `lumen::event_delta_x(ev: int)` / `lumen::event_delta_y(ev: int)` | `float` | Wheel delta in logical pixels. As in the DOM, positive `delta_y` scrolls down (the wheel turned toward the user) and positive `delta_x` scrolls right. |
-| `lumen::event_delta_mode(ev: int)` | `int` | The unit the wheel reported its delta in, the DOM `deltaMode`: `0` pixels (a touchpad), `1` lines (a wheel turning in notches), `2` pages. The delta itself is in pixels either way. |
-| `lumen::event_shift(ev: int)` / `_ctrl` / `_alt` / `_super` | `bool` | Modifier state. |
-| `lumen::event_prevent_default(ev: int)` | | Cancel the default action. |
-| `lumen::event_stop_propagation(ev: int)` | | Stop the event reaching further elements. |
-| `lumen::event_stop_immediate_propagation(ev: int)` | | Stop the event entirely, including other handlers on this element. |
+| `target()` | `Node` | The element the event originated on. |
+| `current_target()` | `Node` | The element whose handler is running. |
+| `event_type()` | `string` | Event type name. |
+| `key()` | `string` | Key name for keyboard events. |
+| `code()` | `string` | Where the key sits, by the DOM `code` name (`"KeyW"`, `"ShiftLeft"`, `"Numpad1"`): the same key on every layout, which is what a game binds movement to. |
+| `value()` | `string` | Text value for `input` / `change` / `submit`. |
+| `types()` | `string[]` | The MIME types a drag event carries (`"text/plain"`, `"application/x-asset"`), in the order they were set; empty for other events. |
+| `get_data(kind: string)` | `string` | What a drag event carries under a MIME type, as text; `""` when it carries none. Case and parameters do not count, and `"text"` / `"url"` stand for `text/plain` / `text/uri-list`. |
+| `set_data(kind: string, value: string)` | `bool` | In a `dragstart` handler, put a value in the drag under a MIME type, replacing what it carried there. Answers `false` in any other handler. |
+| `detail()` | `any` | What a module's custom event carries, a `rangechange`'s `first` / `last`, or a popover `toggle`'s `old_state` / `new_state`: a map, empty for the other built-in events. Unwrap it with `as {string: any}`. |
+| `button()` | `int` | The web `button` code: `0` primary, `1` middle, `2` secondary, `3` back, `4` forward, `5` pen eraser, `-1` none (a move). |
+| `buttons()` | `int` | Buttons held, as a mask: `1` primary, `2` secondary, `4` middle, `8` back, `16` forward, `32` eraser. |
+| `pointer_id()` | `int` | The pointer's id; the mouse is `1`, each touch and pen has its own. |
+| `pointer_type()` | `string` | `"mouse"`, `"pen"`, or `"touch"`. |
+| `is_primary()` | `bool` | Whether the pointer is the primary one of its kind. |
+| `pressure()` | `float` | Normalized pressure, `0` to `1`; `0.5` while pressed on a device without a sensor. |
+| `tangential_pressure()` | `float` | Normalized barrel pressure, `-1` to `1`. |
+| `tilt_x()` / `tilt_y()` | `float` | Pen tilt toward the right and toward the user, `-90` to `90` degrees. |
+| `twist()` | `float` | Pen rotation about its axis, `0` to `359` degrees. |
+| `width()` / `height()` | `float` | Contact size in logical pixels; `1` for a point device. |
+| `x()` / `y()` | `float` | Pointer position relative to the target's top-left as it is painted, scrolling included. |
+| `client_x()` / `client_y()` | `float` | Pointer position in window coordinates. |
+| `movement_x()` / `movement_y()` | `float` | How far the pointer moved since its previous move, in logical pixels. Under a pointer lock the position stays put and these carry the device's motion. |
+| `delta_x()` / `delta_y()` | `float` | Wheel delta in logical pixels. As in the DOM, positive `delta_y` scrolls down (the wheel turned toward the user) and positive `delta_x` scrolls right. |
+| `delta_mode()` | `int` | The unit the wheel reported its delta in, the DOM `deltaMode`: `0` pixels (a touchpad), `1` lines (a wheel turning in notches), `2` pages. The delta itself is in pixels either way. |
+| `shift()` / `ctrl()` / `alt()` / `super_key()` | `bool` | Modifier state. |
+| `prevent_default()` | | Cancel the default action. |
+| `stop_propagation()` | | Stop the event reaching further elements. |
+| `stop_immediate_propagation()` | | Stop the event entirely, including other handlers on this element. |
+| `off()` | | Unbind, when `event()` wraps the token `on` returned. |
 
 ### Event types
 
@@ -791,17 +823,17 @@ over neither, innermost first, as on the web: moving from a button onto its
 icon fires `pointerenter` on the icon and nothing on the button.
 
 A pointer event targets the element under its pointer. After
-`node_set_pointer_capture(node, pointer_id)` on an element, that pointer's events go to
+`n.set_pointer_capture(pointer_id)` on an element, that pointer's events go to
 the element until its last button comes up, wherever the pointer moves;
 `gotpointercapture` fires on the element before the first of them and
 `lostpointercapture` after the release. A touch is captured by the element it
 went down on. `pointercancel` replaces `pointerup` when the system takes a
 touch or pen over mid-gesture.
 
-`node_request_pointer_lock(node)` asks for the pointer lock, the way a 3D view
+`n.request_pointer_lock()` asks for the pointer lock, the way a 3D view
 or a game takes the mouse: the cursor hides and stays where it is, the
-mouse's events go to `node` wherever the pointer is, and `event_movement_x` /
-`event_movement_y` carry the motion. The lock is granted only to the element
+mouse's events go to `n` wherever the pointer is, and `movement_x()` /
+`movement_y()` carry the motion. The lock is granted only to the element
 that has focus, during or just after a press of a key or a button (a click on
 the element is both). Escape always ends it, and so does the window losing
 focus or the element going away. `pointerlockchange` fires on the element
@@ -833,7 +865,7 @@ ContextMenu key or Shift+F10 on the focused element, or an assistive
 technology's request. Its position is the pointer for a right click and just
 below the element's left edge otherwise, and `button` is `2` for a right click
 and `0` otherwise. A desktop window opens no menu of its own, so open one from
-the handler with `open_menu_at`.
+the handler with the menu's `open_menu_at`.
 
 Two types have a default action: `click` (link navigation) and `contextmenu`
 (the browser's own menu, in a web build). `prevent_default` skips it.
@@ -843,82 +875,22 @@ touch or a pen raises the same `pointerdown` and `pointerup` a mouse does, with
 the browser's readings for pressure, tilt and the rest, and a capture is handed
 to the browser's own `setPointerCapture`. Pointer lock is not available in a
 web build yet.
-`event_x` and `event_y` are measured from the target's box as the browser
+`x()` and `y()` are measured from the target's box as the browser
 places it when the event happens. The page scrolls under a `wheel` handler as
 it does without one. A `click` handler on a link runs before the browser
 follows the link, so `prevent_default` keeps it on the page there too.
 
-## Method sugar
+## Raw handles
 
-The prelude wraps a raw handle in a `Node` or `Event` struct so calls read as
-methods. The free functions above keep working on raw handles.
-
-```rust
-import "lumen.cdl";
-
-fn on_ready() {
-    let list = get_by_id("list");
-    let row = create("row");
-    row.add_class("item");
-    row.set_text("hello");
-    list.append(row);
-    row.on("click", "handle_row");
-}
-
-fn handle_row(ev: int) {
-    let e = event(ev);
-    e.prevent_default();
-}
-
-fn main() {}
-```
-
-Constructors: `node(handle)`, `event(handle)`, `wrap_nodes(handles)`,
-`create(tag)`, `get_by_id(id)`, `document_node()`, `query(selector)`.
-
-`Node` methods mirror the `node_*` builtins with the prefix dropped, except
-for the class calls and the whole-map style read, which carry the DOM-style
-names every host uses: `exists`, `valid`, `parent`, `first_child`,
-`last_child`, `next`, `prev`, `children`, `closest`, `clone_deep`, `set_attr`,
-`remove_attr`, `set_id`, `set_text`, `set_inner_markup`, `add_class`,
-`remove_class`, `toggle_class`, `set_class`, `set_style`, `style_remove`,
-`remove`, `append`, `insert_before`, `set_parent`, `move_to`, `replace_with`,
-`get_attr`, `text`, `id`, `has_class`, `style_get`, `computed_style`,
-`computed_style_all`, `is_visible`, `z_index`, `classes`, `components`,
-`outer_markup`, `inner_markup`, `on`, `on_capture`, `set_pointer_capture`,
-`release_pointer_capture`, `has_pointer_capture`, `request_pointer_lock`.
-`exists()` tests the
-handle against `0`; `valid()` tests whether it names an element in the tree.
-
-`ArraySignal` methods mirror the `signal_array_*` builtins with the prefix
-dropped: `set`, `push`, `get`, `all`, `len`, `remove`, `clear`. Construct one
-with `signal_array(name)`.
-
-`Signal<T>` has one pair, `get` and `set`, and the type argument picks which
-builtin each reaches. Construct one with `signal<int>(name)` and its siblings;
-the table under [Signals](#signals) lists what each type argument reads and
-writes.
-
-`Event` methods: `target`, `current_target`, `event_type`, `key`, `code`,
-`value`, `detail`, `button`, `x`, `y`, `client_x`, `client_y`, `movement_x`,
-`movement_y`, `delta_x`, `delta_y`, `delta_mode`,
-`pointer_id`, `pointer_type`, `is_primary`, `buttons`, `pressure`,
-`tangential_pressure`, `tilt_x`, `tilt_y`, `twist`, `width`, `height`, `shift`,
-`ctrl`, `alt`, `super_key`, `prevent_default`, `stop_propagation`,
-`stop_immediate_propagation`, `off`.
-
-One more helper builds a list row in a single call:
-
-```rust
-lm_append(parent, tag, cls, text) -> int
-```
-
-It creates a `tag` element, applies `cls` and `text` when they are non-empty,
-appends the result under `parent`, and returns the new handle.
+A host callback or an `lmn!` block hands over an `int` handle. `node(handle)`
+wraps it as a `Node`, `event(handle)` as an `Event`, and `wrap_nodes(handles)`
+wraps a list. `n.handle` reads the `int` back.
 
 ## window, document, history, app
 
-Each is its own host namespace, declared by the same prelude import.
+The same prelude import declares all four. `document` hands out `Node` values;
+its functions are listed under
+[Query and traverse the element tree](#query-and-traverse-the-element-tree).
 
 The window functions act on the current window: the window of the event
 being handled, else the app's main window. The window setters ask for a
@@ -945,14 +917,7 @@ size.
 | `history::back()` | | Step one entry back. |
 | `history::forward()` | | Step one entry forward. |
 | `history::go(delta: int)` | | Step `delta` entries; negative goes back. |
-| `document::root()` | `int` | The document root. |
-| `document::query(selector: string)` | `int[]` | Matching elements, document order. |
-| `document::get_by_id(id: string)` | `int` | Element with that `id`, or `0`. |
-| `document::focused()` | `int` | The focused element, or `0`. |
-| `document::hovered()` | `int` | The innermost element under the pointer, or `0`. |
-| `document::create(tag: string)` | `int` | Create a detached element. |
 | `document::exit_pointer_lock()` | | End the pointer lock, whoever holds it. |
-| `document::pointer_lock_element()` | `int` | The element holding the pointer lock, or `0`. |
 | `app::quit()` | | Quit the app. `on_close` runs first and can cancel the quit. |
 
 ## Page navigation
@@ -1006,12 +971,6 @@ keyed by `tag`. A cancelled dialog still fires once, with an empty path.
 | `lumen::clear_recent_files()` | Remove every entry from the recent-files list. |
 | `lumen::set_autostart(on: bool)` | Enable or disable launching this app at login. |
 | `lumen::query_autostart(tag: string)` | Request the autostart state; fires `on_autostart_enabled(tag)` or `on_autostart_disabled(tag)`. |
-| `lumen::open_menu(id: string)` | Open menu `id` below where it is written, by setting the `__menu_open:id` signal to true. |
-| `lumen::open_menu_at(id: string, x: float, y: float)` | Open menu `id` with its top-left corner at `(x, y)` in window coordinates. Near the right or bottom edge it opens to the left of or above the point instead. Pass a `contextmenu` event's client position to open a context menu at the pointer. |
-| `lumen::close_menu(id: string)` | Close menu `id`. |
-| `lumen::show_popover(id: string)` | Open the [popover](tags.md#popover) `id`, as the DOM's `showPopover()` does. |
-| `lumen::hide_popover(id: string)` | Close the popover `id`. |
-| `lumen::toggle_popover(id: string)` | Open the popover `id` when it is closed, close it when it is open. |
 
 See [OS integration](../guides/os-integration.md) for the markup these pair with.
 
@@ -1023,9 +982,31 @@ else `~/.local/share`, on Linux; `~/Library/Application Support` on macOS;
 `%APPDATA%` on Windows) and names one directory per app from
 [`[app] id`](lumen-toml.md), so two apps on a machine keep their saves apart.
 
-A menu's items are elements: `get_by_id` finds one before the menu first
-opens, `create("menuitem")` with `append` or `insert_before` adds one, `remove`
-takes one out, and `set_attr` changes its `label`, `accel` and `disabled`.
+### Menus and popovers
+
+A `<menu>` and a [popover](tags.md#popover) are elements, opened and closed
+through methods on their node. The element needs an `id`.
+
+| Method | Behaviour |
+| --- | --- |
+| `n.open_menu()` | Open the menu below where it is written. |
+| `n.open_menu_at(x: float, y: float)` | Open the menu with its top-left corner at `(x, y)` in window coordinates. Near the right or bottom edge it opens to the left of or above the point instead. Pass a `contextmenu` event's client position to open a context menu at the pointer. |
+| `n.close_menu()` | Close the menu. |
+| `n.show_popover()` | Open the popover, as the DOM's `showPopover()` does. |
+| `n.hide_popover()` | Close the popover. |
+| `n.toggle_popover()` | Open the popover when it is closed, close it when it is open. |
+
+```rust
+fn on_canvas_menu(ev: int) {
+    let e = event(ev);
+    document::get_by_id("canvas-menu").open_menu_at(e.client_x(), e.client_y());
+}
+```
+
+A menu's items are elements: `document::get_by_id` finds one before the menu
+first opens, `document::create("menuitem")` with `append` or `insert_before`
+adds one, `remove` takes one out, and `set_attr` changes its `label`, `accel`
+and `disabled`.
 
 ## Styling and theming
 
@@ -1117,7 +1098,7 @@ The response is a map:
 fn on_http(tag: string, response: any) {
     let r = response as {string: any};
     if r["ok"] as bool {
-        lumen::signal_set("status", r["body"] as string);
+        signal<string>("status").set(r["body"] as string);
     }
 }
 ```
@@ -1397,11 +1378,11 @@ there with `id` and `keys`. See
 
 ```rust
 fn on_command(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
-    if detail["id"] as string == "file.save" { save(); }
+    let detail = event(ev).detail() as {string: any};
+    if (detail["id"] as string) == "file.save" { save(); }
 }
 fn on_ready() {
-    lumen::event_on(lumen::node_document(), "command", "on_command");
+    document::root().on("command", "on_command");
     commands::register("view.zoom_in", "Zoom in", "CommandOrControl+Plus");
 }
 ```
@@ -1580,6 +1561,99 @@ Binary frames are not delivered; one arriving raises `on_ws_error`. A
 connection that fails raises `on_ws_error`, then `on_ws_close` with code 1006
 and `clean` false.
 
+## Keyring
+
+These functions come from the `lumen-keyring` runtime module and exist only
+when the app declares it under `[dependencies]` in `lumen.toml`:
+
+```toml
+[dependencies]
+lumen-keyring = { bundled = true }
+```
+
+They live in their own `keyring` namespace and keep secrets, such as a
+password or an access token, in the operating system's credential store: the
+Keychain on macOS, the Credential Manager on Windows, and the Secret Service
+(GNOME Keyring, KWallet) on Linux and the BSDs. A secret is named by a
+service and an account. The script gives the account; the service is the
+app's id, or the module's `service` config key when it sets one.
+
+| Builtin | Returns | Behaviour |
+| --- | --- | --- |
+| `keyring::set(account: string, secret: string)` | | Keep `secret` for `account`, replacing what was there. A null secret raises; `keyring::delete` forgets an account. |
+| `keyring::get(account: string)` | `any` | The secret kept for `account`, or null when there is none. |
+| `keyring::delete(account: string)` | `bool` | Forget the secret kept for `account`; false when there was none. |
+
+A store that is locked, refuses, or is not running raises in the script with
+the reason the operating system gave, as does an empty account. The store is
+opened at the first call, and one that did not open is tried again at the
+next.
+
+A browser has no credential store a page can keep a secret in, so in a web
+build every call raises `keyring::<function> runs only on the desktop`. Put
+the calls behind [`@cfg(desktop)`](#code-for-one-target) when a page should do
+something else.
+
+## Speech
+
+These functions come from the `lumen-speech` runtime module and exist only
+when the app declares it under `[dependencies]` in `lumen.toml`:
+
+```toml
+[dependencies]
+lumen-speech = { bundled = true }
+```
+
+They live in their own `speech` namespace and read text aloud through the
+voices the system offers: Speech Dispatcher on Linux and the BSDs,
+AVSpeechSynthesizer on macOS, Windows.Media.SpeechSynthesis on Windows, and
+the browser's SpeechSynthesis in a page.
+
+| Builtin | Returns | Behaviour |
+| --- | --- | --- |
+| `speech::speak(text: string, options: {string: any})` | `string` | Queue `text` to be spoken and return its id. Utterances are spoken one after another. |
+| `speech::stop()` | | Stop speaking and drop everything queued; `is_speaking` answers false as soon as it returns. |
+| `speech::voices()` | `{string: any}[]` | The voices there are, each a map of `id`, `name` and `lang` (a BCP 47 tag such as `en-US`). |
+| `speech::is_speaking()` | `bool` | Whether an utterance is being spoken or waits its turn. |
+
+| Option | Value | Default |
+| --- | --- | --- |
+| `voice` | a voice's `id` or `name`; one no voice has speaks in the default voice | the system's default voice |
+| `rate` | 0.1 to 10 | 1 |
+| `pitch` | 0 to 2 | 1 |
+| `volume` | 0 to 1 | 1 |
+
+A value out of range is brought into it. An option the module does not know,
+or one of the wrong type, raises. A map literal holds one value type, so a map
+that names a voice writes its numbers as text, which the module reads as
+numbers: `{"voice": "Alex", "rate": "1.5"}`. Read a voice out of the list with a downcast,
+`speech::voices()[0] as {string: any}`.
+
+| Event | Arguments |
+| --- | --- |
+| `on_speech_start` | `id` |
+| `on_speech_end` | `id`, `finished` |
+
+`finished` is false when `speech::stop` cut the utterance off or dropped it
+from the queue, or the system could not speak it. The id is the one `speak`
+returned, so a handler tells utterances apart by it:
+
+```
+fn on_speech_end(id: string, finished: bool) {
+    if speech::is_speaking() == false {
+        signal<bool>("reading").set(false);
+    }
+}
+```
+
+The speech service is opened at the first call, and a call that finds none
+raises with the reason: on Linux, a Speech Dispatcher that is not installed.
+A service that goes away while it speaks ends that utterance with `finished`
+false, and the next utterance opens it again. A voice name that no voice has,
+or one with a line break in it, speaks in the default voice.
+In a page, `speech::voices` can be empty until the browser has loaded its
+voices.
+
 ## JavaScript
 
 These functions come from the `lumen-js` runtime module, declared under
@@ -1706,7 +1780,7 @@ fn on_click(id: string) {
 // browser::post_message("opener", {"code": code}, "https://app.example.com").
 fn on_browser_message(origin: string, data: {string: any}, source: string) {
     if origin == "https://app.example.com" && source == "auth" {
-        lumen::signal_set("auth_code", string(data["code"]));
+        signal<string>("auth_code").set(string(data["code"]));
         browser::close_popup("auth");
     }
 }
@@ -1850,3 +1924,23 @@ installed where it runs.
 Rhai and Lua receive the same functions as plain globals (`now_ms()`), or as a
 module or table for a named namespace, because neither needs a declaration to
 resolve a call.
+
+## Host functions under the prelude
+
+The prelude is candela source over a `host "lumen" { .. }` block of plain
+functions that take and return `int` handles and signal names. App code uses
+the prelude; the plain functions are for a module or plugin author writing
+their own candela wrappers, and for tests of the marshalling itself. The
+generated block is `std/candela/host/prelude/declarations.cdl`, the wrappers
+are `std/candela/host/prelude/wrappers.cdl`, and the names follow one rule:
+
+| Prelude | Host function |
+| --- | --- |
+| `signal<T>(name).get()` / `.set(v)` | `signal_get` / `signal_set` for `string` and `any`; `signal_get_int`, `signal_set_int` and the `_float`, `_bool` and `_color` pairs for the others |
+| `signal<T[]>(name).<m>(..)` | `signal_array_<m>(name, ..)` |
+| `document::root()`, `get_by_id`, `query`, `create`, `focused`, `hovered`, `pointer_lock_element` | `node_document`, `node_get_by_id`, `node_query`, `node_spawn`, `node_focused`, `node_hovered`, `node_pointer_lock_element` |
+| `n.<m>(..)` | `node_<m>(n.handle, ..)`; the class methods are `node_class_add`, `node_class_remove`, `node_class_toggle` and `node_class_contains`, and `matched_rules` keeps its own name |
+| `n.on` / `n.on_capture` / `event(t).off()` | `event_on`, `event_on_capture`, `event_off` |
+| `event(ev).<m>()` | `event_<m>(ev)`; `super_key` is `event_super` |
+| menu and popover methods | `open_menu`, `open_menu_at`, `close_menu`, `show_popover`, `hide_popover`, `toggle_popover`, each taking the element's id |
+

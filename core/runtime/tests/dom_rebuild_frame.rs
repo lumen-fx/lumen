@@ -53,10 +53,10 @@ const SCRIPT: &str = r#"import "lumen.cdl";
 
 fn on_text_input(id: string, text: string) {
     if id != "field" { return; }
-    let list = get_by_id("list");
+    let list = document::get_by_id("list");
     if !list.exists() { return; }
     for k in list.children() { k.remove(); }
-    let row = create("label");
+    let row = document::create("label");
     row.set_attr("class", "row");
     row.set_text(text);
     list.append(row);

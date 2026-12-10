@@ -240,8 +240,8 @@ fn the_bundled_module_supplies_the_canvas_element_and_its_functions() {
         // The drawing space is the element's, so it is known once the
         // element is mounted: `on_ready`, not `on_start`.
         "fn on_ready() {\n\
-         lumen::signal_set_int(\"w\", canvas::width(\"chart\"));\n\
-         lumen::signal_set_int(\"h\", canvas::height(\"chart\"));\n\
+         signal<int>(\"w\").set(canvas::width(\"chart\"));\n\
+         signal<int>(\"h\").set(canvas::height(\"chart\"));\n\
          canvas::fill_rect(\"chart\", 0.0, 0.0, 10.0, 10.0);\n\
          }\n",
     );
@@ -270,7 +270,7 @@ fn the_run_path_accepts_the_tag_the_module_brings() {
         "lumen-canvas = { bundled = true }\n",
         "<root><canvas id=\"chart\" width=\"64\" height=\"64\" />\
          <script src=\"main.cdl\" /></root>\n",
-        "fn on_ready() { lumen::signal_set_int(\"w\", canvas::width(\"chart\")); }\n",
+        "fn on_ready() { signal<int>(\"w\").set(canvas::width(\"chart\")); }\n",
     );
     let (stdout, stderr) = run_host(f, &dir, 20, "w");
 
@@ -299,12 +299,13 @@ fn a_frame_loop_advances_and_then_parks() {
         "<root><canvas id=\"chart\" width=\"64\" height=\"64\" />\
          <script src=\"main.cdl\" /></root>\n",
         "fn on_ready() {\n\
-         lumen::signal_set_int(\"frames\", 0);\n\
+         signal<int>(\"frames\").set(0);\n\
          lumen::request_frame();\n\
          }\n\
          fn on_frame(dt: float) {\n\
-         let n = lumen::signal_get_int(\"frames\") + 1;\n\
-         lumen::signal_set_int(\"frames\", n);\n\
+         let frames = signal<int>(\"frames\");\n\
+         let n = frames.get() + 1;\n\
+         frames.set(n);\n\
          canvas::fill_rect(\"chart\", float(n), 0.0, 1.0, 1.0);\n\
          if n < 5 { lumen::request_frame(); }\n\
          }\n",

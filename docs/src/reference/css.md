@@ -730,9 +730,10 @@ height divided by the zoom, and every pixel is drawn at the monitor's ratio
 times the zoom, so text and vector art stay sharp at any value. `@media`
 width queries still see the window's own width, as in a browser.
 
-Coordinates a script reads (`node_rect`, `event_x`, `event_client_x` and
-the rest) are CSS pixels of the zoomed document on every target, so
-`left = event_x` places a box under the pointer at any zoom. `window::dpr()`
+Coordinates a script reads (a node's `rect()`, an event's `x()` and
+`client_x()`, and the rest) are CSS pixels of the zoomed document on every
+target, so a box placed at an event's `x()` lands under the pointer at any
+zoom. `window::dpr()`
 stays the monitor's ratio, and `[window] size` and `window::set_size` stay
 in the window's own pixels. The zoom animates and transitions like any other
 animatable property.

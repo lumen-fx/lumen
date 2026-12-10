@@ -1,0 +1,22 @@
+# Secrets kept in the OS credential store. A page has no store it can trust
+# with a secret, so in a browser every function raises.
+[addon]
+namespace = "keyring"
+module = "keyring.js"
+
+[[function]]
+name = "set"
+params = ["account: string", "secret: string"]
+doc = "Keep `secret` for `account` in the OS credential store, replacing what was there. Desktop only."
+
+[[function]]
+name = "get"
+params = ["account: string"]
+returns = "any"
+doc = "The secret kept for `account`, or null when there is none. Desktop only."
+
+[[function]]
+name = "delete"
+params = ["account: string"]
+returns = "bool"
+doc = "Forget the secret kept for `account`; false when there was none. Desktop only."

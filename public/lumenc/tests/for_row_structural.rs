@@ -25,7 +25,8 @@ const MARKUP: &str = r#"<root id="app">
 const SCRIPT: &str = r#"import "lumen.cdl";
 
 fn on_start() {
-    lumen::signal_array_set("rows", [{"id": "a"}, {"id": "b"}, {"id": "c"}]);
+    let rows = [{"id": "a"}, {"id": "b"}, {"id": "c"}];
+    signal<{string: any}[]>("rows").set(rows);
 }
 
 fn main() {}

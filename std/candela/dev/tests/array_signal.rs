@@ -1,17 +1,12 @@
 //! Array signals on the candela host: the reactive lists `<for each="name">`
 //! renders, driven from a script through the name-keyed `signal_array_*`
-//! builtins and the prelude's `ArraySignal` method sugar.
+//! builtins and the prelude's `signal<T[]>` handle.
 //!
 //! The end-to-end proof that a candela app drives `<for each>` lives in
 //! `public/lumenc/tests/candela_for_each.rs`; this file pins the semantics.
 //!
-//! The sugar tests bind each record or list to a variable before passing it to
-//! a method. A collection literal written directly in a call to a script-level
-//! function aborts the candela compiler
-//! (`compiler/registers.rs`, `set_tgt_id`), which is why the prelude and the
-//! reference page spell it that way too. A collection literal passed straight
-//! to a `lumen::` host function is unaffected, and the first tests below use
-//! that form.
+//! The first tests below drive the name-keyed builtins directly; the last one
+//! drives the same store through the prelude's handle.
 
 use std::collections::HashMap;
 
@@ -205,7 +200,7 @@ fn main() {}
     assert_eq!(items[0].get("value").map(String::as_str), Some("red"));
 }
 
-/// The prelude's `signal_array(name)` handle reaches the same store: every
+/// The prelude's `signal<{string: any}[]>(name)` handle reaches the same store: every
 /// method forwards to the matching name-keyed builtin.
 #[test]
 fn the_array_signal_handle_drives_the_same_store() {
@@ -214,20 +209,20 @@ fn the_array_signal_handle_drives_the_same_store() {
 import "lumen.cdl";
 
 fn seed() {
-    let rows = signal_array("rows");
+    let rows = signal<{string: any}[]>("rows");
     let first = {"id": "a", "title": "First"};
     let second = {"id": "b", "title": "Second"};
     rows.push(first);
     rows.push(second);
 }
-fn count() { let rows = signal_array("rows"); return rows.len(); }
+fn count() { let rows = signal<{string: any}[]>("rows"); return rows.len(); }
 fn first_title() {
-    let rows = signal_array("rows");
-    let row = rows.get(0) as {string: any};
+    let rows = signal<{string: any}[]>("rows");
+    let row = rows.get(0);
     return row["title"] as string;
 }
-fn drop_first() { let rows = signal_array("rows"); rows.remove(0); }
-fn wipe() { let rows = signal_array("rows"); rows.clear(); }
+fn drop_first() { let rows = signal<{string: any}[]>("rows"); rows.remove(0); }
+fn wipe() { let rows = signal<{string: any}[]>("rows"); rows.clear(); }
 fn main() {}
 "#;
     host.load(src, "sugar.cdl")

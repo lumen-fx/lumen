@@ -1,0 +1,18 @@
+// quiet-zone takes a whole number of modules, capped at 64; anything else is
+// the default 4, on the desktop and in a page alike. Fixed: a count past what
+// a usize holds fell back to 4, and the web half read "3px" as 3.
+import "lumen.cdl";
+
+fn on_ready() {
+    document::root().on("command", "run_command");
+}
+
+// Ctrl+Shift+W closes the window, which has no title bar on a tiling desktop.
+fn run_command(ev: int) {
+    let detail = event(ev).detail() as {string: any};
+    if detail["id"] as string == "close-window" {
+        window::close();
+    }
+}
+
+fn main() {}

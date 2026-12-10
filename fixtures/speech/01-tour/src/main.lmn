@@ -1,0 +1,19 @@
+<root>
+  <label class="title" text="Press Speak: you hear the sentence, and the event line shows start(1) then end(1,true)." />
+  <label class="hint" text="Queue three: they play in turn. Stop mid-way: every pending one ends with false and 'speaking' turns" />
+  <label class="hint" text="false at once." />
+  <row class="buttons">
+    <button id="speak" text="Speak" />
+    <button id="queue" text="Queue three" />
+    <button id="stop" text="Stop" />
+    <button id="voices" text="List voices" />
+  </row>
+  <label id="speaking" bind-text="speaking" text="speaking: false" />
+  <label id="events" bind-text="events" text="events:" />
+  <label id="voice-list" bind-text="voice_list" text="voices: (press List voices)" />
+  <label id="status" bind-text="status" text="status: idle" />
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <script src="main.cdl" />
+</root>

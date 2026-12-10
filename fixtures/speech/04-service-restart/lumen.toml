@@ -1,0 +1,15 @@
+# Speech keeps working after Speech Dispatcher restarts. Needs Speech Dispatcher.
+[window]
+title = "speech: service restart"
+size = [760, 320]
+
+[script]
+engine = "candela"
+
+[dependencies]
+lumen-commands = { bundled = true }
+lumen-speech = { bundled = true }
+
+# No introspection server, so a headless CI run binds no port.
+[mcp]
+port = 0

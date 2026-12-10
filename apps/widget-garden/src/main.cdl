@@ -3,8 +3,8 @@
 // Every static showcase widget stays declarative in main.lmn. Only the Lists
 // tab, which the Rhai version drove with signal_array + <for>, is built
 // imperatively: main.lmn ships an empty <column id="todos-list"> and this
-// script fills it with real elements (create / append, the Node method sugar
-// over lumen.cdl's node_spawn / node_append). Adding a row appends one more
+// script fills it with real elements (`document::create` /
+// `append`). Adding a row appends one more
 // element; the per-row layout lives in CSS classes.
 //
 // Scalar UI state stays in signals with bind-* in the markup. Derived labels
@@ -15,10 +15,10 @@ import "lumen.cdl";
 
 // --- Lists tab: element-wise row building ---
 
-// Spawn a <label class=cls> with text under `row`. node_set_attr splits the
+// Spawn a <label class=cls> with text under `row`. `set_attr` splits the
 // class on whitespace, so it also handles multi-class cells.
 fn add_cell(row: Node, cls: string, text: string) {
-    let cell = create("label");
+    let cell = document::create("label");
     cell.set_attr("class", cls);
     cell.set_text(text);
     row.append(cell);
@@ -27,7 +27,7 @@ fn add_cell(row: Node, cls: string, text: string) {
 // Append one list <row> built element by element. The row flex line and each
 // cell's width / grow come from CSS classes; only class and text are set here.
 fn add_todo_row(container: Node, idx: string, label: string, status: string) {
-    let row = create("row");
+    let row = document::create("row");
     row.set_attr("class", "list-row");
     container.append(row);
     add_cell(row, "li-idx", idx);
@@ -36,15 +36,15 @@ fn add_todo_row(container: Node, idx: string, label: string, status: string) {
 }
 
 fn update_todo_count() {
-    let container = get_by_id("todos-list");
+    let container = document::get_by_id("todos-list");
     if !container.exists() { return; }
-    lumen::signal_set("todo_count", string(container.children().len()) + " rows (DOM-built)");
+    signal<string>("todo_count").set(string(container.children().len()) + " rows (DOM-built)");
 }
 
 // Initial list build. Runs from on_ready, past the first tick, so #todos-list
 // is queryable.
 fn render_todos() {
-    let container = get_by_id("todos-list");
+    let container = document::get_by_id("todos-list");
     if !container.exists() { return; }
     add_todo_row(container, "1", "Layout - taffy", "done");
     add_todo_row(container, "2", "Reactive signals", "done");
@@ -74,17 +74,17 @@ fn on_start() {
     // back into the type each derive expects.
     signal<int>("clicks").set(0);
     signal<int>("volume").set(42);
-    lumen::signal_set("who", "");
+    signal<string>("who").set("");
     signal<bool>("dark").set(true);
-    lumen::signal_set("dialog_open", "");
-    lumen::signal_set("weight", "medium");
-    lumen::signal_set("fruit", "grape");
-    lumen::signal_set("note", "");
-    lumen::signal_set("email", "");
-    lumen::signal_set("meet_date", "2026-05-20");
-    lumen::signal_set("meet_time", "14:30");
+    signal<string>("dialog_open").set("");
+    signal<string>("weight").set("medium");
+    signal<string>("fruit").set("grape");
+    signal<string>("note").set("");
+    signal<string>("email").set("");
+    signal<string>("meet_date").set("2026-05-20");
+    signal<string>("meet_time").set("14:30");
     signal<bool>("telemetry").set(false);
-    lumen::signal_set("dialog_verdict", "no verdict yet");
+    signal<string>("dialog_verdict").set("no verdict yet");
 
     // Counters kept in signals because each handler is a separate program call.
     signal<int>("accept_count").set(0);
@@ -92,10 +92,10 @@ fn on_start() {
     signal<int>("hotkey_count").set(0);
     signal<int>("todo_next").set(7);
 
-    lumen::signal_set("theme_status", "OS theme follows .theme-{light,dark} class on <root>");
-    lumen::signal_set("hotkey_status", "Ctrl+Shift+L bound (anywhere)");
-    lumen::signal_set("picked", "nothing picked yet");
-    lumen::signal_set("todo_count", "rows built via the DOM API");
+    signal<string>("theme_status").set("OS theme follows .theme-{light,dark} class on <root>");
+    signal<string>("hotkey_status").set("Ctrl+Shift+L bound (anywhere)");
+    signal<string>("picked").set("nothing picked yet");
+    signal<string>("todo_count").set("rows built via the DOM API");
 
     // Computed labels drive the bound text declaratively.
     lumen::derive("email_valid", ["email"], "calc_email_valid");
@@ -132,7 +132,7 @@ fn on_start() {
 // on_ready fires on the first tick, after the DOM index is published, so
 // #todos-list is queryable. The initial list build lives here.
 fn on_ready() {
-    lumen::event_on(lumen::node_document(), "command", "on_command");
+    document::root().on("command", "on_command");
     render_todos();
 }
 
@@ -160,16 +160,16 @@ fn handle_theme_toggle(id: any) {
     if dark.get() {
         dark.set(false);
         lumen::set_root_class("app theme-light");
-        lumen::signal_set("theme_status", "override -> light");
+        signal<string>("theme_status").set("override -> light");
     } else {
         dark.set(true);
         lumen::set_root_class("app theme-dark");
-        lumen::signal_set("theme_status", "override -> dark");
+        signal<string>("theme_status").set("override -> dark");
     }
 }
 
 fn handle_add_todo(id: any) {
-    let container = get_by_id("todos-list");
+    let container = document::get_by_id("todos-list");
     if !container.exists() { return; }
     let next = signal<int>("todo_next");
     let n = next.get();
@@ -179,11 +179,11 @@ fn handle_add_todo(id: any) {
 }
 
 fn handle_open_dialog(id: any) {
-    lumen::signal_set("dialog_open", "1");
+    signal<string>("dialog_open").set("1");
 }
 
 fn handle_dialog_close(id: any) {
-    lumen::signal_set("dialog_open", "");
+    signal<string>("dialog_open").set("");
 }
 
 fn handle_dialog_accepted(id: any) {
@@ -191,7 +191,7 @@ fn handle_dialog_accepted(id: any) {
     let m = accepted.get() + 1;
     accepted.set(m);
     let r = signal<int>("reject_count").get();
-    lumen::signal_set("dialog_verdict", "accepted x" + string(m) + ", rejected x" + string(r));
+    signal<string>("dialog_verdict").set("accepted x" + string(m) + ", rejected x" + string(r));
 }
 
 fn handle_dialog_rejected(id: any) {
@@ -199,7 +199,7 @@ fn handle_dialog_rejected(id: any) {
     let m = rejected.get() + 1;
     rejected.set(m);
     let a = signal<int>("accept_count").get();
-    lumen::signal_set("dialog_verdict", "accepted x" + string(a) + ", rejected x" + string(m));
+    signal<string>("dialog_verdict").set("accepted x" + string(a) + ", rejected x" + string(m));
 }
 
 fn handle_pick(id: any) {
@@ -207,11 +207,11 @@ fn handle_pick(id: any) {
 }
 
 fn on_file_picked(tag: string, path: string) {
-    lumen::signal_set("picked", if path == "" { "(cancelled)" } else { "picked: " + path });
+    signal<string>("picked").set(if path == "" { "(cancelled)" } else { "picked: " + path });
 }
 
 fn handle_open_menu(id: any) {
-    lumen::open_menu("actions");
+    document::get_by_id("actions").open_menu();
 }
 
 fn handle_menu_action(id: string) {
@@ -222,12 +222,12 @@ fn handle_hotkey_save(name: string) {
     lumen::notify("Lumen", "Hotkey fired (" + name + ")");
     let count = signal<int>("hotkey_count");
     let np = count.get() + 1;
-    lumen::signal_set("hotkey_status", "Ctrl+Shift+L pressed " + string(np) + "x");
+    signal<string>("hotkey_status").set("Ctrl+Shift+L pressed " + string(np) + "x");
     count.set(np);
 }
 
 fn on_command(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
+    let detail = event(ev).detail() as {string: any};
     if detail["id"] as string == "close-window" { window::close(); }
 }
 

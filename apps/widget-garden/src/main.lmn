@@ -105,7 +105,7 @@
           </tab>
           <tab name="lists" label="Lists">
             <column gap="8">
-              <label class="lead" text="Reactive &lt;for&gt; over an ArraySignal." />
+              <label class="lead" text="Reactive &lt;for&gt; over an array signal." />
               <scroll class="scroll-demo" height="220px">
                 <column id="todos-list" gap="6" />
               </scroll>

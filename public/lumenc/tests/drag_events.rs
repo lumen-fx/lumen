@@ -50,50 +50,54 @@ const MARKUP: &str = r##"<root>
 
 const CANDELA: &str = r#"import "lumen.cdl";
 fn log(entry: string) {
-    lumen::signal_set("log", lumen::signal_get("log") + entry + ";");
+    let logged = signal<string>("log");
+    logged.set(logged.get() + entry + ";");
 }
 fn on_start_drag(ev: int) {
-    log("dragstart@" + lumen::node_id(lumen::event_target(ev)));
-    lumen::event_set_data(ev, "text/plain", "extra");
+    let e = event(ev);
+    log("dragstart@" + e.target().id());
+    e.set_data("text/plain", "extra");
 }
 fn on_enter(ev: int) { log("dragenter"); }
 fn on_over(ev: int) { log("dragover"); }
-fn on_leave(ev: int) { log("dragleave@" + lumen::node_id(lumen::event_target(ev))); }
+fn on_leave(ev: int) { log("dragleave@" + event(ev).target().id()); }
 fn on_target_drop(ev: int) {
     log("drop");
+    let e = event(ev);
     let kinds = "";
-    for t in lumen::event_types(ev) { kinds = kinds + t + ","; }
-    lumen::signal_set("kinds", kinds);
-    lumen::signal_set("asset", lumen::event_get_data(ev, "application/x-asset"));
-    lumen::signal_set("text", lumen::event_get_data(ev, "text"));
-    lumen::signal_set("local", string(lumen::event_x(ev)) + "," + string(lumen::event_y(ev)));
-    lumen::signal_set("late_write", string(lumen::event_set_data(ev, "text/plain", "no")));
+    for t in e.types() { kinds = kinds + t + ","; }
+    signal<string>("kinds").set(kinds);
+    signal<string>("asset").set(e.get_data("application/x-asset"));
+    signal<string>("text").set(e.get_data("text"));
+    signal<string>("local").set(string(e.x()) + "," + string(e.y()));
+    signal<string>("late_write").set(string(e.set_data("text/plain", "no")));
 }
 fn on_board_drop(ev: int) { log("drop@board"); }
 fn on_end(ev: int) { log("dragend"); }
 fn on_tap(ev: int) {
-    lumen::signal_set("click_local", string(lumen::event_x(ev)) + "," + string(lumen::event_y(ev)));
+    let e = event(ev);
+    signal<string>("click_local").set(string(e.x()) + "," + string(e.y()));
 }
 fn on_drop(target: string, text: string) {
-    lumen::signal_set("global_drop", target + "=" + text);
+    signal<string>("global_drop").set(target + "=" + text);
 }
 fn on_drag_start(source: string, text: string) {
-    lumen::signal_set("global_start", source + "=" + text);
+    signal<string>("global_start").set(source + "=" + text);
 }
 fn on_file_dropped(id: string, path: string) {
-    lumen::signal_set("file_dropped", id + "=" + path);
+    signal<string>("file_dropped").set(id + "=" + path);
 }
 fn on_ready() {
-    let asset = lumen::node_get_by_id("asset");
-    let assets = lumen::node_get_by_id("assets");
-    lumen::event_on(asset, "dragstart", "on_start_drag");
-    lumen::event_on(asset, "dragend", "on_end");
-    lumen::event_on(assets, "dragenter", "on_enter");
-    lumen::event_on(assets, "dragover", "on_over");
-    lumen::event_on(assets, "dragleave", "on_leave");
-    lumen::event_on(assets, "drop", "on_target_drop");
-    lumen::event_on(lumen::node_get_by_id("board"), "drop", "on_board_drop");
-    lumen::event_on(lumen::node_get_by_id("any"), "click", "on_tap");
+    let asset = document::get_by_id("asset");
+    let assets = document::get_by_id("assets");
+    asset.on("dragstart", "on_start_drag");
+    asset.on("dragend", "on_end");
+    assets.on("dragenter", "on_enter");
+    assets.on("dragover", "on_over");
+    assets.on("dragleave", "on_leave");
+    assets.on("drop", "on_target_drop");
+    document::get_by_id("board").on("drop", "on_board_drop");
+    document::get_by_id("any").on("click", "on_tap");
 }
 fn main() {}
 "#;

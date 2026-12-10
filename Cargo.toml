@@ -287,6 +287,7 @@ lumen-i18n = { path = "core/i18n" }
 lumen-input = { path = "core/input" }
 lumen-ir = { path = "core/ir" }
 lumen-js = { path = "std/js", default-features = false }
+lumen-keyring = { path = "std/keyring", default-features = false }
 lumen-layout-taffy = { path = "backends/layout-taffy" }
 lumen-lua = { path = "std/lua", default-features = false }
 lumen-mcp = { path = "dev/mcp" }
@@ -341,6 +342,7 @@ lumen-plugin-abi = { path = "core/plugin-abi", default-features = false }
 lumen-portable = { path = "web/portable", default-features = false }
 lumen-prerender = { path = "web/prerender", default-features = false }
 lumen-primitives = { path = "core/primitives" }
+lumen-qrcode = { path = "std/qrcode", default-features = false }
 lumen-render-cpu = { path = "backends/render-cpu" }
 lumen-render-wgpu = { path = "backends/render-wgpu" }
 lumen-rhai = { path = "std/rhai", default-features = false }
@@ -351,6 +353,7 @@ lumen-scene = { path = "core/scene" }
 lumen-script = { path = "core/script/api", default-features = false }
 lumen-server = { path = "web/server" }
 lumen-ssr = { path = "web/ssr" }
+lumen-speech = { path = "std/speech", default-features = false }
 lumen-storage = { path = "std/storage", default-features = false }
 lumen-surface = { path = "std/surface", default-features = false }
 lumen-surface-protocol = { path = "std/surface/protocol" }
@@ -573,6 +576,35 @@ rustls = { version = "0.23", default-features = false, features = [
     "ring",
 ] }
 webpki-roots = "1"
+
+# The `lumen-keyring` module: secrets in the OS credential store. The
+# platform-neutral entry API, and one store per platform: the Keychain, the
+# Windows Credential Manager, and the Secret Service over D-Bus. The Secret
+# Service store speaks D-Bus through zbus, the D-Bus client the
+# accessibility backend already brings, so no libdbus is needed to build or
+# run it.
+keyring-core = "1.1"
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
+windows-native-keyring-store = { version = "1.1", default-features = false }
+zbus-secret-service-keyring-store = { version = "1", features = [
+    "rt-async-io-crypto-rust",
+] }
+
+# The `lumen-speech` module's platform services: AVSpeechSynthesizer on
+# macOS and Windows.Media.SpeechSynthesis on Windows, at the versions the
+# rest of the tree already uses. Linux needs nothing: the module speaks
+# Speech Dispatcher's socket protocol itself.
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false }
+objc2-avf-audio = { version = "0.3", default-features = false }
+windows = { version = "0.62", default-features = false }
+
+# The `lumen-qrcode` module's encoder: text to a QR symbol's modules. No
+# image, SVG or text renderers; the module draws the modules itself.
+qrcode = { version = "0.15", default-features = false, features = ["std"] }
+# Tests only: reads a QR code back out of a screenshot, which is how the
+# module's tests prove what it draws scans.
+rqrr = "0.11"
 
 # Release-archive handling for `lumenc package --target`: verify a download
 # against the release's published checksums, then read the two files needed

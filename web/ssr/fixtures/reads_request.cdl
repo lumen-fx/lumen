@@ -5,11 +5,11 @@ import "lumen.cdl";
 fn main() {}
 
 fn on_start() {
-    lumen::signal_set("seen_language", lumen::request_header("accept-language"));
-    lumen::signal_set("seen_authorization", lumen::request_header("authorization"));
-    lumen::signal_set("seen_session", lumen::request_cookie("session"));
-    lumen::signal_set("seen_body", lumen::request_body());
-    lumen::signal_set("seen_query", window::location_query());
-    lumen::signal_set("seen_path", lumen::signal_get("request.path"));
-    lumen::signal_set("seen_method", lumen::signal_get("request.method"));
+    signal<string>("seen_language").set(lumen::request_header("accept-language"));
+    signal<string>("seen_authorization").set(lumen::request_header("authorization"));
+    signal<string>("seen_session").set(lumen::request_cookie("session"));
+    signal<string>("seen_body").set(lumen::request_body());
+    signal<string>("seen_query").set(window::location_query());
+    signal<string>("seen_path").set(signal<string>("request.path").get());
+    signal<string>("seen_method").set(signal<string>("request.method").get());
 }
