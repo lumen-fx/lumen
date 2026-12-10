@@ -8,25 +8,26 @@ fn show() {
         + " paused=" + string(video::paused("v")) + " ended=" + string(video::ended("v"))
         + " muted=" + string(video::muted("v")) + " rate=" + string(video::playback_rate("v"))
         + " size=" + string(video::video_width("v")) + "x" + string(video::video_height("v"));
-    lumen::signal_set("state", s);
+    signal<string>("state").set(s);
 }
 
 fn log(what: string) {
     let n = signal<int>("n");
     n.set(n.get() + 1);
-    let lines = lumen::signal_get("log").split("\n");
+    let history = signal<string>("log");
+    let lines = history.get().split("\n");
     let keep = "";
     let i = if lines.len() > 5 { lines.len() - 5 } else { 0 };
     while i < lines.len() {
         if lines[i] != "" && lines[i] != "-" { keep = keep + lines[i] + "\n"; }
         i = i + 1;
     }
-    lumen::signal_set("log", keep + string(n.get()) + ": " + what);
+    history.set(keep + string(n.get()) + ": " + what);
     show();
 }
 
 fn on_ready() {
-    lumen::event_on(lumen::node_document(), "command", "on_command");
+    document::root().on("command", "on_command");
     show();
 }
 
@@ -39,8 +40,8 @@ fn on_click(id: string) {
     if id == "mute" { video::set_muted("v", !video::muted("v")); }
     if id == "loop" {
         let n = document::get_by_id("v");
-        if lumen::node_get_attr(n, "loop") == "true" { lumen::node_set_attr(n, "loop", "false"); }
-        else { lumen::node_set_attr(n, "loop", "true"); }
+        if n.get_attr("loop") == "true" { n.set_attr("loop", "false"); }
+        else { n.set_attr("loop", "true"); }
     }
     show();
 }
@@ -55,7 +56,7 @@ fn on_video_loadedmetadata(id: string, d: float, w: int, h: int) {
 fn on_video_error(id: string, why: string) { log("error " + why); }
 
 fn on_command(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
+    let detail = event(ev).detail() as {string: any};
     if detail["id"] as string == "close-window" { window::close(); }
 }
 

@@ -14,7 +14,7 @@
 //! }
 //!
 //! fn on_video_ended(id: string) {
-//!     lumen::signal_set("done", true);
+//!     signal<bool>("done").set(true);
 //! }
 //! ```
 //!

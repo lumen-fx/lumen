@@ -8,16 +8,16 @@ fn on_click(id: string) {
     let v = document::get_by_id("v");
     let faded = signal<bool>("faded");
     faded.set(!faded.get());
-    if faded.get() { lumen::node_set_style(v, "opacity", "0.5"); }
-    else { lumen::node_style_remove(v, "opacity"); }
+    if faded.get() { v.set_style("opacity", "0.5"); }
+    else { v.style_remove("opacity"); }
 }
 
 fn on_ready() {
-    lumen::event_on(lumen::node_document(), "command", "on_command");
+    document::root().on("command", "on_command");
 }
 
 fn on_command(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
+    let detail = event(ev).detail() as {string: any};
     if detail["id"] as string == "close-window" { window::close(); }
 }
 
