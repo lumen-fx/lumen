@@ -5,11 +5,11 @@ import "lumen.cdl";
 
 // Mirrors the record count into a signal the count label binds to.
 fn publish_count() {
-    signal<int>("row_count").set(signal_array("rows").len());
+    signal<int>("row_count").set(signal<{string: any}[]>("rows").len());
 }
 
 fn on_start() {
-    let rows = signal_array("rows");
+    let rows = signal<{string: any}[]>("rows");
     let seed = [
         {"id": "a", "title": "Alpha"},
         {"id": "b", "title": "Beta"}
@@ -22,7 +22,7 @@ fn on_start() {
 
 // Called from the test to prove a later write re-renders the block.
 fn drop_first() {
-    let rows = signal_array("rows");
+    let rows = signal<{string: any}[]>("rows");
     rows.remove(0);
     publish_count();
 }

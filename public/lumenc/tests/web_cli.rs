@@ -752,7 +752,7 @@ fn a_component_inside_a_for_is_reported_once() {
         "import \"lumen.cdl\";\n\nfn Row(label) {\n    let t = string(label);\n    return \
          lmn!(<label text=\"{t}\" />);\n}\n\nfn on_start() {\n    \
          let rows = [{\"id\": \"a\", \"label\": \"Alpha\"}];\n    \
-         signal_array(\"rows\").set(rows);\n}\
+         signal<{string: any}[]>(\"rows\").set(rows);\n}\
          \n\nfn main() {}\n",
     );
 
@@ -1397,7 +1397,7 @@ fn app_that_publishes_on_start(scratch: &Path) -> PathBuf {
         "import \"lumen.cdl\";\n\nfn main() {}\n\nfn on_start() {\n    \
          signal<string>(\"loaded\").set(\"true\");\n    let todos = \
          [\n        {\"id\": \"1\", \"title\": \"written by the app\"},\n        {\"id\": \"2\", \
-         \"title\": \"and so was this\"}\n    ];\n    signal_array(\"todos\").set(todos);\n}\n",
+         \"title\": \"and so was this\"}\n    ];\n    signal<{string: any}[]>(\"todos\").set(todos);\n}\n",
     )
     .expect("write the script");
     std::fs::write(

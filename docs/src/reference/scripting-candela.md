@@ -74,7 +74,7 @@ files join into one program and the declarations land once for the whole
 program, so a repeated import costs nothing.
 
 The prelude also declares the `window`, `document`, `history`, and `app` namespaces and
-defines the `Node`, `Event`, `Signal<T>`, and `ArraySignal` method wrappers
+defines the `Node`, `Event`, and `Signal<T>` method wrappers
 described below, plus the `Color` record a color signal reads back as.
 
 Types in signatures are candela types: `int`, `float`, `bool`, `string`, arrays
@@ -112,7 +112,7 @@ the value to a variable first.
 
 ```rust
 let row = {"id": "a", "n": "1"};       // one value type per map literal
-signal_array("rows").push(row);
+signal<{string: any}[]>("rows").push(row);
 
 let n = lumen::format_number(2.5);     // not nested in the next call
 lumen::set_text("total", n);
@@ -405,26 +405,34 @@ binds by name. An item that is not a map renders as a one-field `value` row, so
 `<for>` binds it as `value`; the array itself keeps the item as pushed, and
 `get` and `all` return it unchanged.
 
-`signal_array(name)` returns the handle:
+`signal<T[]>(name)` returns the handle. The element type is what `get` returns
+and `push` takes, so a read needs no downcast. A list of records is
+`signal<{string: any}[]>`:
 
 ```rust
 import "lumen.cdl";
 
 fn on_start() {
-    let rows = signal_array("rows");
+    let rows = signal<{string: any}[]>("rows");
     rows.push({"id": "a", "title": "Alpha"});
-    let back = rows.get(0) as {string: any};
+    let title = rows.get(0)["title"];
+    signal<string[]>("tags").set(["new", "urgent"]);
 }
 
 fn main() {}
 ```
 
+The element types are `int`, `float`, `bool`, `string`, `{string: any}` and
+`any`. `signal<any[]>` holds items of mixed types and reads them back as `any`.
+A record list and `signal<any[]>` accept any value in `set` and `push`, so a
+record whose fields are all strings goes in as it is.
+
 | Method | Returns | Behaviour |
 | --- | --- | --- |
-| `set(items: any)` | | Replace the whole array with a list of items. |
-| `push(item: any)` | | Append one item. |
-| `get(index: int)` | `any` | One item by zero-based index, as pushed; null when out of range. |
-| `all()` | `any` | Every item, as a list. |
+| `set(items: T[])` | | Replace the whole array with a list of items. |
+| `push(item: T)` | | Append one item. |
+| `get(index: int)` | `T` | One item by zero-based index, as pushed. Reading past the end is a runtime error, so check `len()` first; `signal<any[]>` reads a missing item as null. |
+| `all()` | `T[]` | Every item, as a list. |
 | `len()` | `int` | Item count. |
 | `remove(index: int)` | | Drop the item at `index`. An out-of-range index does nothing. |
 | `clear()` | | Empty the array. |
@@ -1929,7 +1937,7 @@ are `std/candela/host/prelude/wrappers.cdl`, and the names follow one rule:
 | Prelude | Host function |
 | --- | --- |
 | `signal<T>(name).get()` / `.set(v)` | `signal_get` / `signal_set` for `string` and `any`; `signal_get_int`, `signal_set_int` and the `_float`, `_bool` and `_color` pairs for the others |
-| `signal_array(name).<m>(..)` | `signal_array_<m>(name, ..)` |
+| `signal<T[]>(name).<m>(..)` | `signal_array_<m>(name, ..)` |
 | `document::root()`, `get_by_id`, `query`, `create`, `focused`, `hovered`, `pointer_lock_element` | `node_document`, `node_get_by_id`, `node_query`, `node_spawn`, `node_focused`, `node_hovered`, `node_pointer_lock_element` |
 | `n.<m>(..)` | `node_<m>(n.handle, ..)`; the class methods are `node_class_add`, `node_class_remove`, `node_class_toggle` and `node_class_contains`, and `matched_rules` keeps its own name |
 | `n.on` / `n.on_capture` / `event(t).off()` | `event_on`, `event_on_capture`, `event_off` |

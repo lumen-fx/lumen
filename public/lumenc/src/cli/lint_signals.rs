@@ -736,6 +736,13 @@ fn typed_handles(src: &str) -> Vec<TypedHandle> {
         let tail = src[after_close..].trim_start();
         let mut writes = tail.starts_with(".set(");
         let mut reads = tail.starts_with(".get(");
+        if arg.ends_with("[]") {
+            // An array handle: what `<for each>` renders. Like the rhai and
+            // lua `signal_array(..)` builder, using it at all counts as both
+            // a write and a read.
+            writes = true;
+            reads = true;
+        }
         if !writes
             && !reads
             && let Some(binding) = let_binding_before(src, abs)
@@ -810,7 +817,9 @@ fn read_handle(src: &str, at: usize) -> Option<(String, String, usize)> {
     let rest = src.get(after_angle..)?;
     let close = rest.find('>')?;
     let arg = rest[..close].trim();
-    if arg.is_empty() || !arg.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+    // A scalar type, or an array of one: `int[]`, `{string: any}[]`.
+    let type_char = |c: char| c.is_ascii_alphanumeric() || "_[]{}:, ".contains(c);
+    if arg.is_empty() || !arg.chars().all(type_char) {
         return None;
     }
     let after_arg = &rest[close + 1..];
@@ -1569,6 +1578,32 @@ mod tests {
                 .iter()
                 .any(|f| f.kind == FindingKind::UntrackedSignal),
             "the bare handle is the write the binding wanted, got {findings:?}"
+        );
+    }
+
+    /// An array handle is what `<for each>` renders: using it counts as a
+    /// write and a read, whatever method follows.
+    #[test]
+    fn an_array_handle_feeds_the_list_that_renders_it() {
+        let schema = SignalsCfg::default();
+        let lmn = r#"<root><for each="rows"><label bind-text="title" /></for></root>"#;
+        let cdl = r#"
+            fn on_start() {
+                let rows = signal<{string: any}[]>("rows");
+                rows.push({"title": "First"});
+                signal<int[]>("ids").push(1);
+            }
+        "#;
+        let findings = analyze(
+            &schema,
+            &[SourceFile::new("main.lmn", lmn)],
+            &[SourceFile::new("main.cdl", cdl)],
+        );
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.signal == "rows" || f.signal == "ids"),
+            "an array handle is a write and a read, got {findings:?}"
         );
     }
 

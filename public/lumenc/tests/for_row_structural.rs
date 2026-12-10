@@ -26,7 +26,7 @@ const SCRIPT: &str = r#"import "lumen.cdl";
 
 fn on_start() {
     let rows = [{"id": "a"}, {"id": "b"}, {"id": "c"}];
-    signal_array("rows").set(rows);
+    signal<{string: any}[]>("rows").set(rows);
 }
 
 fn main() {}

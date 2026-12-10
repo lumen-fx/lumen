@@ -11,5 +11,5 @@ fn on_start() {
         {"id": "1", "title": "write it down"},
         {"id": "2", "title": "do it"}
     ];
-    signal_array("todos").set(todos);
+    signal<{string: any}[]>("todos").set(todos);
 }

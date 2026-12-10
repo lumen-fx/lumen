@@ -1076,10 +1076,9 @@ fn register_typed_signal_bool<S: HostFnSink>(engine: &mut S, r: &Registries) {
 /// Register the array-signal builtins: the reactive lists `<for each="name">`
 /// renders.
 ///
-/// Rhai and Lua hand back an `ArraySignal` handle object; candela has no
-/// user-defined value type, so the surface is name-keyed free functions and the
-/// prelude's `ArraySignal` struct wraps a name to give the same
-/// `rows.push(item)` reading. Items are usually records - string-keyed maps
+/// Rhai and Lua hand back an `ArraySignal` handle object; candela's surface is
+/// name-keyed free functions, and the prelude's `signal<T[]>(name)` handle
+/// wraps a name to give the same `rows.push(item)` reading. Items are usually records - string-keyed maps
 /// whose fields `<for>` binds by name. A non-record item renders as a
 /// one-field `value` row; `get` and `all` return every item as pushed.
 ///
