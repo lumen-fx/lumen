@@ -3,7 +3,8 @@
 //! nothing.
 //!
 //! Also records which candela the build links, read from the lock it resolved
-//! against (`src/linked_candela.rs`), as `LUMENC_CANDELA_VERSION`.
+//! against (`src/linked_candela.rs`): its version as `LUMENC_CANDELA_VERSION`
+//! and the release its compiler was pinned at as `LUMENC_CANDELA_RELEASE`.
 //!
 //! The published `lumenc` runs the candela host's build script ahead of this
 //! one (tools/release/bundle-crate.py), so the tree is staged by the time this
@@ -38,6 +39,12 @@ fn main() {
     let version = linked_candela::locked_version(&text, linked_candela::CANDELA_CRATE)
         .unwrap_or_else(|why| panic!("lumenc: {}: {why}", lock.display()));
     println!("cargo:rustc-env=LUMENC_CANDELA_VERSION={version}");
+    let compiler = linked_candela::locked(&text, linked_candela::COMPILER_CRATE)
+        .unwrap_or_else(|why| panic!("lumenc: {}: {why}", lock.display()));
+    println!(
+        "cargo:rustc-env=LUMENC_CANDELA_RELEASE={}",
+        compiler.release()
+    );
     if let Err(cause) =
         script_library_install::place(&manifest_dir, &out_dir, |key: &str| std::env::var_os(key))
     {
