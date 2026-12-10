@@ -70,7 +70,9 @@ It needs a linker, the same one `--static` needs: a C toolchain on
 Linux, plus the development files of GTK 3 that the engine links against,
 the Xcode Command Line Tools on macOS, and the Visual Studio Build Tools with
 the "Desktop development with C++" workload on Windows. The first package for
-a platform downloads its engine kit and caches it.
+a platform downloads its engine kit and caches it. The linked engine names
+only the system libraries the app's subsystems call into: an app that opens no
+file dialog does not need GTK 3 on the machine it runs on.
 
 When the engine cannot be linked here, the folder carries the toolchain's
 full engine and the package says why in one line: no kit was published or

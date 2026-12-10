@@ -369,6 +369,68 @@ pub(crate) struct Plan {
     modules: Vec<String>,
     /// The capabilities linked in, in the kit's order.
     capabilities: Vec<String>,
+    /// The system libraries the line asks for (`-l<name>`), by name, with
+    /// where each request sits in `args`.
+    system_libraries: Vec<(usize, String)>,
+}
+
+impl Plan {
+    /// The file the link writes.
+    pub(crate) fn output(&self) -> &Path {
+        &self.exe
+    }
+
+    /// The names of the system libraries the line asks for, each once.
+    pub(crate) fn system_libraries(&self) -> Vec<String> {
+        let mut names: Vec<String> = Vec::new();
+        for (_, name) in &self.system_libraries {
+            if !names.contains(name) {
+                names.push(name.clone());
+            }
+        }
+        names
+    }
+
+    /// Where the C compiler driver finds the shared library `-l<name>` names
+    /// on its default search path. `None` from any other program, and when
+    /// the driver does not find one.
+    pub(crate) fn shared_library(&self, name: &str) -> Option<PathBuf> {
+        if self.kind != DriverKind::Cc {
+            return None;
+        }
+        let file = format!("lib{name}.so");
+        let output = Command::new(&self.program)
+            .arg(format!("-print-file-name={file}"))
+            .output()
+            .ok()?;
+        let path = PathBuf::from(String::from_utf8(output.stdout).ok()?.trim());
+        // A driver that finds nothing prints the name back unchanged.
+        (output.status.success() && path.is_absolute() && path.is_file()).then_some(path)
+    }
+
+    /// Take every request for the named system libraries off the line.
+    pub(crate) fn drop_system_libraries(&mut self, names: &[String]) {
+        let dropped: Vec<usize> = self
+            .system_libraries
+            .iter()
+            .filter(|(_, name)| names.contains(name))
+            .map(|(at, _)| *at)
+            .collect();
+        let mut at = 0;
+        self.args.retain(|_| {
+            let keep = !dropped.contains(&at);
+            at += 1;
+            keep
+        });
+        let mut kept = Vec::with_capacity(self.system_libraries.len());
+        for (at, name) in self.system_libraries.drain(..) {
+            if !names.contains(&name) {
+                let before = dropped.iter().filter(|d| **d < at).count();
+                kept.push((at - before, name));
+            }
+        }
+        self.system_libraries = kept;
+    }
 }
 
 /// What a static link put into the executable, for the summary.
@@ -453,6 +515,7 @@ pub(crate) fn plan(
         None => true,
     };
     let stage = kit.join("stage");
+    let mut system_libraries = Vec::new();
     for arg in &manifest.args {
         match arg {
             LinkArg::Lit { value } => args.push(OsString::from(value)),
@@ -480,6 +543,7 @@ pub(crate) fn plan(
                 module,
             } => {
                 if declared(module) {
+                    system_libraries.push((args.len(), name.clone()));
                     args.push(OsString::from(format!("{prefix}{name}")));
                 }
             }
@@ -519,6 +583,7 @@ pub(crate) fn plan(
         exe: exe.to_path_buf(),
         modules: modules.iter().map(|m| m.name.clone()).collect(),
         capabilities: capabilities.iter().map(|c| c.name.clone()).collect(),
+        system_libraries,
     })
 }
 
@@ -1496,6 +1561,29 @@ mod tests {
         assert!(error.contains("gnu"), "{error}");
     }
 
+    #[test]
+    fn a_dropped_system_library_leaves_the_line_and_every_other_request_stays() {
+        let mut plan = a_plan(PathBuf::from("cc"), Vec::new(), DriverKind::Cc);
+        plan.args = ["a.o", "-lgtk-3", "-lz", "-Wl,--as-needed", "-lgtk-3", "-lm"]
+            .map(OsString::from)
+            .to_vec();
+        plan.system_libraries = vec![
+            (1, "gtk-3".to_string()),
+            (2, "z".to_string()),
+            (4, "gtk-3".to_string()),
+            (5, "m".to_string()),
+        ];
+        assert_eq!(plan.system_libraries(), ["gtk-3", "z", "m"]);
+
+        plan.drop_system_libraries(&["gtk-3".to_string()]);
+        assert_eq!(plan.args, ["a.o", "-lz", "-Wl,--as-needed", "-lm"]);
+        assert_eq!(plan.system_libraries(), ["z", "m"]);
+
+        plan.drop_system_libraries(&["m".to_string()]);
+        assert_eq!(plan.args, ["a.o", "-lz", "-Wl,--as-needed"]);
+        assert_eq!(plan.system_libraries, [(1, "z".to_string())]);
+    }
+
     /// A plan whose whole command is `lead`, so a stand-in driver reads it
     /// off the command line and is free to ignore the response file.
     fn a_plan(program: PathBuf, lead: Vec<OsString>, kind: DriverKind) -> Plan {
@@ -1509,6 +1597,7 @@ mod tests {
             exe: std::env::temp_dir().join(format!("lumen-link-Demo-{}", std::process::id())),
             modules: Vec::new(),
             capabilities: Vec::new(),
+            system_libraries: Vec::new(),
         }
     }
 
