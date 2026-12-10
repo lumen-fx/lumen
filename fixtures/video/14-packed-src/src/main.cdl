@@ -3,28 +3,29 @@
 import "lumen.cdl";
 
 fn log(what: string) {
-    let lines = lumen::signal_get("log").split("\n");
+    let history = signal<string>("log");
+    let lines = history.get().split("\n");
     let keep = "";
     let i = if lines.len() > 5 { lines.len() - 5 } else { 0 };
     while i < lines.len() {
         if lines[i] != "" && lines[i] != "-" { keep = keep + lines[i] + "\n"; }
         i = i + 1;
     }
-    lumen::signal_set("log", keep + what);
+    history.set(keep + what);
 }
 
 fn on_video_error(id: string, why: string) { log("error: " + why); }
 
 fn on_click(id: string) {
-    if id == "load" { lumen::node_set_attr(document::get_by_id("v"), "src", "lumen://app/media/timecode.ogv"); }
+    if id == "load" { document::get_by_id("v").set_attr("src", "lumen://app/media/timecode.ogv"); }
 }
 
 fn on_ready() {
-    lumen::event_on(lumen::node_document(), "command", "on_command");
+    document::root().on("command", "on_command");
 }
 
 fn on_command(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
+    let detail = event(ev).detail() as {string: any};
     if detail["id"] as string == "close-window" { window::close(); }
 }
 

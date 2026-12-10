@@ -4,25 +4,25 @@ import "lumen.cdl";
 import "std/time";
 
 fn on_ready() {
-    lumen::event_on(lumen::node_document(), "command", "on_command");
+    document::root().on("command", "on_command");
     video::set_playback_rate("v", 2.0);
     lumen::set_interval("tick", 250);
 }
 
 fn on_video_play(id: string) {
-    lumen::signal_set("started", string(time::now()));
+    signal<string>("started").set(string(time::now()));
 }
 
 fn on_timer(name: string) {
-    let started = lumen::signal_get_float("started");
+    let started = signal<float>("started").get();
     if started == 0.0 { return; }
     let wall = float(time::now()) - started;
-    lumen::signal_set("clock", "played for " + string(int(wall * 10.0)) + " tenths of a second, video time "
+    signal<string>("clock").set("played for " + string(int(wall * 10.0)) + " tenths of a second, video time "
         + string(int(video::current_time("v") * 10.0)) + " tenths, rate " + string(video::playback_rate("v")));
 }
 
 fn on_command(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
+    let detail = event(ev).detail() as {string: any};
     if detail["id"] as string == "close-window" { window::close(); }
 }
 

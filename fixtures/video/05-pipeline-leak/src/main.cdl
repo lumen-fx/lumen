@@ -6,7 +6,7 @@ import "lumen.cdl";
 import "std/fs" as fs;
 
 fn on_ready() {
-    lumen::event_on(lumen::node_document(), "command", "on_command");
+    document::root().on("command", "on_command");
     lumen::set_interval("cycle", 500);
 }
 
@@ -20,24 +20,24 @@ fn threads() -> string {
 fn on_timer(name: string) {
     let n = signal<int>("cycles");
     let v = document::get_by_id("cycled");
-    if v != 0 {
-        lumen::node_remove(v);
+    if v.exists() {
+        v.remove();
     } else {
-        let e = lumen::node_spawn("video");
-        lumen::node_set_attr(e, "id", "cycled");
-        lumen::node_set_attr(e, "src", "../media/timecode.ogv");
-        lumen::node_set_attr(e, "autoplay", "true");
-        lumen::node_set_style(e, "width", "192px");
-        lumen::node_set_style(e, "height", "108px");
-        lumen::node_append(document::get_by_id("host"), e);
+        let e = document::create("video");
+        e.set_attr("id", "cycled");
+        e.set_attr("src", "../media/timecode.ogv");
+        e.set_attr("autoplay", "true");
+        e.set_style("width", "192px");
+        e.set_style("height", "108px");
+        document::get_by_id("host").append(e);
         n.set(n.get() + 1);
     }
-    lumen::signal_set("stats", "cycles " + string(n.get()) + ", open handles "
+    signal<string>("stats").set("cycles " + string(n.get()) + ", open handles "
         + string((fs::list("/proc/self/fd") else []).len()) + ", threads " + threads());
 }
 
 fn on_command(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
+    let detail = event(ev).detail() as {string: any};
     if detail["id"] as string == "close-window" { window::close(); }
 }
 
