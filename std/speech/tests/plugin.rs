@@ -118,25 +118,25 @@ const SCRIPT: &str = r#"import "lumen.cdl";
 fn on_start() {
     let first = speech::speak("Hello there", {"voice": "Alex", "rate": "1.5", "pitch": "0.5", "volume": "0.8"});
     let second = speech::speak("Second", {"rate": 0.9, "volume": 1.0});
-    lumen::signal_set("ids", string(first) + "," + string(second));
+    signal<string>("ids").set(string(first) + "," + string(second));
     signal<bool>("speaking").set(speech::is_speaking());
     let voices = speech::voices();
     let voice = voices[0] as {string: any};
-    lumen::signal_set("voice", string(voice["name"]) + " " + string(voice["lang"]) + " " + string(voice["id"]));
+    signal<string>("voice").set(string(voice["name"]) + " " + string(voice["lang"]) + " " + string(voice["id"]));
 }
 
 fn on_speech_start(id: string) {
-    lumen::signal_set("started", id);
+    signal<string>("started").set(id);
     if id == "2" {
         speech::stop();
     }
 }
 
 fn on_speech_end(id: string, finished: bool) {
-    lumen::signal_set("ended", id + " " + string(finished));
+    signal<string>("ended").set(id + " " + string(finished));
     signal<bool>("speaking_after").set(speech::is_speaking());
     if id == "1" {
-        lumen::signal_set("ended_first", string(finished));
+        signal<string>("ended_first").set(string(finished));
     }
     if speech::is_speaking() == false {
         signal<bool>("reading").set(false);
@@ -197,9 +197,9 @@ fn a_missing_speech_service_raises_in_the_call() {
         r#"import "lumen.cdl";
 
 fn on_start() {
-    lumen::signal_set("before", "ran");
+    signal<string>("before").set("ran");
     speech::speak("hi", {});
-    lumen::signal_set("after", "ran");
+    signal<string>("after").set("ran");
 }
 
 fn main() {}

@@ -16,7 +16,7 @@ fn fill(round: int) {
         });
         i = i + 1;
     }
-    lumen::signal_array_set("codes", codes);
+    signal<{string: any}[]>("codes").set(codes);
     signal<string>("round_label").set("round " + string(round));
 }
 
@@ -25,8 +25,8 @@ fn on_start() {
 }
 
 fn on_ready() {
-    lumen::event_on(lumen::node_document(), "command", "run_command");
-    get_by_id("change").on("click", "next_round");
+    document::root().on("command", "run_command");
+    document::get_by_id("change").on("click", "next_round");
 }
 
 fn next_round(ev: int) {
@@ -37,7 +37,7 @@ fn next_round(ev: int) {
 
 // Ctrl+Shift+W closes the window, which has no title bar on a tiling desktop.
 fn run_command(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
+    let detail = event(ev).detail() as {string: any};
     if detail["id"] as string == "close-window" {
         window::close();
     }

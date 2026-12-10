@@ -609,9 +609,9 @@ any stylesheet overrides it. Keep the colours dark on light with good
 contrast, which is what readers look for.
 
 A script changes the code by setting the attribute, such as
-`get_by_id("pay").set_attr("value", url)` in candela. Text too long for the largest QR code
-at the chosen level draws no symbol and logs a warning; at `M` that is about
-2,300 bytes.
+`document::get_by_id("pay").set_attr("value", url)` in candela. Text too
+long for the largest QR code at the chosen level draws no symbol and logs a
+warning; at `M` that is about 2,300 bytes.
 
 In a page the module's web half writes the same symbol as an inline SVG.
 

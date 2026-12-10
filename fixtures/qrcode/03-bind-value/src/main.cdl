@@ -4,14 +4,15 @@
 import "lumen.cdl";
 
 fn on_ready() {
-    lumen::event_on(lumen::node_document(), "command", "run_command");
-    signal<string>("url").set("https://lumenfx.dev/bound");
-    get_by_id("scripted").set_attr("value", signal<string>("url").get());
+    document::root().on("command", "run_command");
+    let url = signal<string>("url");
+    url.set("https://lumenfx.dev/bound");
+    document::get_by_id("scripted").set_attr("value", url.get());
 }
 
 // Ctrl+Shift+W closes the window, which has no title bar on a tiling desktop.
 fn run_command(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
+    let detail = event(ev).detail() as {string: any};
     if detail["id"] as string == "close-window" {
         window::close();
     }
