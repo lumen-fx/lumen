@@ -3,15 +3,15 @@
 import "lumen.cdl";
 
 fn on_ready() {
-    lumen::event_on(lumen::node_document(), "command", "run_command");
-    get_by_id("save").on("click", "save");
-    get_by_id("read").on("click", "read");
-    get_by_id("forget").on("click", "forget");
-    get_by_id("empty").on("click", "read_empty");
+    document::root().on("command", "run_command");
+    document::get_by_id("save").on("click", "save");
+    document::get_by_id("read").on("click", "read");
+    document::get_by_id("forget").on("click", "forget");
+    document::get_by_id("empty").on("click", "read_empty");
 }
 
 fn account() -> string {
-    return get_by_id("account").text();
+    return document::get_by_id("account").text();
 }
 
 fn raised(name: string) {
@@ -20,7 +20,7 @@ fn raised(name: string) {
 
 fn save(ev: int) {
     raised("set");
-    keyring::set(account(), get_by_id("secret").text());
+    keyring::set(account(), document::get_by_id("secret").text());
     signal<string>("result").set("result: saved for " + account());
 }
 
@@ -44,7 +44,7 @@ fn read_empty(ev: int) {
 
 // Ctrl+Shift+W closes the window, which has no title bar on a tiling desktop.
 fn run_command(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
+    let detail = event(ev).detail() as {string: any};
     if detail["id"] as string == "close-window" {
         window::close();
     }

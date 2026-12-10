@@ -4,8 +4,8 @@
 import "lumen.cdl";
 
 fn on_ready() {
-    lumen::event_on(lumen::node_document(), "command", "run_command");
-    get_by_id("go").on("click", "speak");
+    document::root().on("command", "run_command");
+    document::get_by_id("go").on("click", "speak");
 }
 
 fn speak(ev: int) {
@@ -24,7 +24,7 @@ fn on_speech_end(id: string, finished: bool) {
 
 // Ctrl+Shift+W closes the window, which has no title bar on a tiling desktop.
 fn run_command(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
+    let detail = event(ev).detail() as {string: any};
     if detail["id"] as string == "close-window" {
         window::close();
     }

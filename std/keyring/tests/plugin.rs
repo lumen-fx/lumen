@@ -80,12 +80,12 @@ fn signal(app: &EcsApp, name: &str) -> Option<String> {
 const ROUND_TRIP: &str = r#"import "lumen.cdl";
 
 fn on_start() {
-    lumen::signal_set("before", string(keyring::get("alice")));
+    signal<string>("before").set(string(keyring::get("alice")));
     keyring::set("alice", "hunter2");
-    lumen::signal_set("after", string(keyring::get("alice")));
+    signal<string>("after").set(string(keyring::get("alice")));
     signal<bool>("deleted").set(keyring::delete("alice"));
     signal<bool>("again").set(keyring::delete("alice"));
-    lumen::signal_set("gone", string(keyring::get("alice")));
+    signal<string>("gone").set(string(keyring::get("alice")));
     keyring::set("bob", "kept");
 }
 
@@ -161,9 +161,9 @@ fn the_platform_store_keeps_a_secret() {
 
 fn on_start() {
     keyring::set("live-test", "s3cret");
-    lumen::signal_set("read", string(keyring::get("live-test")));
+    signal<string>("read").set(string(keyring::get("live-test")));
     signal<bool>("deleted").set(keyring::delete("live-test"));
-    lumen::signal_set("gone", string(keyring::get("live-test")));
+    signal<string>("gone").set(string(keyring::get("live-test")));
 }
 
 fn main() {}

@@ -3,11 +3,11 @@
 import "lumen.cdl";
 
 fn on_ready() {
-    lumen::event_on(lumen::node_document(), "command", "run_command");
-    get_by_id("speak").on("click", "speak_one");
-    get_by_id("queue").on("click", "queue_three");
-    get_by_id("stop").on("click", "stop_all");
-    get_by_id("voices").on("click", "list_voices");
+    document::root().on("command", "run_command");
+    document::get_by_id("speak").on("click", "speak_one");
+    document::get_by_id("queue").on("click", "queue_three");
+    document::get_by_id("stop").on("click", "stop_all");
+    document::get_by_id("voices").on("click", "list_voices");
 }
 
 fn show_speaking() {
@@ -20,18 +20,20 @@ fn note(text: string) {
 }
 
 fn speak_one(ev: int) {
-    signal<string>("status").set("status: speak raised (see the terminal)");
+    let status = signal<string>("status");
+    status.set("status: speak raised (see the terminal)");
     speech::speak("Hello from Lumen.", {});
-    signal<string>("status").set("status: queued one");
+    status.set("status: queued one");
     show_speaking();
 }
 
 fn queue_three(ev: int) {
-    signal<string>("status").set("status: speak raised (see the terminal)");
+    let status = signal<string>("status");
+    status.set("status: speak raised (see the terminal)");
     speech::speak("One, slowly.", {"rate": 0.6});
     speech::speak("Two, high.", {"pitch": 1.8});
     speech::speak("Three, quiet.", {"volume": 0.3});
-    signal<string>("status").set("status: queued three");
+    status.set("status: queued three");
     show_speaking();
 }
 
@@ -42,14 +44,15 @@ fn stop_all(ev: int) {
 }
 
 fn list_voices(ev: int) {
-    signal<string>("status").set("status: voices raised (see the terminal)");
+    let status = signal<string>("status");
+    status.set("status: voices raised (see the terminal)");
     let voices = speech::voices() as {string: any}[];
     let names = "";
     for voice in voices {
         names = names + " " + string(voice["name"]) + "(" + string(voice["lang"]) + ")";
     }
     signal<string>("voice_list").set("voices:" + names);
-    signal<string>("status").set("status: listed " + string(voices.len()) + " voices");
+    status.set("status: listed " + string(voices.len()) + " voices");
 }
 
 fn on_speech_start(id: string) {
@@ -64,7 +67,7 @@ fn on_speech_end(id: string, finished: bool) {
 
 // Ctrl+Shift+W closes the window, which has no title bar on a tiling desktop.
 fn run_command(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
+    let detail = event(ev).detail() as {string: any};
     if detail["id"] as string == "close-window" {
         window::close();
     }
