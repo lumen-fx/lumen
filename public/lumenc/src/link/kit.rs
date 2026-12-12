@@ -433,6 +433,31 @@ impl Plan {
     }
 }
 
+#[cfg(test)]
+impl Plan {
+    /// A plan with no kit behind it: `program` runs over `args` and writes
+    /// `exe`, and every `-l<name>` in `args` is a system library request.
+    pub(crate) fn of_line(program: PathBuf, args: Vec<OsString>, exe: PathBuf) -> Plan {
+        let system_libraries = args
+            .iter()
+            .enumerate()
+            .filter_map(|(at, arg)| Some((at, arg.to_str()?.strip_prefix("-l")?.to_string())))
+            .collect();
+        Plan {
+            program,
+            lead: Vec::new(),
+            args,
+            tokens: Tokens::Gnu,
+            kind: DriverKind::Cc,
+            artifact: ArtifactKind::Append,
+            exe,
+            modules: Vec::new(),
+            capabilities: Vec::new(),
+            system_libraries,
+        }
+    }
+}
+
 /// What a static link put into the executable, for the summary.
 pub(crate) struct Linked {
     /// The declared modules, in declaration order.
@@ -1582,6 +1607,25 @@ mod tests {
         plan.drop_system_libraries(&["m".to_string()]);
         assert_eq!(plan.args, ["a.o", "-lz", "-Wl,--as-needed"]);
         assert_eq!(plan.system_libraries, [(1, "z".to_string())]);
+    }
+
+    /// Only a C compiler driver is asked where a library is, and a name it
+    /// does not find is no library.
+    #[test]
+    fn a_shared_library_is_looked_up_only_through_a_c_driver_that_finds_it() {
+        let lld = a_plan(PathBuf::from("rust-lld"), Vec::new(), DriverKind::Lld);
+        assert_eq!(lld.shared_library("c"), None);
+
+        let cc = a_plan(PathBuf::from("cc"), Vec::new(), DriverKind::Cc);
+        assert!(cc.output().starts_with(std::env::temp_dir()));
+        assert_eq!(cc.shared_library("lumen-no-such-library-anywhere"), None);
+
+        let absent = a_plan(
+            PathBuf::from("lumen-no-such-driver-on-this-machine"),
+            Vec::new(),
+            DriverKind::Cc,
+        );
+        assert_eq!(absent.shared_library("c"), None);
     }
 
     /// A plan whose whole command is `lead`, so a stand-in driver reads it
