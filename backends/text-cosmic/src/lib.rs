@@ -20,6 +20,7 @@ use lumen_text::{GlyphPosition, ShapeOptions, ShapedRun, ShapedSegment, TextShap
 use std::borrow::Borrow;
 use std::hash::{Hash, Hasher};
 use std::num::NonZeroUsize;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 /// Default cap for the shape-result LRU; adjustable per-shaper via
@@ -165,6 +166,13 @@ pub struct CosmicShaper {
     /// wheel scrolling drop frames. Fonts are immutable for the life of
     /// the `FontSystem`, so one copy per face per process is enough.
     font_bytes: std::collections::HashMap<cosmic_text::fontdb::ID, (Arc<Vec<u8>>, u32, u64)>,
+    /// The owned bytes of font files, by path, shared with every shaper
+    /// built by [`CosmicShaper::new_sharing_db`] from this one. The layout
+    /// and the render shaper resolve the same system faces, and without it
+    /// each kept its own copy of every file it shaped with. Keyed by path
+    /// rather than by face id, because the two databases only agree on ids
+    /// for the faces they held when they were split.
+    file_bytes: SharedFileBytes,
     /// Memoised `(face, weight) -> normalized variation coordinates`.
     /// The miss path parses the face to normalize the weight against its
     /// `wght` axis; a face and weight repeat on every frame that paints the
@@ -191,6 +199,9 @@ pub struct CosmicShaper {
     /// reshape on every repeat.
     shape_misses: u64,
 }
+
+/// Font file bytes by path; see [`CosmicShaper::file_bytes`].
+type SharedFileBytes = Arc<std::sync::Mutex<std::collections::HashMap<PathBuf, Arc<Vec<u8>>>>>;
 
 /// The inputs that decide how [`CosmicShaper::buffer`]'s text is shaped,
 /// as opposed to how its lines are laid out.
@@ -301,6 +312,11 @@ impl CosmicShaper {
     /// public constructors, and the seam the unit tests build a shaper
     /// over a hand-made font database through.
     fn from_font_system(font_system: FontSystem) -> Self {
+        Self::from_parts(font_system, SharedFileBytes::default())
+    }
+
+    /// [`Self::from_font_system`] with the file-bytes cache to share.
+    fn from_parts(font_system: FontSystem, file_bytes: SharedFileBytes) -> Self {
         let metrics = Metrics::new(16.0, 20.0);
         // Empty until the first shape sets its text. `Buffer::new` shapes an
         // empty line straight away, which panics on a machine with no fonts
@@ -314,12 +330,41 @@ impl CosmicShaper {
             min_content: LruCache::new(NonZeroUsize::new(SHAPE_CACHE_CAP).unwrap()),
             buffer_holds: None,
             font_bytes: std::collections::HashMap::new(),
+            file_bytes,
             coords_cache: std::collections::HashMap::new(),
             family_cache: std::collections::HashMap::new(),
             weight_cache: std::collections::HashMap::new(),
             family_name_cache: std::collections::HashMap::new(),
             shape_misses: 0,
         }
+    }
+
+    /// An owned copy of a face's font file and the face's index in it. A
+    /// face read from a file shares one copy with the shapers this one was
+    /// split from or into; a face loaded from memory is copied per shaper.
+    fn face_bytes(&mut self, id: cosmic_text::fontdb::ID) -> Option<(Arc<Vec<u8>>, u32)> {
+        let db = self.font_system.db_mut();
+        let path = match db.face_source(id)?.0 {
+            fontdb::Source::File(path) | fontdb::Source::SharedFile(path, _) => Some(path),
+            fontdb::Source::Binary(_) => None,
+        };
+        let Some(path) = path else {
+            return db.with_face_data(id, |bytes, idx| (Arc::new(bytes.to_vec()), idx));
+        };
+        let shared = self
+            .file_bytes
+            .lock()
+            .ok()
+            .and_then(|files| files.get(&path).cloned());
+        if let Some(bytes) = shared {
+            let idx = db.face(id)?.index;
+            return Some((bytes, idx));
+        }
+        let (bytes, idx) = db.with_face_data(id, |bytes, idx| (Arc::new(bytes.to_vec()), idx))?;
+        if let Ok(mut files) = self.file_bytes.lock() {
+            files.insert(path, Arc::clone(&bytes));
+        }
+        Some((bytes, idx))
     }
 
     /// Build a shaper sharing `other`'s already-scanned font database
@@ -337,7 +382,10 @@ impl CosmicShaper {
     pub fn new_sharing_db(other: &Self) -> Self {
         let locale = other.font_system.locale().to_string();
         let db = other.font_system.db().clone();
-        Self::from_font_system(FontSystem::new_with_locale_and_db(locale, db))
+        Self::from_parts(
+            FontSystem::new_with_locale_and_db(locale, db),
+            Arc::clone(&other.file_bytes),
+        )
     }
 
     /// Number of [`CosmicShaper::shape`] calls that missed the result
@@ -1001,20 +1049,14 @@ impl TextShaper for CosmicShaper {
                 if let Some(entry) = self.font_bytes.get(&s.font_id) {
                     entry.clone()
                 } else {
-                    let (bytes, idx) = {
-                        let db = self.font_system.db_mut();
-                        match db.with_face_data(s.font_id, |bytes, idx| (bytes.to_vec(), idx)) {
-                            Some(v) => v,
-                            // Face vanished between shape + lookup -
-                            // drop the segment rather than failing the
-                            // whole shape.
-                            None => continue,
-                        }
+                    let Some((arc, idx)) = self.face_bytes(s.font_id) else {
+                        // Face vanished between shape + lookup - drop the
+                        // segment rather than failing the whole shape.
+                        continue;
                     };
                     let mut hasher = rustc_hash::FxHasher::default();
                     s.font_id.hash(&mut hasher);
                     let id_hash = hasher.finish();
-                    let arc = Arc::new(bytes);
                     let entry = (arc, idx, id_hash);
                     self.font_bytes.insert(s.font_id, entry.clone());
                     entry
@@ -1469,6 +1511,44 @@ mod tests {
 
         assert!(CosmicShaper::from_fonts(Vec::new()).is_none());
         assert!(CosmicShaper::from_fonts([b"not a font".to_vec()]).is_none());
+    }
+
+    /// The layout and the render shaper keep one copy of a font file they
+    /// both shape with, and a face loaded from memory stays per shaper.
+    #[test]
+    fn split_shapers_share_the_bytes_of_a_font_file() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../public/lumenc/tests/goldens/fonts/NotoSans-Regular.ttf"
+        );
+        let mut db = fontdb::Database::new();
+        db.load_font_file(path).expect("the golden font");
+        db.set_sans_serif_family("Noto Sans");
+        let mut layout = CosmicShaper::from_font_system(FontSystem::new_with_locale_and_db(
+            String::from("en-US"),
+            db,
+        ));
+        let mut render = CosmicShaper::new_sharing_db(&layout);
+        let a = layout
+            .shape("Save", 16.0, ShapeOptions::default())
+            .expect("shapes");
+        let b = render
+            .shape("Open", 16.0, ShapeOptions::default())
+            .expect("shapes");
+        assert!(Arc::ptr_eq(&a.font_data, &b.font_data));
+        assert_eq!(*a.font_data, std::fs::read(path).expect("the golden font"));
+
+        let bytes = std::fs::read(path).expect("the golden font");
+        let mut first = CosmicShaper::from_fonts([bytes]).expect("one face");
+        let mut second = CosmicShaper::new_sharing_db(&first);
+        let a = first
+            .shape("Save", 16.0, ShapeOptions::default())
+            .expect("shapes");
+        let b = second
+            .shape("Open", 16.0, ShapeOptions::default())
+            .expect("shapes");
+        assert!(!Arc::ptr_eq(&a.font_data, &b.font_data));
+        assert_eq!(a.font_data, b.font_data);
     }
 
     /// A machine with no fonts installed still builds a shaper: building

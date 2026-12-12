@@ -520,7 +520,9 @@ capabilities linked and the ones left out. The kit is downloaded from
 and cached, or taken from `$LUMEN_ENGINE_KIT_DIR`, and only a `lumenc` that
 is that release's build fetches one. The replay needs the linker `--static`
 needs, plus on Linux the development files of the system libraries the
-engine links (GTK 3). When there is no kit, the kit is not the toolchain's
+engine links (GTK 3). A system library only a left-out capability calls into
+is dropped from the linked engine, so the app does not need it installed to
+start. When there is no kit, the kit is not the toolchain's
 engine, the package is for another platform, or the link fails, the full
 engine travels and one line on stderr says why; a `[capabilities]` entry
 turning anything off then exits 1, since that engine leaves nothing out. A
