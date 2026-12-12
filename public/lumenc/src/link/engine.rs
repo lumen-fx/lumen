@@ -926,6 +926,139 @@ mod tests {
         );
     }
 
+    /// The machine's `cc`, except that it finds a library only in `dir`.
+    #[cfg(target_os = "linux")]
+    fn driver_finding_in(dir: &Path) -> PathBuf {
+        let driver = dir.join("cc");
+        let dir = dir.display();
+        std::fs::write(
+            &driver,
+            format!(
+                "#!/bin/sh\n\
+                 case \"$1\" in -print-file-name=*)\n\
+                 \x20 f=\"${{1#-print-file-name=}}\"\n\
+                 \x20 if [ -f \"{dir}/$f\" ]; then echo \"{dir}/$f\"; else echo \"$f\"; fi\n\
+                 \x20 exit 0;;\n\
+                 esac\n\
+                 exec cc \"$@\"\n"
+            ),
+        )
+        .expect("write the driver");
+        crate::package::cli::set_executable(&driver).expect("make the driver executable");
+        driver
+    }
+
+    #[cfg(target_os = "linux")]
+    fn cc(dir: &Path, args: &[&str]) {
+        let output = std::process::Command::new("cc")
+            .current_dir(dir)
+            .args(args)
+            .output()
+            .expect("run cc");
+        assert!(
+            output.status.success(),
+            "cc {args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    /// The whole drop on a real link: a library the engine needs but calls
+    /// nothing in leaves the line and the engine's `DT_NEEDED`; the one it
+    /// calls into, a linker script that is no ELF library, and one the driver
+    /// does not find, stay.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_system_library_the_engine_calls_nothing_in_is_linked_away() {
+        let dir = std::env::temp_dir().join(format!("lumen-drop-libs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        std::fs::write(dir.join("unused.c"), "int unused_fn(void) { return 1; }\n").expect("write");
+        std::fs::write(dir.join("used.c"), "int used_fn(void) { return 2; }\n").expect("write");
+        std::fs::write(
+            dir.join("engine.c"),
+            "int used_fn(void);\nint engine_entry(void) { return used_fn(); }\n",
+        )
+        .expect("write");
+        // How glibc ships `libc.so`: a text file the linker reads as a script.
+        std::fs::write(dir.join("libscript.so"), "INPUT(-lused)\n").expect("write");
+        for lib in ["unused", "used"] {
+            cc(
+                &dir,
+                &[
+                    "-shared",
+                    "-fPIC",
+                    &format!("-Wl,-soname,lib{lib}.so"),
+                    "-o",
+                    &format!("lib{lib}.so"),
+                    &format!("{lib}.c"),
+                ],
+            );
+        }
+        cc(&dir, &["-c", "-fPIC", "-o", "engine.o", "engine.c"]);
+
+        let exe = dir.join("libengine.so");
+        let args = [
+            "-shared".to_string(),
+            "-o".to_string(),
+            exe.display().to_string(),
+            dir.join("engine.o").display().to_string(),
+            format!("-L{}", dir.display()),
+            "-Wl,--no-as-needed".to_string(),
+            "-lunused".to_string(),
+            "-lused".to_string(),
+            "-lscript".to_string(),
+            "-lunused".to_string(),
+            "-lc".to_string(),
+        ]
+        .map(std::ffi::OsString::from)
+        .to_vec();
+        let mut plan = kit::Plan::of_line(driver_finding_in(&dir), args, exe.clone());
+        kit::link(&plan).expect("the first link");
+        let needed = |path: &Path| elf_needed(&std::fs::read(path).expect("read")).expect("ELF");
+        assert!(needed(&exe).contains("libunused.so"), "{:?}", needed(&exe));
+
+        drop_unused_system_libraries(&mut plan).expect("the relink");
+        assert_eq!(plan.system_libraries(), ["used", "script", "c"]);
+        let after = needed(&exe);
+        assert!(!after.contains("libunused.so"), "{after:?}");
+        assert!(after.contains("libused.so"), "{after:?}");
+        assert_eq!(
+            elf_soname(&std::fs::read(dir.join("libused.so")).expect("read")).as_deref(),
+            Some("libused.so")
+        );
+
+        // Nothing left to drop links nothing again.
+        let before = std::fs::metadata(&exe)
+            .and_then(|m| m.modified())
+            .expect("mtime");
+        drop_unused_system_libraries(&mut plan).expect("nothing to drop");
+        assert_eq!(
+            std::fs::metadata(&exe)
+                .and_then(|m| m.modified())
+                .expect("mtime"),
+            before
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An engine that is no ELF file has no `DT_NEEDED` to trim, and one that
+    /// is not there is an error rather than a silent keep.
+    #[test]
+    fn only_an_elf_engine_on_disk_is_trimmed() {
+        let exe = std::env::temp_dir().join(format!("lumen-drop-libs-text-{}", std::process::id()));
+        std::fs::write(&exe, b"not an engine").expect("write");
+        let args = vec![std::ffi::OsString::from("-lz")];
+        let mut plan = kit::Plan::of_line(PathBuf::from("cc"), args, exe.clone());
+        drop_unused_system_libraries(&mut plan).expect("nothing to trim");
+        assert_eq!(plan.system_libraries(), ["z"]);
+        assert_eq!(elf_soname(b"not an engine"), None);
+
+        let _ = std::fs::remove_file(&exe);
+        let error = drop_unused_system_libraries(&mut plan).expect_err("no engine");
+        assert!(error.contains("read "), "{error}");
+    }
+
     #[test]
     fn the_build_id_is_read_out_of_an_image_by_its_shape() {
         let id = "lumen-engine 0.0.9 git:v0.0.9 rustc:0123456789abcdef";
