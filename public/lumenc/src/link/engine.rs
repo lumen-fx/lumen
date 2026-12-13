@@ -214,14 +214,13 @@ fn relink(job: &EngineJob<'_>) -> Result<Engine, Stop> {
         // only a toolchain that is that release's build can replay it: a
         // download that cannot match is not worth making.
         let published = release::resolve().map_err(|e| Stop::Fallback(e.to_string()))?;
-        if !published.is_build_of(release::current()) {
-            return Err(Stop::Fallback(format!(
-                "this lumenc is {}, not {published}, so no published engine kit matches it; \
-                 point {} at a kit recorded from this build",
-                release::current(),
-                KitKind::SharedEngine.dir_env()
-            )));
-        }
+        published_kit_fits(
+            &published,
+            release::current(),
+            release::built_release().as_ref(),
+            windows,
+        )
+        .map_err(Stop::Fallback)?;
     }
     let (kit, manifest) = kit::open(KitKind::SharedEngine, job.target, job.lib_dir)
         .map_err(|e| Stop::Fallback(format!("no engine kit: {e}")))?;
@@ -323,6 +322,41 @@ fn relink(job: &EngineJob<'_>) -> Result<Engine, Stop> {
         left_out,
         unlinked: kit::unlinked(&manifest.capabilities, &selected),
     })
+}
+
+/// Whether a kit downloaded from `published` can be the link of this
+/// toolchain's engine. `current` is this `lumenc`'s version number, `built` the
+/// release the workflow that built it named (`None` for a cargo build).
+///
+/// A toolchain whose number is not the release's is never its build. On Linux
+/// and macOS a matching number is enough to make the download worth it,
+/// because [`check_matches`] then compares the engine build ids. `lumen.dll`
+/// carries no build id and the release stands in for one, so on Windows only a
+/// toolchain built for that release passes. A cargo build shares its number
+/// with the release its branch was cut from but not its code, and that
+/// release's kit would link the release's script hosts into the package under
+/// a program compiled against this build's.
+fn published_kit_fits(
+    published: &release::Release,
+    current: &str,
+    built: Option<&release::Release>,
+    windows: bool,
+) -> Result<(), String> {
+    let dir_env = KitKind::SharedEngine.dir_env();
+    if !published.is_build_of(current) {
+        return Err(format!(
+            "this lumenc is {current}, not {published}, so no published engine kit matches \
+             it; point {dir_env} at a kit recorded from this build"
+        ));
+    }
+    if windows && built != Some(published) {
+        return Err(format!(
+            "this lumenc was not built for {published}, and lumen.dll records no build id to \
+             match a published engine kit against; point {dir_env} at a kit recorded from \
+             this build"
+        ));
+    }
+    Ok(())
 }
 
 /// Whether the kit is the link of the engine this toolchain ships. On Linux
@@ -858,5 +892,25 @@ mod tests {
         assert_eq!(build_id_in(&image).as_deref(), Some(id));
         assert_eq!(build_id_in(b"lumen-engine 0.0.9 nogit rustc:xyz"), None);
         assert_eq!(build_id_in(b"nothing here"), None);
+    }
+
+    #[test]
+    fn a_cargo_build_takes_no_published_engine_kit_for_windows() {
+        let published = release::Release::Version("0.1.0".to_string());
+        // A cargo build at the release's number: Linux and macOS go on to
+        // compare engine build ids; Windows has none to compare, so it stops.
+        assert!(published_kit_fits(&published, "0.1.0", None, false).is_ok());
+        let why = published_kit_fits(&published, "0.1.0", None, true)
+            .expect_err("a cargo build is not the release's build");
+        assert!(why.contains("not built for the v0.1.0 release"), "{why}");
+        // The toolchain the release workflow built takes its own kit.
+        assert!(published_kit_fits(&published, "0.1.0", Some(&published), true).is_ok());
+        // A build for another release, or at another number, takes none.
+        let other = release::Release::Version("0.0.12".to_string());
+        assert!(published_kit_fits(&published, "0.1.0", Some(&other), true).is_err());
+        assert!(published_kit_fits(&published, "0.1.1", None, false).is_err());
+        // A nightly toolchain takes the nightly's kit.
+        let nightly = release::Release::Nightly;
+        assert!(published_kit_fits(&nightly, "0.1.1", Some(&nightly), true).is_ok());
     }
 }
