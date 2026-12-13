@@ -218,11 +218,11 @@ fn on_ready() {
 }
 
 fn on_echo(tag: string, value: any) {
-    lumen::signal_set("answer", tag + ": " + string(value));
+    signal<string>("answer").set(tag + ": " + string(value));
 }
 
 fn on_echo_error(tag: string, reason: any) {
-    lumen::signal_set("answer", "failed: " + string(reason));
+    signal<string>("answer").set("failed: " + string(reason));
 }
 ```
 

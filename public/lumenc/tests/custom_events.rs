@@ -32,13 +32,14 @@ const MARKUP: &str = r#"<root>
 
 const CANDELA: &str = r#"import "lumen.cdl";
 fn on_close(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
+    let e = event(ev);
+    let detail = e.detail() as {string: any};
     let reason = detail["reason"] as string;
-    lumen::signal_set("candela_heard", lumen::event_type(ev) + ":" + reason);
-    lumen::event_prevent_default(ev);
+    signal<string>("candela_heard").set(e.event_type() + ":" + reason);
+    e.prevent_default();
 }
 fn on_ready() {
-    lumen::event_on(lumen::node_get_by_id("dock"), "panelclose", "on_close");
+    document::get_by_id("dock").on("panelclose", "on_close");
 }
 fn main() {}
 "#;

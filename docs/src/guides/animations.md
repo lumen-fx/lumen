@@ -92,13 +92,11 @@ the cascade re-runs for it:
 
 ```rust
 fn on_click(id: string) {
-    get_by_id("panel").toggle_class("open");
+    document::get_by_id("panel").toggle_class("open");
 }
 ```
 
-`add_class`, `remove_class`, and `toggle_class` are the `Node` methods the
-prelude gives you; on a raw handle the same effect is
-`lumen::node_class_toggle(n, name)` and its siblings. See
+`add_class`, `remove_class`, and `toggle_class` are `Node` methods. See
 [scripting](scripting.md).
 
 Replacing the whole list with `set_class` triggers the same re-run, whether you
@@ -110,7 +108,7 @@ change does:
 
 ```rust
 fn on_click(id: string) {
-    get_by_id("panel").set_style("bg", "#37405020");
+    document::get_by_id("panel").set_style("bg", "#37405020");
 }
 ```
 
@@ -307,8 +305,8 @@ These properties are listed in the [CSS reference](../reference/css.md).
 ## Frame callbacks
 
 A transition moves a property from one setting to another. Something that
-moves continuously - a clock hand, a game loop, a chart that redraws as data
-arrives - needs a callback per frame instead, and `request_frame()` is it:
+moves continuously, such as a clock hand, a game loop, or a chart that redraws
+as data arrives, needs a callback per frame instead, and `request_frame()` is it:
 
 ```rust
 fn on_ready() { lumen::request_frame(); }

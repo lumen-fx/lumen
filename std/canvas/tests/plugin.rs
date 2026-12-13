@@ -246,8 +246,8 @@ import "lumen.cdl";
 
 fn on_start() {
     canvas::resize("chart", 64.0, 32.0);
-    lumen::signal_set_int("w", canvas::width("chart"));
-    lumen::signal_set_int("h", canvas::height("chart"));
+    signal<int>("w").set(canvas::width("chart"));
+    signal<int>("h").set(canvas::height("chart"));
 }
 
 fn main() {}

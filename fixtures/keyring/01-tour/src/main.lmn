@@ -1,0 +1,20 @@
+<root>
+  <label class="title" text="Save, then Read: the secret comes back exactly, accents and emoji included." />
+  <label class="hint" text="Delete answers true once, then false. Read after Delete answers null." />
+  <label class="hint" text="Your keyring app lists the entry under service dev.lumenfx.fixture.keyring." />
+  <row class="fields">
+    <input id="account" value="alice" placeholder="account" />
+    <input id="secret" value="p&#xE4;ssw&#xF6;rd &#x1F511;" placeholder="secret" />
+  </row>
+  <row class="buttons">
+    <button id="save" text="Save" />
+    <button id="read" text="Read" />
+    <button id="forget" text="Delete" />
+    <button id="empty" text="Read with an empty account" />
+  </row>
+  <label id="result" bind-text="result" text="result: (press a button)" />
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <script src="main.cdl" />
+</root>

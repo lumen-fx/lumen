@@ -61,7 +61,7 @@ fn on_start() {
 }
 
 fn on_archive_done(tag: string, dest: string, count: int) {
-    lumen::signal_set("status", "unpacked " + string(count));
+    signal<string>("status").set("unpacked " + string(count));
 }
 ```
 
@@ -76,8 +76,8 @@ fn on_start() {
     let _ = fs::write(lumen::data_dir() + "/last.txt", "started");
     archive::extract("themes.zip", "themes") fn(e) {
         match e {
-            Done(_, count) => lumen::signal_set("status", "unpacked " + string(count)),
-            Failed(why) => lumen::signal_set("status", why),
+            Done(_, count) => signal<string>("status").set("unpacked " + string(count)),
+            Failed(why) => signal<string>("status").set(why),
         }
     };
 }

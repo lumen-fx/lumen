@@ -1,0 +1,21 @@
+// Open design question, not fixed: `bind-value` on a module's element binds
+// the numeric value every control carries, not the `value` attribute the
+// module reads, so the left code never shows the signal.
+import "lumen.cdl";
+
+fn on_ready() {
+    document::root().on("command", "run_command");
+    let url = signal<string>("url");
+    url.set("https://lumenfx.dev/bound");
+    document::get_by_id("scripted").set_attr("value", url.get());
+}
+
+// Ctrl+Shift+W closes the window, which has no title bar on a tiling desktop.
+fn run_command(ev: int) {
+    let detail = event(ev).detail() as {string: any};
+    if detail["id"] as string == "close-window" {
+        window::close();
+    }
+}
+
+fn main() {}

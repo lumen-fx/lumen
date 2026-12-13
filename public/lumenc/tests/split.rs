@@ -153,23 +153,23 @@ fn script_split() {
         r#"<root>
   <script>
     import "lumen.cdl";
-    fn pane(id: string) -> int {
-        let p = lumen::node_spawn("column");
-        lumen::node_set_id(p, id);
-        lumen::node_set_style(p, "grow", "1");
+    fn pane(id: string) -> Node {
+        let p = document::create("column");
+        p.set_id(id);
+        p.set_style("grow", "1");
         return p;
     }
     fn on_ready() {
-        let s = lumen::node_spawn("split");
-        lumen::node_set_id(s, "s");
-        lumen::node_set_style(s, "width", "400");
-        lumen::node_set_style(s, "height", "200");
-        lumen::node_append(lumen::node_document(), s);
+        let s = document::create("split");
+        s.set_id("s");
+        s.set_style("width", "400");
+        s.set_style("height", "200");
+        document::root().append(s);
         let a = pane("a");
-        lumen::node_set_style(a, "min-width", "100");
-        lumen::node_append(s, a);
-        lumen::node_append(s, pane("b"));
-        lumen::node_append(s, pane("c"));
+        a.set_style("min-width", "100");
+        s.append(a);
+        s.append(pane("b"));
+        s.append(pane("c"));
     }
     fn main() {}
   </script>

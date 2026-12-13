@@ -1,0 +1,6 @@
+root { padding: 14px; gap: 10px; }
+.title { font-size: 15px; }
+.hint { font-size: 13px; color: #b8b8c8; }
+.buttons { gap: 10px; }
+button { background-color: #2f4fa8; color: #ffffff; padding: 8px 12px; border-radius: 6px; }
+button { align-self: flex-start; }

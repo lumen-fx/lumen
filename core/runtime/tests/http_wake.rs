@@ -87,7 +87,7 @@ fn on_start() {{
 
 fn on_http(tag: string, response: any) {{
     let r = response as {{string: any}};
-    lumen::signal_set("got", tag + ":" + (r["body"] as string));
+    signal<string>("got").set(tag + ":" + (r["body"] as string));
 }}
 
 fn main() {{}}
@@ -196,13 +196,13 @@ fn on_start() {{
 
 fn on_timer(name: string) {{
     lumen::http({{"url": "http://127.0.0.1:{port}/first", "tag": "first"}});
-    lumen::signal_set("sent", "first");
+    signal<string>("sent").set("first");
 }}
 
 fn on_http(tag: string, response: any) {{
     if tag == "first" {{
         lumen::http({{"url": "http://127.0.0.1:{port}/second", "tag": "second"}});
-        lumen::signal_set("sent", "second");
+        signal<string>("sent").set("second");
     }}
 }}
 

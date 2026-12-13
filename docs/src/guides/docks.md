@@ -86,13 +86,13 @@ changes:
 ```rust
 fn ask_first(ev: int) {
     if dirty() {
-        lumen::event_prevent_default(ev);
+        event(ev).prevent_default();
         show_save_prompt();
     }
 }
 
 fn on_ready() {
-    lumen::event_on(lumen::node_get_by_id("code"), "panelclose", "ask_first");
+    document::get_by_id("code").on("panelclose", "ask_first");
 }
 ```
 
@@ -302,8 +302,9 @@ handler on the dock hears every panel:
 
 ```rust
 fn on_panel_menu(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
-    let panel = lumen::node_id(lumen::event_target(ev));
+    let e = event(ev);
+    let detail = e.detail() as {string: any};
+    let panel = e.target().id();
     let item = detail["item"] as string;
     if item == "panel-left" {
         dock::move(panel, "editor", "left");
@@ -314,7 +315,7 @@ fn on_panel_menu(ev: int) {
 }
 
 fn on_ready() {
-    lumen::event_on(lumen::node_get_by_id("editor"), "panelmenuselect", "on_panel_menu");
+    document::get_by_id("editor").on("panelmenuselect", "on_panel_menu");
 }
 ```
 
@@ -377,12 +378,12 @@ saved layout carries them, so a restore can ask for the panel again:
 
 ```rust
 fn open_document(n: int) {
-    let p = lumen::node_spawn("dock-panel");
-    lumen::node_set_attr(p, "id", "doc-" + string(n));
-    lumen::node_set_attr(p, "title", "Document " + string(n));
-    lumen::node_set_attr(p, "kind", "document");
-    lumen::node_set_attr(p, "destroy-on-close", "true");
-    lumen::node_append(lumen::node_get_by_id("editor"), p);
+    let p = document::create("dock-panel");
+    p.set_attr("id", "doc-" + string(n));
+    p.set_attr("title", "Document " + string(n));
+    p.set_attr("kind", "document");
+    p.set_attr("destroy-on-close", "true");
+    document::get_by_id("editor").append(p);
 }
 ```
 

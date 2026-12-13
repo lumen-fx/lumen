@@ -50,17 +50,17 @@ fn recompute_stats() {
 
     let pct = if total > 0 { (total * 100) / 28 } else { 0 };
 
-    lumen::signal_set("stat_total", string(total));
-    lumen::signal_set("stat_streak", string(best));
-    lumen::signal_set("stat_pct", string(pct));
+    signal<string>("stat_total").set(string(total));
+    signal<string>("stat_streak").set(string(best));
+    signal<string>("stat_pct").set(string(pct));
 
     let goal = int(signal<float>("goal").get());
-    lumen::signal_set("goal_num", string(goal));
+    signal<string>("goal_num").set(string(goal));
 
     if total >= goal {
-        lumen::signal_set("goal_status", "Goal reached - nice.");
+        signal<string>("goal_status").set("Goal reached - nice.");
     } else {
-        lumen::signal_set("goal_status", string(goal - total) + " checks to your goal");
+        signal<string>("goal_status").set(string(goal - total) + " checks to your goal");
     }
 }
 
@@ -85,9 +85,9 @@ fn calc_pct_label(n: any) -> string => string(n) + "%";
 fn calc_goal_label(n: any) -> string => string(n) + " / 28";
 
 fn on_start() {
-    lumen::signal_set("settings_open", "");
+    signal<string>("settings_open").set("");
     signal<int>("goal").set(20);
-    lumen::signal_set("goal_num", "20");
+    signal<string>("goal_num").set("20");
 
     lumen::derive("total_label", ["stat_total"], "calc_total_label");
     lumen::derive("pct_label", ["stat_pct"], "calc_pct_label");
@@ -103,8 +103,8 @@ fn on_start() {
     lumen::register_hotkey("open-settings", "CommandOrControl+,");
 }
 
-fn open_settings(id: any) { lumen::signal_set("settings_open", "1"); }
-fn close_settings(id: any) { lumen::signal_set("settings_open", ""); }
+fn open_settings(id: any) { signal<string>("settings_open").set("1"); }
+fn close_settings(id: any) { signal<string>("settings_open").set(""); }
 
 fn reset_week(id: any) {
     for h in 0..4 {
@@ -126,17 +126,17 @@ fn on_slider(id: string, value: float) {
 
 fn on_hotkey(name: any) {
     if name == "open-settings" {
-        lumen::signal_set("settings_open", "1");
+        signal<string>("settings_open").set("1");
     }
 }
 
 fn on_command(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
+    let detail = event(ev).detail() as {string: any};
     if detail["id"] as string == "close-window" { window::close(); }
 }
 
 fn on_ready() {
-    lumen::event_on(lumen::node_document(), "command", "on_command");
+    document::root().on("command", "on_command");
 }
 
 fn main() {}

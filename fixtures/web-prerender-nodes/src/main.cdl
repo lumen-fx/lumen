@@ -9,10 +9,11 @@ fn on_start() {
 }
 
 // A node handle needs the DOM index, which is published on the first tick, so
-// the style write waits for on_ready: node_get_by_id returns 0 in on_start.
+// the style write waits for on_ready: `document::get_by_id` finds nothing in
+// on_start.
 fn on_ready() {
-    let tile = lumen::node_get_by_id("tile");
-    lumen::node_set_style(tile, "bg", "#ff0000");
+    let tile = document::get_by_id("tile");
+    tile.set_style("bg", "#ff0000");
 }
 
 fn main() {}

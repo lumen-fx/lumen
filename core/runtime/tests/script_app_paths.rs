@@ -34,7 +34,7 @@ const APP_ID: &str = "lumen-script-app-paths-test";
 const SOURCE: &str = r#"import "lumen.cdl";
 
 fn on_start() {
-    lumen::signal_set("started", "yes");
+    signal<string>("started").set("yes");
 }
 
 fn main() {}

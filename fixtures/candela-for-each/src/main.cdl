@@ -5,32 +5,35 @@ import "lumen.cdl";
 
 // Mirrors the record count into a signal the count label binds to.
 fn publish_count() {
-    signal<int>("row_count").set(lumen::signal_array_len("rows"));
+    signal<int>("row_count").set(signal<{string: any}[]>("rows").len());
 }
 
 fn on_start() {
-    lumen::signal_array_set("rows", [
+    let rows = signal<{string: any}[]>("rows");
+    let seed = [
         {"id": "a", "title": "Alpha"},
         {"id": "b", "title": "Beta"}
-    ]);
-    lumen::signal_array_push("rows", {"id": "c", "title": "Gamma"});
+    ];
+    rows.set(seed);
+    let third = {"id": "c", "title": "Gamma"};
+    rows.push(third);
     publish_count();
 }
 
 // Called from the test to prove a later write re-renders the block.
 fn drop_first() {
-    let rows = signal_array("rows");
+    let rows = signal<{string: any}[]>("rows");
     rows.remove(0);
     publish_count();
 }
 
 fn on_command(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
+    let detail = event(ev).detail() as {string: any};
     if detail["id"] as string == "close-window" { window::close(); }
 }
 
 fn on_ready() {
-    lumen::event_on(lumen::node_document(), "command", "on_command");
+    document::root().on("command", "on_command");
 }
 
 fn main() {}

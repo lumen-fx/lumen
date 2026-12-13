@@ -1,0 +1,11 @@
+<root>
+  <label class="title" text="Press the button: it queues two sentences, calls stop, then asks is_speaking." />
+  <label class="hint" text="Correct: 'right after stop: false'. The bug answered true until the speech thread caught up." />
+  <button id="go" text="Speak, speak, stop" />
+  <label id="before" bind-text="before" text="before stop: ?" />
+  <label id="after" bind-text="after" text="right after stop: ?" />
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <script src="main.cdl" />
+</root>

@@ -2,12 +2,12 @@
 //
 // The library list is built imperatively: main.lmn ships an empty
 // <column id="playlist"> and this script fills it with real elements
-// (node_spawn / node_append), then moves the now-playing highlight by
+// (`document::create` / `append`), then moves the now-playing highlight by
 // querying rows and toggling a class. Scalar UI state (track meta, transport
 // glyph, seek + volume) stays in signals with bind-* in the markup; only the
 // list is manipulated as DOM.
 //
-// Rows are built element by element, not with node_set_inner_markup, so the
+// Rows are built element by element, not with `set_inner_markup`, so the
 // list survives an AOT/precompiled build (the from-source markup parser is
 // dev-only; inner markup is a no-op on the bundled path).
 //
@@ -57,7 +57,7 @@ fn playlist_tracks(key: string) -> Track[] => match key {
     ],
 };
 
-fn current_raw() -> Track[] => playlist_tracks(lumen::signal_get("playlist_name"));
+fn current_raw() -> Track[] => playlist_tracks(signal<string>("playlist_name").get());
 
 fn find_idx(list: Track[], id: string) -> int {
     for i in 0..list.len() {
@@ -82,26 +82,26 @@ fn fmt_time(sec_f: float) -> string {
 
 fn pl_class(key: string, mine: string) -> string => if key == mine { "pl pl-active" } else { "pl" };
 
-// Spawn a <label class=cls> with text and append it under `row`. node_set_attr
-// splits the class string on whitespace (node_class_add would store the whole
+// Spawn a <label class=cls> with text and append it under `row`. `set_attr`
+// splits the class string on whitespace (`add_class` would store the whole
 // string as a single class), so multi-class cells like "td num" resolve.
-fn add_cell(row: int, cls: string, text: string) {
-    let cell = lumen::node_spawn("label");
-    lumen::node_set_attr(cell, "class", cls);
-    lumen::node_set_text(cell, text);
-    lumen::node_append(row, cell);
+fn add_cell(row: Node, cls: string, text: string) {
+    let cell = document::create("label");
+    cell.set_attr("class", cls);
+    cell.set_text(text);
+    row.append(cell);
 }
 
 // Append one library <row> under the container, built element by element. The
 // row's flex layout and each cell's width / grow / wrap come from CSS classes;
 // only class, id, and text are set from the script, which all apply cleanly on
 // a spawned node (unlike raw layout attributes).
-fn add_row(container: int, t: Track, now_id: string) {
+fn add_row(container: Node, t: Track, now_id: string) {
     let cls = if t.id == now_id { "track track-now" } else { "track" };
-    let row = lumen::node_spawn("row");
-    lumen::node_set_attr(row, "class", cls);
-    lumen::node_set_attr(row, "id", "tr|" + t.id);
-    lumen::node_append(container, row);
+    let row = document::create("row");
+    row.set_attr("class", cls);
+    row.set_attr("id", "tr|" + t.id);
+    container.append(row);
     add_cell(row, "td num", t.idx);
     add_cell(row, "td grow", t.title);
     add_cell(row, "td artist", t.artist);
@@ -113,37 +113,37 @@ fn add_row(container: int, t: Track, now_id: string) {
 // the current rows, then spawns fresh ones. Runs from on_ready or a playlist
 // click, both of which are past the first tick, so #playlist is queryable.
 fn render_playlist() {
-    let container = lumen::node_get_by_id("playlist");
-    if container == 0 { return; }
-    for k in lumen::node_children(container) {
-        lumen::node_remove(k);
+    let container = document::get_by_id("playlist");
+    if !container.exists() { return; }
+    for k in container.children() {
+        k.remove();
     }
-    let now_id = lumen::signal_get("now_id");
+    let now_id = signal<string>("now_id").get();
     let list = current_raw();
     for t in list {
         add_row(container, t, now_id);
     }
-    lumen::signal_set("lib_count", string(list.len()) + " tracks");
+    signal<string>("lib_count").set(string(list.len()) + " tracks");
 }
 
 // Move the now-playing highlight without rebuilding the list: drop the class
 // from the previously highlighted row, add it to the new one. This is the
 // query + mutate update loop. Must run BEFORE now_id is overwritten.
 fn highlight_now(new_id: string) {
-    let old_id = lumen::signal_get("now_id");
+    let old_id = signal<string>("now_id").get();
     if old_id != "" {
-        let o = lumen::node_get_by_id("tr|" + old_id);
-        if o != 0 { lumen::node_class_remove(o, "track-now"); }
+        let o = document::get_by_id("tr|" + old_id);
+        if o.exists() { o.remove_class("track-now"); }
     }
-    let n = lumen::node_get_by_id("tr|" + new_id);
-    if n != 0 { lumen::node_class_add(n, "track-now"); }
+    let n = document::get_by_id("tr|" + new_id);
+    if n.exists() { n.add_class("track-now"); }
 }
 
 fn set_meta(t: Track) {
-    lumen::signal_set("now_id", t.id);
-    lumen::signal_set("now_title", t.title);
-    lumen::signal_set("now_artist", t.artist);
-    lumen::signal_set("now_album", t.album);
+    signal<string>("now_id").set(t.id);
+    signal<string>("now_title").set(t.title);
+    signal<string>("now_artist").set(t.artist);
+    signal<string>("now_album").set(t.album);
 }
 
 fn play_track(id: string) {
@@ -168,7 +168,7 @@ fn play_track(id: string) {
 
 fn step_track(dir: int) {
     let list = current_raw();
-    let idx = find_idx(list, lumen::signal_get("now_id"));
+    let idx = find_idx(list, signal<string>("now_id").get());
     idx = if idx < 0 { 0 } else { idx + dir };
     if idx < 0 { idx = list.len() - 1; }
     if idx >= list.len() { idx = 0; }
@@ -176,8 +176,8 @@ fn step_track(dir: int) {
 }
 
 fn select_playlist(key: string, label: string) {
-    lumen::signal_set("playlist_name", key);
-    lumen::signal_set("now_playlist", label);
+    signal<string>("playlist_name").set(key);
+    signal<string>("now_playlist").set(label);
     lumen::set_class("pl|tones", pl_class(key, "tones"));
     lumen::set_class("pl|pure", pl_class(key, "pure"));
     lumen::set_class("pl|moving", pl_class(key, "moving"));
@@ -192,15 +192,15 @@ fn calc_total(d: float) -> string => fmt_time(d);
 fn calc_glyph(playing: any) -> string => if playing == "true" { "Pause" } else { "Play" };
 
 fn on_start() {
-    lumen::signal_set("playlist_name", "tones");
-    lumen::signal_set("now_playlist", "Featured");
+    signal<string>("playlist_name").set("tones");
+    signal<string>("now_playlist").set("Featured");
     signal<bool>("started").set(false);
 
     // Host-written transport signals; seed each with its real type so the
     // per-tick string writes parse back into the type the derives expect.
     signal<float>("audio_position").set(0.0);
     signal<float>("audio_duration").set(0.0);
-    lumen::signal_set("audio_playing", "false");
+    signal<string>("audio_playing").set("false");
     signal<int>("volume").set(70);
 
     lumen::derive("position", ["audio_position", "audio_duration"], "calc_position");
@@ -211,7 +211,7 @@ fn on_start() {
     // Seed the now-playing bar with the first track (paused, not loaded).
     let list = playlist_tracks("tones");
     set_meta(list[0]);
-    lumen::signal_set("lib_count", string(list.len()) + " tracks");
+    signal<string>("lib_count").set(string(list.len()) + " tracks");
 
     lumen::on("click", "playpause", "toggle_play");
     lumen::on("click", "next", "handle_next");
@@ -223,14 +223,14 @@ fn on_start() {
 
 // on_ready fires on the first tick, after the DOM index is published, so the
 // #playlist container is queryable. The initial list build lives here, not in
-// on_start (where node_get_by_id would return 0).
+// on_start (where `document::get_by_id` would find nothing).
 fn on_ready() {
-    lumen::event_on(lumen::node_document(), "command", "on_command");
+    document::root().on("command", "on_command");
     render_playlist();
 }
 
 fn toggle_play(id: any) {
-    let playing = lumen::signal_get("audio_playing");
+    let playing = signal<string>("audio_playing").get();
     if playing == "true" {
         lumen::audio_pause();
     } else {
@@ -238,7 +238,7 @@ fn toggle_play(id: any) {
         if started.get() {
             lumen::audio_resume();
         } else {
-            play_track(lumen::signal_get("now_id"));
+            play_track(signal<string>("now_id").get());
         }
     }
 }
@@ -272,7 +272,7 @@ fn on_click(id: string) {
 }
 
 fn on_command(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
+    let detail = event(ev).detail() as {string: any};
     if detail["id"] as string == "close-window" { window::close(); }
 }
 

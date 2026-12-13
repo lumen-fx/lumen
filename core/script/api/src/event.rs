@@ -671,8 +671,8 @@ pub(crate) fn take_pointer_lock_asks() -> Vec<Option<u64>> {
         .unwrap_or_default()
 }
 
-/// `document::pointer_lock_element()`: the node holding the pointer lock, or
-/// `0` for none.
+/// The handle behind `document::pointer_lock_element()`: the node holding
+/// the pointer lock, or `0` for none.
 pub fn pointer_lock_element() -> u64 {
     dom_slot::<PointerLock>().map_or(0, |slot| slot.element.load(Ordering::Relaxed))
 }

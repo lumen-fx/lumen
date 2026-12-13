@@ -4,11 +4,12 @@
 import "lumen.cdl";
 
 fn on_ready() {
-    lumen::signal_set("status", lumen::t("status-loading"));
-    lumen::signal_array_set("rows", [
+    signal<string>("status").set(lumen::t("status-loading"));
+    let rows = [
         {"id": "a", "title": "Alpha"},
         {"id": "b", "title": "Beta"}
-    ]);
+    ];
+    signal<{string: any}[]>("rows").set(rows);
 }
 
 fn main() {}

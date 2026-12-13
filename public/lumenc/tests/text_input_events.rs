@@ -42,12 +42,12 @@ fn build_and_tick(markup: &str, ticks: u32) -> App {
 const MARKUP: &str = r##"<root>
   <textarea id="ed" text="" width="400" height="200" bg="#223344" font-size="16" />
   <label id="mirror" bind-text="mirror" />
-  <script>
+  <script><![CDATA[
     import "lumen.cdl";
-    fn on_start() { lumen::signal_set("mirror", "EMPTY"); }
-    fn on_text_input(id: string, text: string) { lumen::signal_set("mirror", "GOT:" + text); }
+    fn on_start() { signal<string>("mirror").set("EMPTY"); }
+    fn on_text_input(id: string, text: string) { signal<string>("mirror").set("GOT:" + text); }
     fn main() {}
-  </script>
+  ]]></script>
 </root>"##;
 
 fn find(app: &mut App, id: &str) -> Entity {

@@ -183,6 +183,25 @@ bucket/            the Scoop manifest; the repository is Lumen's Scoop bucket
   which the core offers to any plugin and which names no cookie. The
   WebSocket client runs a thread per connection and delivers events over the
   plugin-event bus.
+- **lumen-speech** (`std/speech`): text to speech, both halves. The web half
+  is the browser's SpeechSynthesis. The desktop half keeps the queue on a
+  thread of its own and drives one platform backend through the `Synth`
+  trait, one utterance at a time: Speech Dispatcher over its SSIP socket
+  (spoken directly, no libspeechd), AVSpeechSynthesizer through objc2, and
+  Windows.Media.SpeechSynthesis through the windows crate. Starts and ends go
+  out over the plugin-event bus.
+- **lumen-keyring** (`std/keyring`): secrets in the OS credential store
+  through keyring-core and one store crate per platform (the Secret Service
+  over zbus, the Keychain, the Credential Manager), opened at the first call.
+  The web half throws "runs only on the desktop" from every function rather
+  than keep secrets in page storage. Tests use keyring-core's mock store.
+- **lumen-qrcode** (`std/qrcode`): the `<qr-code>` element. The qrcode crate
+  encodes on the main world when the element's attributes change; the
+  symbol reaches the screen through the native-paint seam as one path of
+  module runs, snapped to device pixels. The web half encodes with a
+  vendored copy of Project Nayuki's generator and writes inline SVG; the
+  desktop half picks the same single-segment mode and scores masks with a
+  port of that generator's penalty, so both halves draw the same symbol.
 - **lumen-surface** (`std/surface`): the `<surface>` element, which shows
   frames another renderer draws on the GPU. It serves one channel per element
   on a session thread, imports the producer's images into the GPU renderer's

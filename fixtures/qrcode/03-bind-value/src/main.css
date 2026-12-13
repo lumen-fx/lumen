@@ -1,0 +1,4 @@
+root { padding: 14px; gap: 10px; }
+.title { font-size: 15px; }
+.hint { font-size: 13px; color: #b8b8c8; }
+.r { gap: 12px; align-items: flex-start; }

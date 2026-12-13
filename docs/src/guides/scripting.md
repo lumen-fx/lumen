@@ -15,7 +15,7 @@ import "lumen.cdl";
 
 fn on_ready() {
     signal<int>("clicks").set(0);
-    get_by_id("bump").on("click", "on_bump");
+    document::get_by_id("bump").on("click", "on_bump");
 }
 
 fn on_bump(ev: int) {
@@ -158,7 +158,7 @@ callback would have taken. Write the event name without the `on_` prefix.
 **DOM-style bindings** attach a handler to a node you hold:
 
 ```rust
-let btn = get_by_id("save");
+let btn = document::get_by_id("save");
 btn.on("click", "handle_save");
 btn.on_capture("keydown", "handle_key");
 ```
@@ -197,7 +197,7 @@ action to prevent:
 `contextmenu` keeps a browser from opening its own menu in a web build. Key
 events go to the focused element; with nothing focused they go to the
 document, so bind
-app-wide shortcuts on `document_node()`, or declare them as
+app-wide shortcuts on `document::root()`, or declare them as
 [commands](os-integration.md#commands-and-shortcuts), which also put them in
 menus and a command palette and let the user rebind them. A key event's `key` is what the key
 means under the user's layout and its `code` is where the key sits (`KeyW`,
@@ -302,7 +302,7 @@ fn on_close(ev: int) {
 }
 
 fn on_ready() {
-    get_by_id("editor").on("panelclose", "on_close");
+    document::get_by_id("editor").on("panelclose", "on_close");
 }
 ```
 
@@ -313,13 +313,13 @@ seconds, and `pseudo_element`:
 
 ```rust
 fn on_ready() {
-    get_by_id("toast").on("animationend", "toast_gone");
+    document::get_by_id("toast").on("animationend", "toast_gone");
 }
 
 fn toast_gone(ev: int) {
     let name = (event(ev).detail() as {string: any})["animation_name"] as string;
     if name == "slide-out" {
-        get_by_id("toast").set_class("hidden");
+        document::get_by_id("toast").set_class("hidden");
     }
 }
 ```
@@ -348,9 +348,9 @@ with the DOM API.
 
 ```rust
 fn on_ready() {
-    let list = get_by_id("todos");
+    let list = document::get_by_id("todos");
     for item in items {
-        let row = create("row");
+        let row = document::create("row");
         row.set_attr("class", "list-row");
         row.set_text(item);
         list.append(row);
@@ -360,12 +360,12 @@ fn on_ready() {
 
 The surface covers:
 
-- **Finding nodes**: `document`, `get_by_id`, `query` with a CSS-style
-  selector, and `closest`.
+- **Finding nodes**: `document::root`, `document::get_by_id`,
+  `document::query` with a CSS-style selector, and `closest`.
 - **Walking the tree**: `parent`, `children`, `first_child`, `last_child`,
   `next`, `prev`.
-- **Changing the tree**: `create`, `clone_deep`, `append`, `insert_before`,
-  `move_to`, `set_parent`, `replace_with`, `remove`.
+- **Changing the tree**: `document::create`, `clone_deep`, `append`,
+  `insert_before`, `move_to`, `set_parent`, `replace_with`, `remove`.
 - **Changing a node**: `set_attr`, `remove_attr`, `set_id`, `set_text`,
   `add_class`, `remove_class`, `toggle_class`, `set_class`, `set_style`.
 - **Reading a node back**: `get_attr`, `text`, `classes`, `has_class`,
@@ -374,8 +374,8 @@ The surface covers:
 A read sees the writes made before it, as in a browser. After
 `list.append(row)`, `list.children()` includes `row`; after
 `row.set_text("Done")`, `row.text()` returns `"Done"`; after `row.remove()`,
-`row.exists()` is false; and `get_by_id` finds an element created and appended
-a line earlier. This holds for the tree and for what is written on a node:
+`row.exists()` is false; and `document::get_by_id` finds an element created
+and appended a line earlier. This holds for the tree and for what is written on a node:
 parents, children, order, tag, id, classes, text, attributes and inline style.
 What the engine derives from them waits for the next frame: `computed_style`,
 `matched_rules`, geometry and visibility answer for the tree as it was last
@@ -383,14 +383,16 @@ styled and laid out. The children of a `clone_deep` copy, of a
 `set_inner_markup` and of a component instance also appear on the next frame;
 the node itself is there at once.
 
-A selector in `query` and `closest` tests live state the way a browser does:
-`query(":hover")` is the element under the pointer and its ancestors,
-`:focus` the focused element, and `:active`, `:checked`, `:selected`,
-`:disabled` and `:drag-over` follow their states.
+A selector in `document::query` and `closest` tests live state the way a
+browser does: `document::query(":hover")` is the element under the pointer and
+its ancestors, `:focus` the focused element, and `:active`, `:checked`,
+`:selected`, `:disabled` and `:drag-over` follow their states.
 
-These names are the same in every host. Two of them exist in a one-argument
-and a no-argument form, and because candela keys a host function by name
-alone, the no-argument form gets its own name everywhere: `page(path)`
+Rhai and Lua spell the lookups `document()`, `get_by_id`, `query` and
+`create`; the node methods have the same names in every host. The
+[candela reference](../reference/scripting-candela.md#query-and-traverse-the-element-tree)
+lists each one with its signature. Two names exist in a one-argument and a
+no-argument form, and because candela keys a host function by name alone, the no-argument form gets its own name everywhere: `page(path)`
 navigates and `page_current()` reads the active page, `computed_style(prop)`
 reads one property and `computed_style_all()` reads the whole map.
 

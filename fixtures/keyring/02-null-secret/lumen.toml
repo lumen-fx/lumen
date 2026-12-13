@@ -1,0 +1,20 @@
+# keyring.set with a nil secret raises and keeps what was stored. In Lua,
+# where a nil reaches the call; candela refuses a null argument when it
+# compiles.
+[app]
+id = "dev.lumenfx.fixture.keyring"
+
+[window]
+title = "keyring: null secret"
+size = [760, 380]
+
+[script]
+engine = "lua"
+
+[dependencies]
+lumen-commands = { bundled = true }
+lumen-keyring = { bundled = true }
+
+# No introspection server, so a headless CI run binds no port.
+[mcp]
+port = 0

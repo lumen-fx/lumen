@@ -61,6 +61,8 @@ EXPECTED = {
     "svg-count": "1",
     "canvas-size": "40x20",
     "commands-keys": "Ctrl+Shift+H|Alt+B",
+    "speech-speaking": "false",
+    "keyring-web": "raised",
 }
 
 
@@ -317,6 +319,31 @@ def run(url, chrome):
         )
         if drawing != {"fill": "blue", "onclick": False, "scripts": 0, "urls": False}:
             fail(f"the svg-view holds {drawing}")
+
+        # The QR code: one SVG path, drawn in the element's colour, over a
+        # square view box with the quiet zone around a version 1 symbol.
+        qr = script(
+            "const el = document.getElementById('qr');"
+            "const svg = el && el.querySelector('svg');"
+            "const path = svg && svg.querySelector('path');"
+            "return { box: svg && svg.getAttribute('viewBox'),"
+            "  fill: path && path.getAttribute('fill'),"
+            "  runs: path ? (path.getAttribute('d').match(/z/g) || []).length : 0 };"
+        )
+        if qr["box"] != "0 0 29 29" or qr["fill"] != "currentColor" or qr["runs"] < 50:
+            fail(f"the qr-code holds {qr}")
+
+        # A quiet zone that is not a whole number is the default 4, as on the
+        # desktop, and an author's class leaves the element its own, so the
+        # module's default look still reaches it.
+        odd = script(
+            "const el = document.getElementById('qr-odd');"
+            "const svg = el && el.querySelector('svg');"
+            "return { box: svg && svg.getAttribute('viewBox'),"
+            "  classes: el ? el.className : null };"
+        )
+        if odd != {"box": "0 0 29 29", "classes": "lm-qr-code framed"}:
+            fail(f"the second qr-code holds {odd}")
 
         # The dock: its default layout as written, and its tabs switch.
         dock = (

@@ -3,7 +3,7 @@
 import "lumen.cdl";
 
 fn on_start() {
-    lumen::signal_set("status", lumen::t("status-ready"));
+    signal<string>("status").set(lumen::t("status-ready"));
 }
 
 fn main() {}

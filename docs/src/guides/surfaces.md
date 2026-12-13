@@ -110,9 +110,10 @@ what is under it in the scene:
 
 ```rust
 fn on_scene_drop(ev: int) {
-    let at = surface::to_texture("scene", lumen::event_client_x(ev), lumen::event_client_y(ev));
+    let e = event(ev);
+    let at = surface::to_texture("scene", e.client_x(), e.client_y());
     if at.len() == 2 {
-        let asset = lumen::event_get_data(ev, "application/x-asset");
+        let asset = e.get_data("application/x-asset");
         surface::send("scene", "place " + asset + " " + string(at[0]) + " " + string(at[1]));
     }
 }

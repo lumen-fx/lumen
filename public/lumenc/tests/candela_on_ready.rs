@@ -7,9 +7,9 @@
 //! Proof that the post-mount `on_ready` callback sees a populated DOM while
 //! `on_start` (which runs before the first DOM index publish) does not.
 //!
-//! `fixtures/candela-on-ready` records, in two bound labels, the id
-//! `node_get_by_id("playlist")` returned from each callback. `on_start` sees 0
-//! (no index yet); `on_ready` sees a nonzero interned id. Without the
+//! `fixtures/candela-on-ready` records, in two bound labels, the handle
+//! `document::get_by_id("playlist")` returned from each callback. `on_start`
+//! sees 0 (no index yet); `on_ready` sees a nonzero interned id. Without the
 //! `fire_on_ready` dispatch a DOM app had to defer its initial build behind a
 //! `set_timeout("boot", 0)` timer.
 
@@ -142,17 +142,18 @@ fn on_ready_finds_the_body_of_an_if_on_start_opened() {
 fn on_start() {
     signal<string>("page").set("a");
     signal<bool>("flag").set(true);
-    lumen::signal_array_set("rows", [{"id": "a", "title": "Alpha"}, {"id": "b", "title": "Beta"}]);
+    let rows = [{"id": "a", "title": "Alpha"}, {"id": "b", "title": "Beta"}];
+    signal<{string: any}[]>("rows").set(rows);
 }
 fn on_ready() {
-    let a = lumen::node_get_by_id("chips");
-    let b = lumen::node_get_by_id("chips3");
-    let rows = lumen::node_query(".row");
-    lumen::signal_set("seen", string(a != 0) + " " + string(b != 0) + " " + string(rows.len()));
-    let chip = create("label");
+    let a = document::get_by_id("chips");
+    let b = document::get_by_id("chips3");
+    let rows = document::query(".row");
+    signal<string>("seen").set(string(a.exists()) + " " + string(b.exists()) + " " + string(rows.len()));
+    let chip = document::create("label");
     chip.set_id("chip");
     chip.set_text("first chip");
-    get_by_id("chips").append(chip);
+    document::get_by_id("chips").append(chip);
 }
 fn main() {}
 "#,

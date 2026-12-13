@@ -110,20 +110,20 @@ const CONTROLS: &str = r##"<root padding="20" gap="10">
   <slider id="s" width="300px" height="20px" min="0" max="10" step="1" value="0" bind-value="v" />
   <input id="name" bind-text="name" width="300px" />
   <label id="seen" width="300px" height="30px" bind-text="seen" text="-" />
-  <script>
+  <script><![CDATA[
     import "lumen.cdl";
-    fn on_start() { lumen::signal_set("name", ""); }
+    fn on_start() { signal<string>("name").set(""); }
     fn on_toggle(id: string, checked: bool) {
-        lumen::signal_set("seen", "arg=" + string(checked) + " signal=" + string(lumen::signal_get("on")));
+        signal<string>("seen").set("arg=" + string(checked) + " signal=" + signal<string>("on").get());
     }
     fn on_slider(id: string, value: float) {
-        lumen::signal_set("seen", "slider=" + string(lumen::signal_get("v")));
+        signal<string>("seen").set("slider=" + signal<string>("v").get());
     }
     fn on_text_input(id: string, text: string) {
-        lumen::signal_set("seen", "arg=" + text + " signal=" + string(lumen::signal_get("name")));
+        signal<string>("seen").set("arg=" + text + " signal=" + signal<string>("name").get());
     }
     fn main() {}
-  </script>
+  ]]></script>
 </root>"##;
 
 /// `on_toggle` reads the bound signal after the flip has been written back.
@@ -189,16 +189,17 @@ const SAVE_FORM: &str = r##"<root padding="20" gap="10">
   <button id="go" text="Go" width="200px" />
   <button id="save" text="Save" width="200px" />
   <label id="log" bind-text="log" />
-  <script>
+  <script><![CDATA[
     import "lumen.cdl";
-    fn on_start() { lumen::signal_set("amt", ""); lumen::signal_set("log", ""); }
+    fn on_start() { signal<string>("amt").set(""); signal<string>("log").set(""); }
     fn on_click(id: string) {
         if id != "amt" {
-            lumen::signal_set("log", string(lumen::signal_get("log")) + "[" + string(lumen::signal_get("amt")) + "]");
+            let log = signal<string>("log");
+            log.set(log.get() + "[" + signal<string>("amt").get() + "]");
         }
     }
     fn main() {}
-  </script>
+  ]]></script>
 </root>"##;
 
 /// A click on another element on the tick right after a keystroke reads the
@@ -229,15 +230,15 @@ fn click_right_after_typing_reads_the_typed_value() {
 
 const SUBMIT_AND_CLEAR: &str = r##"<root padding="20" gap="10">
   <input id="name" bind-text="name" width="300px" />
-  <script>
+  <script><![CDATA[
     import "lumen.cdl";
     fn on_ready() {
-        lumen::signal_set("name", "");
-        get_by_id("name").on("submit", "on_submit");
+        signal<string>("name").set("");
+        document::get_by_id("name").on("submit", "on_submit");
     }
-    fn on_submit(ev: int) { lumen::signal_set("name", "cleared"); }
+    fn on_submit(ev: int) { signal<string>("name").set("cleared"); }
     fn main() {}
-  </script>
+  ]]></script>
 </root>"##;
 
 /// Enter ends the edit in a single-line field, so the write its submit

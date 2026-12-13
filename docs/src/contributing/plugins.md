@@ -1446,7 +1446,10 @@ library, so a script calling it runs on every target: export
 function it declares raises `<namespace>::<function> runs only in a browser`
 while every element it declares parses and shows its fallback content.
 `std/storage`, `std/cookie` and `std/websocket` are modules of the first kind,
-`std/js`, `std/browser` and `std/svg` of the second.
+`std/js`, `std/browser` and `std/svg` of the second. The reverse case, a
+capability a page has no safe equivalent for, keeps the one surface by
+throwing from the web half: every function of `std/keyring`'s
+`web/keyring.js` throws `keyring::<function> runs only on the desktop`.
 
 A module that takes part in the app's own HTTP requests registers an
 `HttpHook` on the `HttpHooks` resource from `Plugin::build`. The hook adjusts

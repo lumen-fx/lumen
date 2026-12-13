@@ -1,0 +1,18 @@
+# A tour of the <qr-code> element: every kind of value, every error
+# correction level, the quiet zone, CSS colours, a token override, a
+# transform, and a value a button changes. Every code on screen scans to the
+# text printed under it.
+[window]
+title = "qr-code tour"
+size = [980, 760]
+
+[script]
+engine = "candela"
+
+[dependencies]
+lumen-commands = { bundled = true }
+lumen-qrcode = { bundled = true }
+
+# No introspection server, so a headless CI run binds no port.
+[mcp]
+port = 0

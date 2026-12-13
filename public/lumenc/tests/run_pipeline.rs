@@ -182,20 +182,21 @@ mod pipeline_integration_tests {
       <label text="{label}" />
     </row>
   </for>
-  <script>
+  <script><![CDATA[
     import "lumen.cdl";
     fn greet(who: any) { return "hi, " + string(who); }
     fn on_start() {
-        lumen::signal_set("who", "world");
+        signal<string>("who").set("world");
         lumen::derive("greeting", ["who"], "greet");
-        lumen::signal_array_set("todos", [
+        let todos = [
             {"id": "1", "label": "alpha"},
             {"id": "2", "label": "beta"},
             {"id": "3", "label": "gamma"}
-        ]);
+        ];
+        signal<{string: any}[]>("todos").set(todos);
     }
     fn main() {}
-  </script>
+  ]]></script>
 </root>
 "#;
 
@@ -226,7 +227,7 @@ mod pipeline_integration_tests {
         }
     }
 
-    /// A record the way a script's `signal_array(...).set(...)` delivers it.
+    /// A record the way a script's `signal<{string: any}[]>(..).set(..)` delivers it.
     fn record(pairs: &[(&str, &str)]) -> lumen_core::signals::ArrayItem {
         pairs
             .iter()
@@ -235,7 +236,7 @@ mod pipeline_integration_tests {
     }
 
     /// Replace an array signal through the command every script host
-    /// sends for `signal_array(name).set(items)`, then tick once.
+    /// sends for `signal<{string: any}[]>(name).set(items)`, then tick once.
     fn set_rows(app: &mut App, items: Vec<lumen_core::signals::ArrayItem>) {
         use bevy_ecs::message::Messages;
         use lumen_script::runtime::ScriptCommandEvent;
@@ -419,19 +420,20 @@ mod pipeline_integration_tests {
       <label text="second-tab" />
     </tab>
   </tabs>
-  <script>
+  <script><![CDATA[
     import "lumen.cdl";
     fn greet(who: any) { return "hi, " + string(who); }
     fn on_start() {
-        lumen::signal_set("who", "world");
+        signal<string>("who").set("world");
         lumen::derive("greeting", ["who"], "greet");
-        lumen::signal_array_set("todos", [
+        let todos = [
             {"id": "1", "label": "alpha"},
             {"id": "2", "label": "beta"}
-        ]);
+        ];
+        signal<{string: any}[]>("todos").set(todos);
     }
     fn main() {}
-  </script>
+  ]]></script>
 </root>
 "#;
 
@@ -471,13 +473,13 @@ mod pipeline_integration_tests {
   <if signal="open"><label text="bare if"/></if>
   <dialog open="$open"><label text="dollar dialog"/></dialog>
   <dialog open="open"><label text="bare dialog"/></dialog>
-  <script>
+  <script><![CDATA[
     import "lumen.cdl";
     fn on_start() {
-        lumen::signal_set("open", "1");
+        signal<string>("open").set("1");
     }
     fn main() {}
-  </script>
+  ]]></script>
 </root>
 "#;
         let mut app = build_and_tick(markup, 6);
@@ -539,23 +541,23 @@ mod pipeline_integration_tests {
   <button id="bump2" text="+1 too" />
   <label id="derived" bind-text="click_label" />
   <label id="derived2" bind-text="click_label2" />
-  <script>
+  <script><![CDATA[
     import "lumen.cdl";
     fn count_label(n: any) { return "clicks: " + string(n); }
     fn bang(s: any) { return string(s) + "!"; }
     fn on_start() {
-        lumen::signal_set_int("count", 0);
+        signal<int>("count").set(0);
         lumen::derive("click_label", ["count"], "count_label");
         lumen::derive("click_label2", ["click_label"], "bang");
     }
     fn on_click(id: string) {
         if id == "bump" || id == "bump2" {
-            let c = lumen::signal_get_int("count");
-            lumen::signal_set_int("count", c + 1);
+            let count = signal<int>("count");
+            count.set(count.get() + 1);
         }
     }
     fn main() {}
-  </script>
+  ]]></script>
 </root>
 "#;
 
@@ -627,16 +629,17 @@ mod pipeline_integration_tests {
   <button id="add" text="Add" />
   <button id="add2" text="Add too" />
   <label id="n" bind-text="n" />
-  <script>
+  <script><![CDATA[
     import "lumen.cdl";
     fn count_items(items: any) { return string((items as any[]).len()) + " items"; }
     fn on_start() {
-        lumen::signal_array_set("items", ["a"]);
+        let items = ["a"];
+        signal<string[]>("items").set(items);
         lumen::derive("n", ["items"], "count_items");
     }
-    fn on_click(id: string) { lumen::signal_array_push("items", "b"); }
+    fn on_click(id: string) { signal<string[]>("items").push("b"); }
     fn main() {}
-  </script>
+  ]]></script>
 </root>
 "#;
 
@@ -669,14 +672,14 @@ mod pipeline_integration_tests {
 <root>
   <progress id="a" width="300px" height="10px" bind-value="a" max="100" />
   <progress id="b" width="300px" height="10px" value="0" bind-value="b" max="100" />
-  <script>
+  <script><![CDATA[
     import "lumen.cdl";
     fn on_ready() {
-        lumen::signal_set_int("a", 81);
-        lumen::signal_set("b", "20");
+        signal<int>("a").set(81);
+        signal<string>("b").set("20");
     }
     fn main() {}
-  </script>
+  ]]></script>
 </root>
 "#;
 
@@ -784,18 +787,18 @@ mod pipeline_integration_tests {
         let markup = r##"<root>
   <toggle id="dark-toggle" bind-checked="dark" bg="#334455" />
   <label id="status" bind-text="toggle_status" />
-  <script>
+  <script><![CDATA[
     import "lumen.cdl";
     fn dark_label(v: any) {
         if string(v) == "true" { return "dark mode"; }
         return "light mode";
     }
     fn on_start() {
-        lumen::signal_set_bool("dark", true);
+        signal<bool>("dark").set(true);
         lumen::derive("toggle_status", ["dark"], "dark_label");
     }
     fn main() {}
-  </script>
+  ]]></script>
 </root>"##;
         let mut app = build_and_tick(markup, 3);
         assert!(

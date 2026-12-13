@@ -99,8 +99,8 @@ fn inline_style_beats_the_stylesheet_and_survives_a_restyle() {
         Some(
             r#"import "lumen.cdl";
 fn on_ready() {
-    let t = get_by_id("t");
-    lumen::signal_set("seen", t.style_get("width"));
+    let t = document::get_by_id("t");
+    signal<string>("seen").set(t.style_get("width"));
     t.add_class("wider");
 }
 fn main() {}
@@ -138,7 +138,7 @@ fn a_script_writes_the_same_inline_style_the_markup_wrote() {
         Some(
             r#"import "lumen.cdl";
 fn on_ready() {
-    get_by_id("t").set_style("width", "70px");
+    document::get_by_id("t").set_style("width", "70px");
 }
 fn main() {}
 "#,

@@ -5,23 +5,26 @@ import "lumen.cdl";
 fn main() {}
 
 fn on_ready() {
-    lumen::event_on(lumen::node_get_by_id("field"), "input", "on_input");
-    lumen::event_on(lumen::node_get_by_id("stay"), "click", "on_stay");
-    lumen::event_on(lumen::node_get_by_id("go"), "click", "on_go");
+    document::get_by_id("field").on("input", "on_input");
+    document::get_by_id("stay").on("click", "on_stay");
+    document::get_by_id("go").on("click", "on_go");
 }
 
 // `input_count` counts the edits, and `input_value` is what the last one
 // left in the field.
 fn on_input(ev: int) {
-    lumen::signal_set_int("input_count", lumen::signal_get_int("input_count") + 1);
-    lumen::signal_set("input_value", lumen::event_value(ev));
+    let count = signal<int>("input_count");
+    count.set(count.get() + 1);
+    signal<string>("input_value").set(event(ev).value());
 }
 
 fn on_stay(ev: int) {
-    lumen::event_prevent_default(ev);
-    lumen::signal_set_int("stay_count", lumen::signal_get_int("stay_count") + 1);
+    event(ev).prevent_default();
+    let count = signal<int>("stay_count");
+    count.set(count.get() + 1);
 }
 
 fn on_go(ev: int) {
-    lumen::signal_set_int("go_count", lumen::signal_get_int("go_count") + 1);
+    let count = signal<int>("go_count");
+    count.set(count.get() + 1);
 }

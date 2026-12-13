@@ -102,7 +102,7 @@ fn a_broken_handler_body_fails_the_check() {
 
     // The same app with a handler that compiles is accepted, so what fails is
     // the body and not the shape of a function only the runtime calls.
-    write_handler_app(&dir, "    lumen::signal_set(\"greeting\", \"clicked\");");
+    write_handler_app(&dir, "    signal<string>(\"greeting\").set(\"clicked\");");
     let clean = lumenc::check_app(&dir);
     std::fs::remove_dir_all(&dir).ok();
 
@@ -442,8 +442,8 @@ fn on_start() {
     http::download("https://example.com/pack.bin", lumen::data_dir() + "/pack.bin") fn(e) {
         match e {
             Received(_, _) => {}
-            Saved(path) => lumen::signal_set("status", path),
-            Failed(why) => lumen::signal_set("status", why),
+            Saved(path) => signal<string>("status").set(path),
+            Failed(why) => signal<string>("status").set(why),
         }
     };
 }

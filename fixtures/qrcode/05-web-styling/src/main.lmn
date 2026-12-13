@@ -1,0 +1,13 @@
+<root>
+  <label class="title" text="Run this with lumenc web too. Both codes are white squares with a blue frame, 120px wide." />
+  <label class="hint" text="Left (class): fixed, a page used to drop the module's own look from it. Right (tag rule only): open," />
+  <label class="hint" text="a page keeps the module's 160px." />
+  <row class="r">
+    <qr-code class="framed" value="styled by a class" />
+    <qr-code id="by-tag" value="styled by the tag rule" />
+  </row>
+  <commands>
+    <command id="close-window" label="Close window" keys="CommandOrControl+Shift+W" />
+  </commands>
+  <script src="main.cdl" />
+</root>

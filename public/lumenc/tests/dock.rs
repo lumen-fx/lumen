@@ -55,11 +55,11 @@ const MARKUP: &str = r#"<root>
 
 const CANDELA: &str = r#"import "lumen.cdl";
 fn on_move(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
-    lumen::signal_set("moved", detail["to"] as string);
+    let detail = event(ev).detail() as {string: any};
+    signal<string>("moved").set(detail["to"] as string);
 }
 fn on_ready() {
-    lumen::event_on(lumen::node_get_by_id("editor"), "panelmove", "on_move");
+    document::get_by_id("editor").on("panelmove", "on_move");
 }
 fn main() {}
 "#;
@@ -360,12 +360,12 @@ fn a_free_panel_is_a_modal_dialog_window() {
 const SCRIPTED: &str = r#"import "lumen.cdl";
 fn on_ready() {
     dock::detach("files");
-    lumen::signal_set("files_window", string(dock::window_of("files")));
-    lumen::signal_set("shown_before", string(dock::is_shown("inspector")));
+    signal<string>("files_window").set(string(dock::window_of("files")));
+    signal<string>("shown_before").set(string(dock::is_shown("inspector")));
     dock::show("inspector");
     dock::move("log", "scene", "tab");
     dock::collapse("files", true);
-    lumen::signal_set("count", string(dock::panels().len()));
+    signal<string>("count").set(string(dock::panels().len()));
 }
 fn main() {}
 "#;
@@ -524,11 +524,12 @@ fn the_user_picks_closes_and_middle_clicks_tabs() {
 
 const VETO: &str = r#"import "lumen.cdl";
 fn keep(ev: int) {
-    lumen::event_prevent_default(ev);
-    lumen::signal_set("asked", lumen::event_type(ev));
+    let e = event(ev);
+    e.prevent_default();
+    signal<string>("asked").set(e.event_type());
 }
 fn on_ready() {
-    lumen::event_on(lumen::node_get_by_id("files"), "panelclose", "keep");
+    document::get_by_id("files").on("panelclose", "keep");
 }
 fn main() {}
 "#;
@@ -612,22 +613,22 @@ fn lumen_core_focus(app: &mut App, e: Entity) {
 
 const LISTEN: &str = r#"import "lumen.cdl";
 fn on_error(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
-    lumen::signal_set("error", detail["reason"] as string);
+    let detail = event(ev).detail() as {string: any};
+    signal<string>("error").set(detail["reason"] as string);
 }
 fn on_restore(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
-    lumen::signal_set("restore", (detail["panel"] as string) + ":" + (detail["kind"] as string));
+    let detail = event(ev).detail() as {string: any};
+    signal<string>("restore").set((detail["panel"] as string) + ":" + (detail["kind"] as string));
 }
 fn on_change(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
-    lumen::signal_set("change", detail["reason"] as string);
+    let detail = event(ev).detail() as {string: any};
+    signal<string>("change").set(detail["reason"] as string);
 }
 fn on_ready() {
-    let dock = lumen::node_get_by_id("editor");
-    lumen::event_on(dock, "layouterror", "on_error");
-    lumen::event_on(dock, "panelrestore", "on_restore");
-    lumen::event_on(dock, "layoutchange", "on_change");
+    let dock = document::get_by_id("editor");
+    dock.on("layouterror", "on_error");
+    dock.on("panelrestore", "on_restore");
+    dock.on("layoutchange", "on_change");
 }
 fn main() {}
 "#;
@@ -798,12 +799,12 @@ fn maximize_collapse_and_resize_shape_the_elements() {
 
 const DYNAMIC: &str = r#"import "lumen.cdl";
 fn on_ready() {
-    let p = lumen::node_spawn("dock-panel");
-    lumen::node_set_attr(p, "id", "doc-1");
-    lumen::node_set_attr(p, "title", "Doc 1");
-    lumen::node_set_attr(p, "kind", "doc");
-    lumen::node_set_attr(p, "state", "{\"n\":1}");
-    lumen::node_append(lumen::node_get_by_id("editor"), p);
+    let p = document::create("dock-panel");
+    p.set_attr("id", "doc-1");
+    p.set_attr("title", "Doc 1");
+    p.set_attr("kind", "doc");
+    p.set_attr("state", "{\"n\":1}");
+    document::get_by_id("editor").append(p);
 }
 fn main() {}
 "#;
@@ -933,13 +934,14 @@ fn check_refuses_a_dock_inside_a_dock() {
 
 const WINDOWED: &str = r#"import "lumen.cdl";
 fn on_focus(ev: int) {
-    lumen::signal_set("focus", lumen::event_type(ev));
+    signal<string>("focus").set(event(ev).event_type());
 }
 fn on_ready() {
-    lumen::event_on(lumen::node_get_by_id("game"), "windowfocus", "on_focus");
-    lumen::event_on(lumen::node_get_by_id("game"), "windowblur", "on_focus");
+    let game = document::get_by_id("game");
+    game.on("windowfocus", "on_focus");
+    game.on("windowblur", "on_focus");
     dock::detach("game");
-    lumen::signal_set("windows", string(dock::windows().len()));
+    signal<string>("windows").set(string(dock::windows().len()));
 }
 fn main() {}
 "#;
@@ -1011,18 +1013,18 @@ const SCRIPT_LAYOUTS: &str = r#"import "lumen.cdl";
 fn on_ready() {
     let saved = dock::save();
     dock::hide("files");
-    lumen::signal_set("bad", string(dock::restore("not a layout")));
-    lumen::signal_set("good", string(dock::restore(saved)));
-    lumen::signal_set("named", string(dock::save_layout("Mine")) + string(dock::apply_layout("Focus")));
-    lumen::signal_set("deleted", string(dock::delete_layout("Mine")));
+    signal<string>("bad").set(string(dock::restore("not a layout")));
+    signal<string>("good").set(string(dock::restore(saved)));
+    signal<string>("named").set(string(dock::save_layout("Mine")) + string(dock::apply_layout("Focus")));
+    signal<string>("deleted").set(string(dock::delete_layout("Mine")));
     dock::reset();
-    lumen::signal_set("focus", string(dock::focus("game")));
-    lumen::signal_set("maxed", string(dock::maximize("game")) + string(dock::restore_maximized("editor")));
-    lumen::signal_set("toggled", string(dock::toggle("log")));
-    lumen::signal_set("closed", string(dock::close("log")));
-    lumen::signal_set("forgot", string(dock::forget("profiler")));
-    lumen::signal_set("group", string(dock::detach_group("scene")) + string(dock::attach("scene")));
-    lumen::signal_set("missing", string(dock::show("nope")));
+    signal<string>("focus").set(string(dock::focus("game")));
+    signal<string>("maxed").set(string(dock::maximize("game")) + string(dock::restore_maximized("editor")));
+    signal<string>("toggled").set(string(dock::toggle("log")));
+    signal<string>("closed").set(string(dock::close("log")));
+    signal<string>("forgot").set(string(dock::forget("profiler")));
+    signal<string>("group").set(string(dock::detach_group("scene")) + string(dock::attach("scene")));
+    signal<string>("missing").set(string(dock::show("nope")));
 }
 fn main() {}
 "#;
@@ -1521,36 +1523,39 @@ const TAB_MENU_MARKUP: &str = r#"<root>
 
 const TAB_MENU_CANDELA: &str = r#"import "lumen.cdl";
 fn add(name: string, value: string) {
-    lumen::signal_set(name, lumen::signal_get(name) + "|" + value);
+    let cell = signal<string>(name);
+    cell.set(cell.get() + "|" + value);
 }
 fn on_dbl(ev: int) {
-    let t = lumen::event_target(ev);
-    add("dbl", lumen::node_get_attr(t, "panel") + " " + lumen::node_get_attr(t, "class"));
+    let t = event(ev).target();
+    add("dbl", t.get_attr("panel") + " " + t.get_attr("class"));
 }
 fn on_panel_menu(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
-    add("asked", lumen::node_id(lumen::event_target(ev)) + " " + (detail["reason"] as string));
-    if lumen::signal_get("refuse") == "yes" {
-        lumen::event_prevent_default(ev);
+    let e = event(ev);
+    let detail = e.detail() as {string: any};
+    add("asked", e.target().id() + " " + (detail["reason"] as string));
+    if signal<string>("refuse").get() == "yes" {
+        e.prevent_default();
     }
 }
 fn on_select(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
-    add("picked", lumen::node_id(lumen::event_target(ev)) + ":" + (detail["item"] as string));
+    let e = event(ev);
+    let detail = e.detail() as {string: any};
+    add("picked", e.target().id() + ":" + (detail["item"] as string));
 }
 fn on_menu(id: string) {
     add("menu", id);
 }
 fn on_ready() {
-    lumen::signal_set("dbl", "");
-    lumen::signal_set("asked", "");
-    lumen::signal_set("picked", "");
-    lumen::signal_set("menu", "");
-    lumen::signal_set("refuse", "no");
-    let dock = lumen::node_get_by_id("editor");
-    lumen::event_on(dock, "dblclick", "on_dbl");
-    lumen::event_on(dock, "panelmenu", "on_panel_menu");
-    lumen::event_on(dock, "panelmenuselect", "on_select");
+    signal<string>("dbl").set("");
+    signal<string>("asked").set("");
+    signal<string>("picked").set("");
+    signal<string>("menu").set("");
+    signal<string>("refuse").set("no");
+    let dock = document::get_by_id("editor");
+    dock.on("dblclick", "on_dbl");
+    dock.on("panelmenu", "on_panel_menu");
+    dock.on("panelmenuselect", "on_select");
 }
 fn main() {}
 "#;
@@ -1804,7 +1809,7 @@ fn the_tab_menu_answers_the_keyboard() {
 
 const RETITLE: &str = r#"import "lumen.cdl";
 fn on_ready() {
-    lumen::signal_set("game.file", "level1.map");
+    signal<string>("game.file").set("level1.map");
 }
 fn main() {}
 "#;

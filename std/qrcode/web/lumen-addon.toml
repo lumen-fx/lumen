@@ -1,0 +1,11 @@
+# The <qr-code> element: a QR code of the text in its `value` attribute,
+# drawn as vector shapes in the page's SVG.
+[addon]
+namespace = "qrcode"
+module = "qrcode.js"
+styles = ["qrcode.css"]
+files = ["qrcodegen.js"]
+
+[[element]]
+tag = "qr-code"
+html = "div"

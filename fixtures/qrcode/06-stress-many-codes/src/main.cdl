@@ -1,0 +1,46 @@
+// Many codes at once. Scrolling repaints every code on each frame, and an
+// untouched page should cost nothing. The button rewrites all 120 values in
+// one go, which encodes each code once and then never again until it
+// changes.
+import "lumen.cdl";
+
+fn fill(round: int) {
+    let codes = [];
+    let i = 1;
+    while i <= 120 {
+        let caption = "item " + string(i) + ", round " + string(round);
+        codes.push({
+            "id": string(i),
+            "text": "https://lumenfx.dev/item/" + string(i) + "?round=" + string(round),
+            "caption": caption
+        });
+        i = i + 1;
+    }
+    signal<{string: any}[]>("codes").set(codes);
+    signal<string>("round_label").set("round " + string(round));
+}
+
+fn on_start() {
+    fill(0);
+}
+
+fn on_ready() {
+    document::root().on("command", "run_command");
+    document::get_by_id("change").on("click", "next_round");
+}
+
+fn next_round(ev: int) {
+    let round = signal<int>("round");
+    round.set(round.get() + 1);
+    fill(round.get());
+}
+
+// Ctrl+Shift+W closes the window, which has no title bar on a tiling desktop.
+fn run_command(ev: int) {
+    let detail = event(ev).detail() as {string: any};
+    if detail["id"] as string == "close-window" {
+        window::close();
+    }
+}
+
+fn main() {}

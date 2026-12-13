@@ -282,7 +282,7 @@ fn end_of_track_fires_the_fallback_handler() {
         &dir,
         r#"import "lumen.cdl";
 fn on_start() { lumen::audio_play("short.wav"); }
-fn on_audio_end(path: string) { lumen::signal_set("ended_path", path); }
+fn on_audio_end(path: string) { signal<string>("ended_path").set(path); }
 fn main() {}
 "#,
         true,
@@ -312,8 +312,8 @@ fn on_start() {
     lumen::on("audio_end", "short.wav", "special_end");
     lumen::audio_play("short.wav");
 }
-fn special_end(path: string) { lumen::signal_set("special", path); }
-fn on_audio_end(path: string) { lumen::signal_set("fallback", path); }
+fn special_end(path: string) { signal<string>("special").set(path); }
+fn on_audio_end(path: string) { signal<string>("fallback").set(path); }
 fn main() {}
 "#,
         true,

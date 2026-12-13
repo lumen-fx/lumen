@@ -28,28 +28,29 @@ const MARKUP: &str = r#"<root>
 const SCRIPT: &str = r#"
 import "lumen.cdl";
 
-fn on_hotkey(name) { lumen::signal_set("seq", "press:" + name); }
+fn on_hotkey(name) { signal<string>("seq").set("press:" + name); }
 
 fn on_hotkey_release(name) {
-    lumen::signal_set("release", name);
-    lumen::signal_set("seq", lumen::signal_get("seq") + ",release");
+    signal<string>("release").set(name);
+    let seq = signal<string>("seq");
+    seq.set(seq.get() + ",release");
 }
 
-fn on_tray(id) { lumen::signal_set("tray", id); }
+fn on_tray(id) { signal<string>("tray").set(id); }
 
 fn on_files_picked(tag, paths) {
-    lumen::signal_set("pick_tag", tag);
-    lumen::signal_set("pick", paths);
+    signal<string>("pick_tag").set(tag);
+    signal<string>("pick").set(paths);
 }
 
 fn on_notification_action(id, action) {
-    lumen::signal_set("action_id", id);
-    lumen::signal_set("action", action);
+    signal<string>("action_id").set(id);
+    signal<string>("action").set(action);
 }
 
 fn on_clipboard(tag, text) {
-    lumen::signal_set("clip_tag", tag);
-    lumen::signal_set("clip", text);
+    signal<string>("clip_tag").set(tag);
+    signal<string>("clip").set(text);
 }
 
 fn main() {}

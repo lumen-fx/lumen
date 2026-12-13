@@ -15,7 +15,14 @@
 //! ```
 //!
 //! ```candela
-//! document_node().on("command", fn(e) { save(); });
+//! fn on_command(ev: int) {
+//!     let detail = event(ev).detail() as {string: any};
+//!     if (detail["id"] as string) == "file.save" { save(); }
+//! }
+//!
+//! fn on_ready() {
+//!     document::root().on("command", "on_command");
+//! }
 //! ```
 //!
 //! One implementation, two link shapes, like every std module: the `cdylib`

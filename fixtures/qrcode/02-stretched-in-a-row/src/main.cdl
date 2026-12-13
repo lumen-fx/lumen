@@ -1,0 +1,18 @@
+// Open problem, not fixed: a padded <qr-code> in a row with a taller sibling
+// is stretched to the row's height, so its box is taller than wide. The
+// symbol stays square and centred; the background fills the stretched box.
+import "lumen.cdl";
+
+fn on_ready() {
+    document::root().on("command", "run_command");
+}
+
+// Ctrl+Shift+W closes the window, which has no title bar on a tiling desktop.
+fn run_command(ev: int) {
+    let detail = event(ev).detail() as {string: any};
+    if detail["id"] as string == "close-window" {
+        window::close();
+    }
+}
+
+fn main() {}

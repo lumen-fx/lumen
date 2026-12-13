@@ -3,15 +3,17 @@
 import "lumen.cdl";
 
 fn on_move(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
-    let panel = lumen::node_id(lumen::event_target(ev));
+    let e = event(ev);
+    let detail = e.detail() as {string: any};
+    let panel = e.target().id();
     print("dock-drag " + panel + " " + (detail["to"] as string));
 }
 
 // Where the pointer is in its window: a driver puts the pointer at a
 // desktop point and learns where the window is.
 fn on_pointer(ev: int) {
-    print("dock-drag pointer " + string(lumen::event_client_x(ev)) + " " + string(lumen::event_client_y(ev)));
+    let e = event(ev);
+    print("dock-drag pointer " + string(e.client_x()) + " " + string(e.client_y()));
 }
 
 fn on_change(ev: int) {
@@ -19,19 +21,20 @@ fn on_change(ev: int) {
 }
 
 fn on_ready() {
-    lumen::event_on(lumen::node_document(), "command", "on_command");
+    document::root().on("command", "on_command");
     // The window opens maximized; a driver needs room around it to drag a
     // tab off it.
     window::set_size(800.0, 500.0);
-    lumen::event_on(lumen::node_get_by_id("editor"), "panelmove", "on_move");
-    lumen::event_on(lumen::node_get_by_id("editor"), "layoutchange", "on_change");
-    lumen::event_on(lumen::node_get_by_id("editor"), "pointermove", "on_pointer");
+    let editor = document::get_by_id("editor");
+    editor.on("panelmove", "on_move");
+    editor.on("layoutchange", "on_change");
+    editor.on("pointermove", "on_pointer");
     print("dock-drag layout " + dock::save().replace("\n", ""));
     print("dock-drag ready");
 }
 
 fn on_command(ev: int) {
-    let detail = lumen::event_detail(ev) as {string: any};
+    let detail = event(ev).detail() as {string: any};
     if detail["id"] as string == "close-window" { window::close(); }
 }
 
