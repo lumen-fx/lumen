@@ -97,6 +97,13 @@ fn tracked_app_dirs(parent: &str) -> Vec<PathBuf> {
         .collect();
     dirs.sort();
     dirs.dedup();
+    // A directory with no manifest that holds apps is a group, not an app:
+    // `fixtures/video/` keeps the clips its fixtures share in `media/`.
+    let found = dirs.clone();
+    dirs.retain(|dir| {
+        dir.join("lumen.toml").is_file()
+            || !found.iter().any(|app| app != dir && app.starts_with(dir))
+    });
     assert!(!dirs.is_empty(), "git tracks no app under {parent}/");
     dirs
 }
