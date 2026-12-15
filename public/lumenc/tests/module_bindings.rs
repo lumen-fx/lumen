@@ -31,6 +31,7 @@ use lumen_speech as _;
 use lumen_storage as _;
 use lumen_surface as _;
 use lumen_svg as _;
+use lumen_video as _;
 use lumen_websocket as _;
 
 use std::collections::BTreeMap;

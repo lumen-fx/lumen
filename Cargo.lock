@@ -4118,6 +4118,7 @@ dependencies = [
  "lumen-storage",
  "lumen-surface",
  "lumen-svg",
+ "lumen-video",
  "lumen-websocket",
  "lumenc",
 ]

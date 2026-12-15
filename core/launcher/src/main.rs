@@ -56,6 +56,8 @@ use lumen_surface as _;
 #[cfg(feature = "static-run")]
 use lumen_svg as _;
 #[cfg(feature = "static-run")]
+use lumen_video as _;
+#[cfg(feature = "static-run")]
 use lumen_websocket as _;
 
 /// Marks an appended artifact. The last bytes of a packaged executable are
