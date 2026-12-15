@@ -239,7 +239,9 @@ symbol pulls in half a module. And the C code that `-sys` crates compile
 stays machine code: under `-Clinker-plugin-lto` the `cc` crate switches to
 clang and asks it for bitcode, which a clang of another LLVM than rustc's
 writes in a form the kit's linker cannot read. The leg names the C compiler
-for that reason.
+for that reason. The recorded build links through the toolchain's own LLD on
+every platform, since no system linker reads the bitcode, and on Linux its
+line asks for safe identical code folding, which a replay keeps.
 
 Raw, a kit is most of a target directory. Two levers bring it down to
 something a release can carry: every staged rlib has its `lib.rmeta` member

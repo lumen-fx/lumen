@@ -757,6 +757,22 @@ jobs:
             Windows) export CC="$LUMEN_MSVC_CL" CXX="$LUMEN_MSVC_CL" ;;
             macOS)   export CFLAGS=-fno-lto CXXFLAGS=-fno-lto ;;
           esac
+          # The bitcode is linked by the toolchain's own LLD here too: rustc
+          # already uses it on x86_64 Linux, but aarch64 Linux and macOS would
+          # hand the line to the system linker, which reads no LLVM 22
+          # bitcode. The prefix and the choice are dropped from the kit, whose
+          # replay points `cc` at the linker it ships. On Linux the line also
+          # asks for safe identical code folding, which merges the identical
+          # functions the optimizer leaves behind and changes nothing a
+          # program can observe.
+          lld=()
+          if [ "$RUNNER_OS" != Windows ]; then
+            gccld="$(rustc --print sysroot)/lib/rustlib/$triple/bin/gcc-ld"
+            lld=(-Clink-arg=-B"$gccld" -Clink-arg=-fuse-ld=lld)
+          fi
+          if [ "$RUNNER_OS" = Linux ]; then
+            lld+=(-Clink-arg=-Wl,--icf=safe)
+          fi
           echo "recording links through ${LUMEN_REAL_LINKER}"
           rm -rf link-stage link-record.jsonl
           # Windows has no engine library, so its engine kit is the link of
@@ -772,7 +788,7 @@ jobs:
           # and rustc has forgotten it by the time the line is classified.
           LUMEN_LINK_RECORD="$root/link-record.jsonl" \
           LUMEN_LINK_STAGE="$root/link-stage" \
-          RUSTFLAGS="-Clinker=$recorder -Clinker-plugin-lto" \
+          RUSTFLAGS="-Clinker=$recorder -Clinker-plugin-lto ${lld[*]}" \
             cargo build --release --target "$triple" \
               -p lumen-launcher --features lumen-launcher/static-run "${engine[@]}" \
               --config 'profile.release.lto="off"' \
