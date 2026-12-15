@@ -57,7 +57,7 @@ USAGE:
                          --target <name> --target-dir <dir>
                          [--artifact static|shared-engine]
                          [--binary <stem>] [--rustc <version>]
-                         [--driver-path <file>]
+                         [--driver-path <file>] [--linker <dir>]
                          [--module <name>=<lib>]...
                          [--module-libs <name>=<lib>,<lib>]...
 
@@ -79,6 +79,12 @@ USAGE:
                       inputs, recorded for a replay that fails.
     --driver-path F   A linker to ship in the kit and replay through, for a
                       platform whose consumers have none.
+    --linker DIR      An LLD the kit ships for the `cc` driver to link
+                      through: DIR holds `ld.lld` (`ld64.lld` for macOS),
+                      directly or under bin/, and the libraries it loads.
+                      Copied into the kit as linker/. Required when the
+                      recorded inputs are LLVM bitcode, which only an LLD of
+                      the same LLVM reads.
     --module N=LIB    A runtime module the kit carries: the name an app
                       declares it under, and its cargo library name, which
                       is what its rlib is called. Repeatable. A static kit
@@ -130,6 +136,7 @@ struct Options {
     binary: String,
     rustc: String,
     driver_path: Option<PathBuf>,
+    linker: Option<PathBuf>,
     /// Declared module name -> the cargo library name its rlib carries.
     modules: BTreeMap<String, String>,
     /// Declared module name -> the native libraries only it asks for.
@@ -182,6 +189,7 @@ fn parse_options(args: impl Iterator<Item = String>) -> Result<Options, String> 
     let mut binary = None;
     let mut rustc = "unknown".to_string();
     let mut driver_path = None;
+    let mut linker = None;
     let mut modules = BTreeMap::new();
     let mut module_libs: BTreeMap<String, Vec<String>> = BTreeMap::new();
 
@@ -212,6 +220,7 @@ fn parse_options(args: impl Iterator<Item = String>) -> Result<Options, String> 
             "--binary" => binary = Some(value()?),
             "--rustc" => rustc = value()?,
             "--driver-path" => driver_path = Some(PathBuf::from(value()?)),
+            "--linker" => linker = Some(PathBuf::from(value()?)),
             "--module" => {
                 let entry = value()?;
                 let (name, lib) = entry
@@ -251,6 +260,7 @@ fn parse_options(args: impl Iterator<Item = String>) -> Result<Options, String> 
         binary: binary.unwrap_or_else(|| artifact.default_binary(target).to_string()),
         rustc,
         driver_path,
+        linker,
         modules,
         module_libs,
     })
@@ -280,7 +290,8 @@ fn emit(args: impl Iterator<Item = String>) -> Result<String, String> {
         )
     })?;
 
-    let kit = classify(record, &options)?;
+    let mut kit = classify(record, &options)?;
+    kit.lto = carries_bitcode(&options.stage, &kit.staged);
     write_kit(&kit, &options)?;
     Ok(format!(
         "wrote {} for {}: {} arguments, {} staged files, {} modules, {} capabilities",
@@ -333,6 +344,8 @@ struct Kit {
     capabilities: Vec<KitCapability>,
     /// The engine build the staged objects are, when they carry one.
     build_id: Option<String>,
+    /// Whether the staged objects are LLVM bitcode.
+    lto: bool,
 }
 
 /// Turn the recorded arguments into manifest entries.
@@ -362,6 +375,7 @@ fn classify(record: &Record, options: &Options) -> Result<Kit, String> {
             .collect(),
         capabilities: Vec::new(),
         build_id: None,
+        lto: false,
     };
     let darwin = options.target.rust_triple().contains("-apple-");
     let shared = options.artifact == KitArtifact::SharedEngine;
@@ -821,6 +835,18 @@ fn write_kit(kit: &Kit, options: &Options) -> Result<(), String> {
             options.target.name()
         ));
     }
+    let linker = match options.linker.as_deref() {
+        Some(dir) => Some(lld_dir(dir, options.target)?),
+        None if kit.lto && driver.kind == DriverKind::Cc => {
+            return Err(
+                "the recorded inputs are LLVM bitcode, which only an LLD built on the same \
+                 LLVM reads, and a `cc` driver would link them with this machine's own \
+                 linker; pass --linker"
+                    .to_string(),
+            );
+        }
+        None => None,
+    };
 
     let stage_out = out.join("stage");
     fs::create_dir_all(&stage_out)
@@ -850,6 +876,14 @@ fn write_kit(kit: &Kit, options: &Options) -> Result<(), String> {
             .map_err(|e| format!("cannot copy {}: {e}", source.display()))?;
         driver.path = Some(format!("bin/{}", name.to_string_lossy()));
     }
+    if let (Some(source), Some(inner)) = (options.linker.as_deref(), linker) {
+        copy_dir(source, &out.join("linker"))?;
+        driver.linker = Some(if inner.as_os_str().is_empty() {
+            "linker".to_string()
+        } else {
+            format!("linker/{}", inner.to_string_lossy())
+        });
+    }
 
     let manifest = Manifest {
         schema: SCHEMA_VERSION,
@@ -869,6 +903,7 @@ fn write_kit(kit: &Kit, options: &Options) -> Result<(), String> {
         },
         build_id: kit.build_id.clone(),
         artifact_format: Some(lumen_ir::artifact::FORMAT_VERSION),
+        lto: kit.lto,
     };
     let json = serde_json::to_string_pretty(&manifest)
         .map_err(|e| format!("cannot encode the manifest: {e}"))?;
@@ -889,6 +924,7 @@ fn driver_for(target: Target) -> Driver {
             kind: DriverKind::Lld,
             flavor: "link".to_string(),
             path: None,
+            linker: None,
         };
     }
     Driver {
@@ -899,7 +935,50 @@ fn driver_for(target: Target) -> Driver {
             "gnu".to_string()
         },
         path: None,
+        linker: None,
     }
+}
+
+/// Where inside `dir` the LLD a `cc` driver for `target` runs sits: `dir`
+/// itself or its `bin/`, as a path relative to `dir`.
+fn lld_dir(dir: &Path, target: Target) -> Result<PathBuf, String> {
+    let name = if target.rust_triple().contains("-apple-") {
+        "ld64.lld"
+    } else {
+        "ld.lld"
+    };
+    [PathBuf::new(), PathBuf::from("bin")]
+        .into_iter()
+        .find(|inner| dir.join(inner).join(name).is_file())
+        .ok_or_else(|| {
+            format!(
+                "--linker {} holds no {name}, directly or under bin/",
+                dir.display()
+            )
+        })
+}
+
+/// Whether the recorded line links LLVM bitcode: the objects rustc writes
+/// for the binary's own crate are bitcode exactly when the whole build was
+/// (`-Clinker-plugin-lto`), and every line carries those.
+fn carries_bitcode(stage: &Path, staged: &[String]) -> bool {
+    use std::io::Read;
+    staged
+        .iter()
+        .filter(|name| name.ends_with(".o"))
+        .any(|name| {
+            let mut magic = [0u8; 4];
+            fs::File::open(stage.join(name))
+                .and_then(|mut f| f.read_exact(&mut magic))
+                .is_ok()
+                && is_bitcode(magic)
+        })
+}
+
+/// Whether a file starting with `magic` is LLVM bitcode: bare, or inside the
+/// wrapper header Apple's tools put around it.
+fn is_bitcode(magic: [u8; 4]) -> bool {
+    magic == *b"BC\xC0\xDE" || magic == [0xDE, 0xC0, 0x17, 0x0B]
 }
 
 /// How the app's artifact reaches the executable this kit links.
@@ -1027,6 +1106,7 @@ mod tests {
             binary: "lumen_launcher".to_string(),
             rustc: "rustc 1.97.0".to_string(),
             driver_path: None,
+            linker: None,
             modules: BTreeMap::from([("lumen-storage".to_string(), "lumen_storage".to_string())]),
             module_libs: BTreeMap::from([("lumen-audio".to_string(), vec!["asound".to_string()])]),
         }
@@ -1541,6 +1621,130 @@ mod tests {
 
     /// Windows has no `cc` to borrow, so its kit ships a linker and is refused
     /// outright when it was not given one to ship.
+    /// A line whose objects are LLVM bitcode becomes an LTO kit, and a `cc`
+    /// kit of one ships the LLD that reads them: refused without it, and with
+    /// it the kit carries the whole directory and names where the linker sits.
+    #[test]
+    fn a_bitcode_line_becomes_an_lto_kit_that_ships_its_linker() {
+        let root = scratch("bitcode");
+        let stage = root.join("stage");
+        write(
+            &stage.join("11223344-lumen_launcher.rcgu.o"),
+            b"BC\xC0\xDEthe rest of a bitcode module",
+        );
+        let argv: Vec<String> = [
+            "-m64",
+            "/b/deps/lumen_launcher.rcgu.o",
+            "-Wl,-plugin-opt=O3",
+            "-o",
+            "/b/target/release/deps/lumen_launcher-9f",
+        ]
+        .iter()
+        .map(|a| (*a).to_string())
+        .collect();
+        let mut staged = argv.clone();
+        staged[1] = "11223344-lumen_launcher.rcgu.o".to_string();
+        let record_path = root.join("record.jsonl");
+        write(
+            &record_path,
+            line("/b/target/release/deps/lumen_launcher-9f", &argv, &staged).as_bytes(),
+        );
+        let out = root.join("kit");
+        let mut args: Vec<String> = [
+            "--record",
+            &text(&record_path),
+            "--stage",
+            &text(&stage),
+            "--out",
+            &text(&out),
+            "--target",
+            "linux-x86_64",
+            "--target-dir",
+            &text(&root.join("target")),
+        ]
+        .iter()
+        .map(|a| (*a).to_string())
+        .collect();
+
+        let refused = run_emit(&args).expect_err("bitcode needs a linker that reads it");
+        assert!(refused.contains("--linker"), "{refused}");
+
+        // A directory without the linker in it is not one.
+        let empty = root.join("no-linker");
+        std::fs::create_dir_all(&empty).expect("create the directory");
+        let mut wrong = args.clone();
+        wrong.extend(["--linker".to_string(), text(&empty)]);
+        let refused = run_emit(&wrong).expect_err("no ld.lld there");
+        assert!(refused.contains("ld.lld"), "{refused}");
+
+        let lld = root.join("lld");
+        write(&lld.join("bin/ld.lld"), b"the linker");
+        write(&lld.join("lib/libLLVM.so"), b"what it loads");
+        args.extend(["--linker".to_string(), text(&lld)]);
+        run_emit(&args).expect("a kit with its linker");
+        let manifest = manifest_at(&out);
+        assert!(manifest.lto, "the kit says its inputs are bitcode");
+        assert_eq!(manifest.driver.kind, DriverKind::Cc);
+        assert_eq!(manifest.driver.linker.as_deref(), Some("linker/bin"));
+        assert!(out.join("linker/bin/ld.lld").is_file());
+        assert!(out.join("linker/lib/libLLVM.so").is_file());
+    }
+
+    /// Machine code needs no linker of the kit's own, and the manifest does
+    /// not claim bitcode; a linker given anyway is shipped at its root.
+    #[test]
+    fn a_machine_code_line_is_no_lto_kit() {
+        let root = scratch("native");
+        let stage = root.join("stage");
+        write(
+            &stage.join("11223344-lumen_launcher.rcgu.o"),
+            b"\x7fELF and the rest",
+        );
+        let argv: Vec<String> = [
+            "/b/deps/lumen_launcher.rcgu.o",
+            "-o",
+            "/b/lumen_launcher-9f",
+        ]
+        .iter()
+        .map(|a| (*a).to_string())
+        .collect();
+        let mut staged = argv.clone();
+        staged[0] = "11223344-lumen_launcher.rcgu.o".to_string();
+        let record_path = root.join("record.jsonl");
+        write(
+            &record_path,
+            line("/b/lumen_launcher-9f", &argv, &staged).as_bytes(),
+        );
+        let lld = root.join("lld");
+        write(&lld.join("ld64.lld"), b"the linker");
+        let out = root.join("kit");
+        let args: Vec<String> = [
+            "--record",
+            &text(&record_path),
+            "--stage",
+            &text(&stage),
+            "--out",
+            &text(&out),
+            "--target",
+            "macos-aarch64",
+            "--target-dir",
+            &text(&root.join("target")),
+            "--linker",
+            &text(&lld),
+        ]
+        .iter()
+        .map(|a| (*a).to_string())
+        .collect();
+        run_emit(&args).expect("a kit");
+        let manifest = manifest_at(&out);
+        assert!(!manifest.lto);
+        assert_eq!(manifest.driver.linker.as_deref(), Some("linker"));
+        assert!(
+            super::is_bitcode([0xDE, 0xC0, 0x17, 0x0B]),
+            "the wrapped form"
+        );
+    }
+
     #[test]
     fn a_windows_kit_is_refused_without_the_linker_it_has_to_ship() {
         let root = scratch("windows");

@@ -223,12 +223,21 @@ toolchain, which is the only shape that loads one there. Portable plugins are
 not linked in; they travel beside the executable in `modules/`, since they
 load into it the way they load into any other host.
 
-It needs a linker on the machine doing the packaging: a C toolchain on Linux
-(`build-essential`, `base-devel`, or your distribution's equivalent), the
-Xcode Command Line Tools on macOS, and the Visual Studio Build Tools with the
-"Desktop development with C++" workload on Windows. The first `--static`
-package for a platform also downloads that platform's link kit from the
-release channel and caches it, which takes a moment and happens once.
+The link optimizes the whole program for the app: the engine, the modules
+and the subsystems it keeps are optimized together after everything else is
+left out, so the executable is smaller and faster than the same code linked
+without it. That makes a `--static` package slower to link than a folder
+package, and uses every core while it runs. The generated code is cached in
+Lumen's cache directory, so packaging the same app again links in a fraction
+of the time.
+
+It needs a C toolchain on the machine doing the packaging: `build-essential`,
+`base-devel`, or your distribution's equivalent on Linux, the Xcode Command
+Line Tools on macOS, and the Visual Studio Build Tools with the "Desktop
+development with C++" workload on Windows. The linker itself comes with the
+link kit. The first `--static` package for a platform downloads that
+platform's link kit from the release channel and caches it, which takes a
+moment and happens once.
 
 Three things it will not do, each with an exit code of 2 and a message saying
 so:

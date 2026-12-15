@@ -681,21 +681,23 @@ jobs:
               lumen-modules-${{ matrix.target }}.tar.gz
           fi
 
-      # The MSVC linker is not on PATH until the Visual Studio environment
-      # script has run, and the same script is what fills LIB, the variable
-      # link.exe resolves the C runtime and the Windows SDK through. rustc
+      # The Visual Studio environment script fills LIB, the variable the
+      # linker resolves the C runtime and the Windows SDK through, and
+      # INCLUDE, which the MSVC compiler finds the SDK headers through. rustc
       # sets that environment up for the linker it runs itself; the recorder
-      # standing in its place needs to be told.
-      - name: Find the MSVC linker (Windows)
+      # standing in its place needs to be told, and so does the C compiler the
+      # static launcher's build names (see that step).
+      - name: Find the MSVC tools (Windows)
         if: runner.os == 'Windows'
         shell: cmd
         run: |
           for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do set VSROOT=%%i
           call "%VSROOT%\Common7\Tools\VsDevCmd.bat" -arch=${{ matrix.msvcarch }} -host_arch=${{ matrix.msvcarch }} >nul
-          for /f "usebackq delims=" %%l in (`where link.exe`) do (if not defined LNK set LNK=%%l)
+          for /f "usebackq delims=" %%l in (`where cl.exe`) do (if not defined CLX set CLX=%%l)
           >>%GITHUB_ENV% echo LIB=%LIB%
-          >>%GITHUB_ENV% echo LUMEN_REAL_LINKER=%LNK%
-          echo link.exe: %LNK%
+          >>%GITHUB_ENV% echo INCLUDE=%INCLUDE%
+          >>%GITHUB_ENV% echo LUMEN_MSVC_CL=%CLX%
+          echo cl.exe: %CLX%
 
       # The launcher again, in its other shape: the engine and every
       # first-party module compiled in, linked through a recorder that keeps
@@ -710,11 +712,23 @@ jobs:
       # so the build-id check that guards a dlopen'd module has nothing to
       # compare here, and the dylibs shipped above are a separate build.
       #
-      # LTO is off because fat LTO re-codegens every rlib at link time and
-      # leaves no per-module object to select; codegen-units stays at the
-      # profile's 1, or a module's registration function and the constructor
-      # that calls it can land in different objects and forcing the symbol
-      # would pull in half a module.
+      # Every crate is compiled to LLVM bitcode (`-Clinker-plugin-lto`) and
+      # nothing is optimized across crates here: cargo's own LTO is off,
+      # because it would merge every rlib into one object at this link and
+      # leave nothing per module to select. The cross-crate optimization runs
+      # later, when `lumenc package --static` replays the line with only the
+      # modules and capabilities an app uses on it, through the LLD the kit
+      # ships. codegen-units stays at the profile's 1, or a module's
+      # registration function and the constructor that calls it can land in
+      # different objects and forcing the symbol would pull in half a module.
+      # opt-level 3 is the dynamic engine's, for the reason given there.
+      #
+      # The C code some -sys crates compile stays machine code. Under
+      # `-Clinker-plugin-lto` the cc crate switches to clang and asks it for
+      # bitcode, and bitcode from a clang of another LLVM than rustc's is
+      # unreadable to the kit's linker. So the compiler is named outright:
+      # GNU cc on Linux, cl on Windows, and on macOS, where Apple's clang is
+      # the only compiler, its bitcode is turned back off.
       - name: Build the static launcher and record the link
         shell: bash
         run: |
@@ -728,11 +742,21 @@ jobs:
             root="$(pwd -W)"
             recorder="$root/target/release/link-recorder.exe"
             export LUMEN_LINK_RSP_STYLE=msvc
+            # link.exe reads no LLVM bitcode, so the line is recorded through
+            # the LLD the kit ships, in its MSVC spelling. LIB from the step
+            # above still resolves the C runtime and the Windows SDK.
+            sysroot="$(rustc --print sysroot | tr '\\' '/')"
+            export LUMEN_REAL_LINKER="$sysroot/lib/rustlib/$triple/bin/gcc-ld/lld-link.exe"
           else
             root="$PWD"
             recorder="$root/target/release/link-recorder"
             export LUMEN_REAL_LINKER="$(command -v cc)"
           fi
+          case "$RUNNER_OS" in
+            Linux)   export CC=gcc CXX=g++ ;;
+            Windows) export CC="$LUMEN_MSVC_CL" CXX="$LUMEN_MSVC_CL" ;;
+            macOS)   export CFLAGS=-fno-lto CXXFLAGS=-fno-lto ;;
+          esac
           echo "recording links through ${LUMEN_REAL_LINKER}"
           rm -rf link-stage link-record.jsonl
           # Windows has no engine library, so its engine kit is the link of
@@ -748,17 +772,23 @@ jobs:
           # and rustc has forgotten it by the time the line is classified.
           LUMEN_LINK_RECORD="$root/link-record.jsonl" \
           LUMEN_LINK_STAGE="$root/link-stage" \
-          RUSTFLAGS="-Clinker=$recorder" \
+          RUSTFLAGS="-Clinker=$recorder -Clinker-plugin-lto" \
             cargo build --release --target "$triple" \
               -p lumen-launcher --features lumen-launcher/static-run "${engine[@]}" \
               --config 'profile.release.lto="off"' \
+              --config 'profile.release.opt-level=3' \
               --message-format=json-render-diagnostics > "$root/link-build.jsonl"
 
-      # The kit itself: the classified line and the files it reads, plus - on
-      # Windows, where a consumer has no C compiler to borrow - the linker
-      # that replays it. Then the two levers that decide its size. Dropping
-      # `lib.rmeta` is the large one: it is the Rust crate metadata rustc
-      # reads to compile against a library, and nothing links against a kit.
+      # The kit itself: the classified line and the files it reads, plus the
+      # linker that replays it. The files are bitcode, which only an LLD
+      # built on rustc's own LLVM reads, so every kit carries the toolchain's
+      # rust-lld: on Windows as the driver itself, where a consumer has no C
+      # compiler to borrow, and on Linux and macOS in linker/, where the
+      # consumer's `cc` links through it as `ld.lld` / `ld64.lld` together
+      # with the LLVM library it loads. Then the two levers that decide its
+      # size. Dropping `lib.rmeta` is the large one: it is the Rust crate
+      # metadata rustc reads to compile against a library, and nothing links
+      # against a kit.
       - name: Package the link kit
         shell: bash
         run: |
@@ -776,6 +806,19 @@ jobs:
           else
             root="$PWD"
             lumenc=dist/bin/lumenc
+            # rust-lld picks its flavor from the name it runs under, and loads
+            # the toolchain's LLVM from ../lib when it is not linked in.
+            case "$RUNNER_OS" in
+              macOS) lld_name=ld64.lld ;;
+              *)     lld_name=ld.lld ;;
+            esac
+            rm -rf lld-ship
+            mkdir -p lld-ship/bin lld-ship/lib
+            cp "$sysroot/lib/rustlib/$triple/bin/rust-lld" "lld-ship/bin/$lld_name"
+            for llvm in "$sysroot"/lib/libLLVM*; do
+              if [ -f "$llvm" ] && [ ! -L "$llvm" ]; then cp "$llvm" lld-ship/lib/; fi
+            done
+            driver=(--linker "$root/lld-ship")
           fi
           # Read and checked before the loop, so a list that failed to build
           # cannot pass as a kit with no modules in it. Only the modules an app

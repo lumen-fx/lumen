@@ -42,7 +42,7 @@ use serde::{Deserialize, Serialize};
 use crate::{REGISTER_PREFIX, entry_symbol};
 
 /// The manifest version this build writes and accepts.
-pub const SCHEMA_VERSION: u32 = 4;
+pub const SCHEMA_VERSION: u32 = 5;
 
 /// One target's link kit.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -83,6 +83,15 @@ pub struct Manifest {
     /// is refused as one that reads another format.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifact_format: Option<u16>,
+    /// Whether the recorded inputs are LLVM bitcode rather than machine code.
+    /// A replay of such a kit is where the code is optimized and generated:
+    /// the linker runs link-time optimization over the engine, the modules
+    /// and the capabilities the app keeps, after the ones it does not have
+    /// been left off the line. Only an LLD built on the LLVM that wrote the
+    /// bitcode reads it, so the kit ships one ([`Driver::linker`] or
+    /// [`Driver::path`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lto: bool,
 }
 
 /// What replays the line.
@@ -98,6 +107,12 @@ pub struct Driver {
     /// Absent means the driver is the consumer's own (`cc`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    /// Kit-relative directory holding the LLD a `cc` driver links through
+    /// (`ld.lld`, or `ld64.lld` on macOS), when the kit ships one. The driver
+    /// still contributes the C runtime and the system library paths; only the
+    /// linker behind it is the kit's. Absent means the machine's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub linker: Option<String>,
 }
 
 /// The kind of program a replay runs.

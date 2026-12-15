@@ -200,14 +200,19 @@ registration symbol onto the line and left out by dropping its object, which is
 why the manifest records which files and which native libraries belong to which
 module.
 
-Linux and macOS replay through the machine's own `cc`, which contributes the C
-runtime startup files and the system library paths, and the linker behind it.
-The toolchain's own linker choice is dropped on the way into the kit: rustc
-points `cc` at the LLD inside the Rust installation, and that LLD loads the
-toolchain's shared LLVM, so carrying it would mean carrying most of a Rust
-installation for a line that asks nothing only LLD can do. Windows has no `cc`
-to borrow, so its kit carries `rust-lld` in `bin/` and the manifest names it as
-the driver.
+The staged files are LLVM bitcode, and the replay is where the code is
+optimized and generated: the linker runs link-time optimization over the
+engine, the declared modules and the capabilities the app keeps, after
+everything else has been left off the line. Only an LLD built on the LLVM
+that wrote the bitcode can read it, so every kit carries the toolchain's
+`rust-lld`. Linux and macOS replay through the machine's own `cc`, which
+contributes the C runtime startup files and the system library paths, and
+point it at the kit's `linker/` directory, where `rust-lld` sits as `ld.lld`
+(`ld64.lld` on macOS) beside the LLVM library it loads. Windows has no `cc` to
+borrow, so its kit carries `rust-lld` in `bin/` and the manifest names it as
+the driver. The manifest's `lto` field says the inputs are bitcode, and a
+replay of such a kit keeps the generated code in a cache under Lumen's cache
+directory, so packaging an app again generates code only for what changed.
 
 The command cannot be read back after the fact. Half of what a link reads is
 temporary files rustc deletes as soon as the linker returns, so the leg builds
@@ -224,11 +229,17 @@ objects, so the recorder stages them like any other input and rewrites the flag
 to the staged copy. Without that, replaying a library's link exports a
 different set of symbols than the build shipped.
 
-Two things about the recorded build are load-bearing. LTO is off, because fat
-LTO re-generates code for every rlib at link time and leaves no per-module
-object to select. Codegen units stay at the release profile's one, or a
-module's registration function and the constructor that calls it can land in
-different objects and forcing the symbol pulls in half a module.
+Three things about the recorded build are load-bearing. Every crate is
+compiled with `-Clinker-plugin-lto`, which writes bitcode into the rlibs, and
+cargo's own LTO is off, because it would merge every rlib into one object at
+the recorded link and leave nothing per module to select. Codegen units stay
+at the release profile's one, or a module's registration function and the
+constructor that calls it can land in different objects and forcing the
+symbol pulls in half a module. And the C code that `-sys` crates compile
+stays machine code: under `-Clinker-plugin-lto` the `cc` crate switches to
+clang and asks it for bitcode, which a clang of another LLVM than rustc's
+writes in a form the kit's linker cannot read. The leg names the C compiler
+for that reason.
 
 Raw, a kit is most of a target directory. Two levers bring it down to
 something a release can carry: every staged rlib has its `lib.rmeta` member
@@ -259,6 +270,13 @@ test suite looks for:
 ```sh
 LUMEN_LINK_KIT_DIR=/path/to/kit cargo test -p lumenc --test package_static
 ```
+
+On Linux and macOS, `link-kit emit` refuses a bitcode record without
+`--linker <dir>`, the directory it copies into the kit as `linker/`. The leg
+fills it from the Rust installation: `rust-lld` renamed to `ld.lld` (or
+`ld64.lld`) under `bin/`, and the `libLLVM` it loads under `lib/`. Build the
+record with `CC=gcc CXX=g++` on Linux so no C dependency comes out as clang
+bitcode.
 
 A published kit works too, and is the quickest way to link against what a
 release leg shipped: download `lumen-linkkit-<target>.tar.gz` from

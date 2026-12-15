@@ -38,6 +38,8 @@ of the static launcher, every file that link read, and a `manifest.json`
 describing how to replay it. It is what `lumenc package --static` replays to
 put an app's declared modules inside one executable on a machine with no Rust
 toolchain, so unlike the modules archive it is published on every platform.
+The files are LLVM bitcode, and the kit carries the toolchain's `rust-lld`,
+which runs link-time optimization over them when an app is packaged.
 `install.sh` never fetches it; `lumenc` downloads it when that command needs
 it, the way it downloads the browser runtime.
 `docs/src/contributing/building-lumen.md` says what the kit holds and why it
