@@ -554,9 +554,13 @@ file. `libs/` still travels, and so does any portable plugin the app declares,
 in `modules/`, since a portable plugin loads into a static executable too. It
 links the app from the
 [link kit published for the target](#which-release-toolchain-files-come-from),
-so it needs a linker on this machine - a C toolchain on Linux, the Xcode
-Command Line Tools on macOS, the Visual Studio Build Tools and Windows SDK on
-Windows - and says which one is missing when the link cannot start. Exits 2
+and runs link-time optimization over the engine, the declared modules and the
+capabilities the app keeps, through the linker the kit ships. The generated
+code is cached under `lto/` in Lumen's cache directory, which a repeat package
+of the same app reuses. The link also needs a C toolchain on this machine - a
+C compiler on Linux, the Xcode Command Line Tools on macOS, the Visual Studio
+Build Tools and Windows SDK on Windows - and says which one is missing when
+the link cannot start. Exits 2
 for a request it cannot answer: an SDK app (those bring their own executable),
 a `--target` other than this machine's platform (the link runs through the
 tools installed here), or a runtime module from a `path` or `version` source

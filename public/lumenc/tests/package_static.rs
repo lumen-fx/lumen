@@ -539,6 +539,7 @@ fn synthetic_manifest(mut args: Vec<LinkArg>) -> Manifest {
                 "gnu".to_string()
             },
             path: None,
+            linker: None,
         },
         args,
         modules: vec![lumen_modules::link_kit::KitModule::new("lumen-candela")],
@@ -548,6 +549,7 @@ fn synthetic_manifest(mut args: Vec<LinkArg>) -> Manifest {
         },
         build_id: None,
         artifact_format: Some(lumen_ir::artifact::FORMAT_VERSION),
+        lto: false,
     }
 }
 

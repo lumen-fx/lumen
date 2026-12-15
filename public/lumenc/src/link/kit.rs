@@ -579,6 +579,17 @@ pub(crate) fn plan(
         }
     }
 
+    // A `cc` driver is pointed at the kit's own linker, which is the one that
+    // reads the kit's bitcode; the machine's linker would not.
+    if let Some(linker) = manifest.driver.linker.as_deref() {
+        args.extend(shipped_linker(&kit.join(linker))?);
+    }
+    if manifest.lto {
+        let cache = crate::package::cache_root::cache_root()
+            .map(|root| root.join("lto").join(&manifest.target));
+        args.extend(lto_flags(&manifest.driver, cache.as_deref())?);
+    }
+
     match manifest.artifact.kind {
         ArtifactKind::MachoSection => args.push(sectcreate(&manifest.driver, scratch)?),
         // rustc leaves section garbage collection off a library link, so the
@@ -620,6 +631,65 @@ fn library_flags(driver: &Driver) -> Result<&'static [&'static str], String> {
         (DriverKind::Cc, "gnu") => Ok(&["-Wl,--gc-sections", "-Wl,--strip-all"]),
         (DriverKind::Cc, "darwin") => Ok(&["-Wl,-dead_strip", "-Wl,-S"]),
         (DriverKind::Lld, "link") => Ok(&["/OPT:REF"]),
+        (kind, flavor) => Err(unknown_driver(kind, flavor)),
+    }
+}
+
+/// The arguments that make a `cc` driver link through the LLD in `dir`
+/// instead of the machine's own linker: the directory as a program prefix,
+/// where the driver looks for `ld.lld` (`ld64.lld` on macOS) once it is told
+/// to use LLD. The files there are made executable first, since an archive
+/// unpacked by hand need not have kept the bit.
+fn shipped_linker(dir: &Path) -> Result<Vec<OsString>, String> {
+    let entries = std::fs::read_dir(dir).map_err(|e| {
+        format!(
+            "the link kit names {} as its linker and it cannot be read: {e}",
+            dir.display()
+        )
+    })?;
+    for entry in entries {
+        let path = entry
+            .map_err(|e| format!("read {}: {e}", dir.display()))?
+            .path();
+        if path.is_file() {
+            set_executable(&path)?;
+        }
+    }
+    Ok(vec![joined("-B", dir), OsString::from("-fuse-ld=lld")])
+}
+
+/// Most a replay's link-time optimization cache keeps on disk. LLD's own
+/// default lets the cache grow to most of the free space on the drive.
+const LTO_CACHE_POLICY: &str = "cache_size_bytes=1g";
+
+/// The flags that point the link-time optimization of a bitcode kit at
+/// `cache`, where LLD keeps the machine code it generated for each module and
+/// reuses it when the same module comes round again: packaging an app a
+/// second time generates code only for what changed. With no cache directory
+/// on this machine the link generates everything each time.
+fn lto_flags(driver: &Driver, cache: Option<&Path>) -> Result<Vec<OsString>, String> {
+    let Some(cache) = cache else {
+        return Ok(Vec::new());
+    };
+    let xlinker = |arg: OsString| [OsString::from("-Xlinker"), arg];
+    match (driver.kind, driver.flavor.as_str()) {
+        (DriverKind::Cc, "gnu") => Ok(xlinker(joined("--thinlto-cache-dir=", cache))
+            .into_iter()
+            .chain(xlinker(OsString::from(format!(
+                "--thinlto-cache-policy={LTO_CACHE_POLICY}"
+            ))))
+            .collect()),
+        (DriverKind::Cc, "darwin") => Ok(xlinker(OsString::from("-cache_path_lto"))
+            .into_iter()
+            .chain(xlinker(cache.as_os_str().to_owned()))
+            .chain(xlinker(OsString::from(format!(
+                "--thinlto-cache-policy={LTO_CACHE_POLICY}"
+            ))))
+            .collect()),
+        (DriverKind::Lld, "link") => Ok(vec![
+            joined("/lldltocache:", cache),
+            OsString::from(format!("/lldltocachepolicy:{LTO_CACHE_POLICY}")),
+        ]),
         (kind, flavor) => Err(unknown_driver(kind, flavor)),
     }
 }
@@ -993,6 +1063,7 @@ mod tests {
             artifact: Artifact { kind: artifact },
             build_id: None,
             artifact_format: Some(lumen_ir::artifact::FORMAT_VERSION),
+            lto: false,
         }
     }
 
@@ -1001,6 +1072,7 @@ mod tests {
             kind: DriverKind::Cc,
             flavor: "gnu".to_string(),
             path: None,
+            linker: None,
         }
     }
 
@@ -1061,6 +1133,126 @@ mod tests {
         );
         assert_eq!(plan.program, Path::new("cc"));
         assert_eq!(plan.modules, vec!["lumen-storage".to_string()]);
+    }
+
+    /// A bitcode kit's line links through the LLD the kit ships, which is
+    /// made executable on the way, and runs link-time optimization with a
+    /// cache under this machine's Lumen cache directory.
+    #[test]
+    fn a_bitcode_kit_links_through_its_own_linker_with_a_cache() {
+        let kit = std::env::temp_dir().join(format!("lumen-lto-kit-{}", std::process::id()));
+        let bin = kit.join("linker/bin");
+        std::fs::create_dir_all(&bin).expect("create the linker directory");
+        std::fs::write(bin.join("ld.lld"), b"the linker").expect("write the linker");
+        let mut driver = unix();
+        driver.linker = Some("linker/bin".to_string());
+        let mut manifest = manifest(driver, ArtifactKind::Append);
+        manifest.lto = true;
+        let plan = plan(
+            &kit,
+            &manifest,
+            &deps(&[]),
+            &[],
+            &Library::default(),
+            Path::new("/out/Demo"),
+            Path::new("/out/Demo.lmna-staging"),
+        )
+        .expect("the kit carries its linker");
+        let line = args(&plan);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(bin.join("ld.lld"))
+                .expect("the linker is still there")
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o111, 0o111, "the linker is executable");
+        }
+        let _ = std::fs::remove_dir_all(&kit);
+
+        let prefix = format!("-B{}", bin.display());
+        assert!(line.contains(&prefix), "{line:?}");
+        assert!(line.contains(&"-fuse-ld=lld".to_string()), "{line:?}");
+        if crate::package::cache_root::cache_root().is_some() {
+            assert!(
+                line.iter().any(|a| a.starts_with("--thinlto-cache-dir=")),
+                "{line:?}"
+            );
+        }
+    }
+
+    /// A kit that names a linker directory it does not carry fails the plan
+    /// rather than linking with whatever `cc` finds.
+    #[test]
+    fn a_missing_shipped_linker_is_named() {
+        let mut driver = unix();
+        driver.linker = Some("linker/bin".to_string());
+        let manifest = manifest(driver, ArtifactKind::Append);
+        let error = plan(
+            Path::new("/no/such/kit"),
+            &manifest,
+            &deps(&[]),
+            &[],
+            &Library::default(),
+            Path::new("/out/Demo"),
+            Path::new("/out/Demo.lmna-staging"),
+        )
+        .expect_err("no linker there");
+        assert!(error.contains("as its linker"), "{error}");
+    }
+
+    /// Each linker spells the cache its own way, and with no cache directory
+    /// there is nothing to say.
+    #[test]
+    fn the_lto_cache_is_spelled_per_linker() {
+        let cache = Path::new("/cache/lto/x");
+        let spell = |kind: DriverKind, flavor: &str| {
+            let driver = Driver {
+                kind,
+                flavor: flavor.to_string(),
+                path: None,
+                linker: None,
+            };
+            lto_flags(&driver, Some(cache)).map(|flags| {
+                flags
+                    .iter()
+                    .map(|f| f.to_string_lossy().into_owned())
+                    .collect::<Vec<_>>()
+            })
+        };
+        assert_eq!(
+            spell(DriverKind::Cc, "gnu").expect("gnu"),
+            [
+                "-Xlinker",
+                &format!("--thinlto-cache-dir={}", cache.display()),
+                "-Xlinker",
+                "--thinlto-cache-policy=cache_size_bytes=1g",
+            ]
+        );
+        assert_eq!(
+            spell(DriverKind::Cc, "darwin").expect("darwin"),
+            [
+                "-Xlinker",
+                "-cache_path_lto",
+                "-Xlinker",
+                &cache.display().to_string(),
+                "-Xlinker",
+                "--thinlto-cache-policy=cache_size_bytes=1g",
+            ]
+        );
+        assert_eq!(
+            spell(DriverKind::Lld, "link").expect("link"),
+            [
+                format!("/lldltocache:{}", cache.display()),
+                "/lldltocachepolicy:cache_size_bytes=1g".to_string(),
+            ]
+        );
+        assert!(spell(DriverKind::Lld, "wasm").is_err());
+        assert!(
+            lto_flags(&unix(), None)
+                .expect("no cache is no flags")
+                .is_empty()
+        );
     }
 
     /// A library replay that keeps its unforced modules forces only the one
@@ -1201,6 +1393,7 @@ mod tests {
                 kind: DriverKind::Cc,
                 flavor: "darwin".to_string(),
                 path: None,
+                linker: None,
             },
             ArtifactKind::SharedEngine,
         );
@@ -1332,6 +1525,7 @@ mod tests {
             kind: DriverKind::Cc,
             flavor: "darwin".to_string(),
             path: None,
+            linker: None,
         };
         let mut manifest = manifest(driver, ArtifactKind::MachoSection);
         manifest.target = "macos-aarch64".to_string();
@@ -1367,6 +1561,7 @@ mod tests {
             kind: DriverKind::Lld,
             flavor: "link".to_string(),
             path: Some("bin/rust-lld.exe".to_string()),
+            linker: None,
         };
         let mut manifest = manifest(driver, ArtifactKind::Append);
         manifest.target = "windows-x86_64".to_string();
@@ -1425,6 +1620,7 @@ mod tests {
             kind: DriverKind::Lld,
             flavor: flavor.to_string(),
             path: Some("bin/rust-lld".to_string()),
+            linker: None,
         };
         assert_eq!(Tokens::of(&lld("link")), Tokens::Windows);
         assert_eq!(Tokens::of(&lld("gnu")), Tokens::Gnu);
@@ -1513,6 +1709,7 @@ mod tests {
             kind: DriverKind::Cc,
             flavor: "wasm".to_string(),
             path: None,
+            linker: None,
         };
         let error = force_include(&driver, "sym").expect_err("no such flavor here");
         assert!(error.contains("wasm"), "{error}");
@@ -1569,6 +1766,7 @@ mod tests {
             kind: DriverKind::Lld,
             flavor: "link".to_string(),
             path: None,
+            linker: None,
         };
         let error = program(&kit, &driver).expect_err("the kit names no linker");
         assert!(error.contains("names none"), "{error}");
